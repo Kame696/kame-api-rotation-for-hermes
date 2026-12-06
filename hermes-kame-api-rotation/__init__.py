@@ -109,7 +109,7 @@ def _to_hook_result(verdict: Verdict) -> Dict[str, Any]:
     fallback = verdict.should_fallback
     # 1.8.3.1 (review R3): "Never" says the same as the flag - nothing in this plugin may move a reply to
     # another model, and that includes Hermes' own walk.
-    if fallback and (settings.is_on(settings.NO_MODEL_FALLBACK) or settings.model_switch_mode() == "never"):
+    if fallback and settings.switching_off():          # 1.9.0.7: "Set time" at 0 s says it too
         fallback = False
     # A key the pool can rotate past is never a reason to end the turn.
     #
@@ -322,16 +322,6 @@ def _on_api_error_classification(
         error_message=error_message, error_body=error_body, error=error,
         error_type=error_type, error_code=error_code,
     )
-    # 1.8.3.0 (decisions/0033 D1, review R3; 1.8.3.1 keeps the reply's origin): whatever KAME answers below - even when it declines and
-    # Hermes' own pipeline decides - a failure of a main-model reply may become Hermes' own walk down the
-    # list. The call Hermes rebuilds on the next entry is the same reply and keeps the permission.
-    try:
-        from .transport import note_host_fallback
-
-        note_host_fallback(provider, model)
-    except Exception:  # pragma: no cover - bookkeeping must never break the hook
-        logger.debug("%s: could not note a possible fallback", PLUGIN_NAME, exc_info=True)
-
 
     if _host_owns(error_body):
         _count(provider, status_code, sized=False)
@@ -433,21 +423,14 @@ def _on_post_api_request(
 
 def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
     """1.9.0.6 (decisions/0037 C2): a turn starts - Hermes' count of model switches for it starts at 0, so does
-    KAME's (``core.switch_budget``). Returns ``None``: it must inject no context into the turn."""
+    KAME's (``core.switch_budget``). 1.9.0.7 (H7): the budget has one process-wide key ``""``, reset only when idle
+    120 s. Returns ``None``: it must inject no context into the turn."""
     try:
         from .core import switch_budget
 
-        switch_budget.turn_started(str(session_id or ""))
+        switch_budget.turn_started("")
     except Exception:  # pragma: no cover - bookkeeping must never touch a turn
         logger.debug("%s: could not reset the switch count", PLUGIN_NAME, exc_info=True)
-    try:
-        # 1.9.0.6 (decisions/0037 C19b, C4b): Hermes' agent is loaded by now - the non-stream guard and the quiet
-        # switch notice are put in place before the turn's first call (a no-op once they are).
-        from .facade import _ensure_guards
-
-        _ensure_guards()
-    except Exception:  # pragma: no cover
-        logger.debug("%s: could not check the guards", PLUGIN_NAME, exc_info=True)
     return None
 
 
@@ -539,6 +522,14 @@ def register(ctx) -> None:
         ctx.register_hook("on_session_reset", _on_session_reset)
     except Exception:
         logger.debug("%s: on_session_reset unavailable", PLUGIN_NAME, exc_info=True)
+    try:
+        # 1.9.0.7 (H12 V1): the language of Hermes' own speech-to-text, from the user's written words, only when
+        # Hermes has none (the public pre_transcription hook; nothing is written)
+        from . import voice as _voice
+
+        ctx.register_hook("pre_transcription", _voice.pre_transcription)
+    except Exception:  # pragma: no cover - a host without the hook keeps its own language
+        logger.debug("%s: the transcription language hook is unavailable", PLUGIN_NAME, exc_info=True)
 
     # The quota journal: refusals and answers, filed by the carousel. Kept under
     # the name the readouts have always looked for (``_binding``).
@@ -606,29 +597,8 @@ def register(ctx) -> None:
         except Exception:
             logger.warning("%s: could not register the provider profiles; Hermes keeps its own clients",
                            PLUGIN_NAME, exc_info=True)
-        # 1.9.0.6 (decisions/0037 C19b): a non-streaming call on a KAME client is never cut by Hermes' stale
-        # timer; KAME applies the same budget to each provider request and keeps the reply alive itself.
-        try:
-            from .core import nonstream_guard
-
-            nonstream_guard.install()
-        except Exception:
-            logger.debug("%s: the non-stream guard is unavailable", PLUGIN_NAME, exc_info=True)
-        # 1.9.0.6 (owner's live test): Hermes has room to switch to every model of the list while KAME carries the
-        # reply, whatever agent.api_max_retries says - no setting of the user's is needed.
-        try:
-            from .core import switch_room
-
-            switch_room.install()
-        except Exception:
-            logger.debug("%s: the switch room is unavailable", PLUGIN_NAME, exc_info=True)
-        # 1.9.0.6 (decisions/0037 C4b): no "Model fallback" line in the chat for a switch KAME asked for.
-        try:
-            from .core import fallback_quiet
-
-            fallback_quiet.install()
-        except Exception:
-            logger.debug("%s: the switch notice stays as Hermes shows it", PLUGIN_NAME, exc_info=True)
+        # 1.9.0.7 (H8): KAME no longer replaces any part of Hermes (no stale-timer guard, no switch room, no quiet
+        # fallback notice): the walk runs inside KAME's own call, within the budget Hermes gives it.
     except Exception:
         logger.warning("%s: the rotating client is unavailable; refusals are still classified",
                        PLUGIN_NAME, exc_info=True)
@@ -858,24 +828,6 @@ def _cleanup_runtime() -> None:
         facade.retract(_sys.modules[__name__])
     except Exception:  # pragma: no cover - a registry pop
         logger.debug("%s: could not retract the rotating client", PLUGIN_NAME, exc_info=True)
-    try:
-        from .core import nonstream_guard
-
-        nonstream_guard.uninstall()       # 1.9.0.6 (decisions/0037 C19b): Hermes' own budget is back
-    except Exception:  # pragma: no cover
-        logger.debug("%s: could not remove the non-stream guard", PLUGIN_NAME, exc_info=True)
-    try:
-        from .core import switch_room
-
-        switch_room.uninstall()           # 1.9.0.6: Hermes' own switch limit is back
-    except Exception:  # pragma: no cover
-        logger.debug("%s: could not remove the switch room", PLUGIN_NAME, exc_info=True)
-    try:
-        from .core import fallback_quiet
-
-        fallback_quiet.uninstall()        # 1.9.0.6 (decisions/0037 C4b)
-    except Exception:  # pragma: no cover
-        logger.debug("%s: could not restore the switch notice", PLUGIN_NAME, exc_info=True)
     try:
         from . import chat_line
 

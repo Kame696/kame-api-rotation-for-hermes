@@ -98,16 +98,11 @@ def _configured_model() -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _host_default_model() -> str:
-    """Hermes' own auxiliary default for Gemini, else ``FALLBACK_MODEL``. Never fails."""
-    try:
-        import importlib
-
-        auxiliary_client = importlib.import_module("agent.auxiliary_client")
-        table = getattr(auxiliary_client, "_API_KEY_PROVIDER_AUX_MODELS", None) or {}
-        return str(table.get("gemini") or "").strip() or FALLBACK_MODEL
-    except Exception:
-        return FALLBACK_MODEL
+def _default_model() -> str:
+    """KAME's own default transcription model. 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3, the same rule as
+    ``voice.DEFAULT_MODEL``): it used to be read from Hermes' private ``agent.auxiliary_client.
+    _API_KEY_PROVIDER_AUX_MODELS``; the user's ``stt.kame-gemini.model`` still chooses another."""
+    return FALLBACK_MODEL
 
 
 def _identity(model: str, base_url: str) -> str:
@@ -191,7 +186,7 @@ class _ModelSpent(Exception):
 def _never_switch() -> bool:
     from . import settings
 
-    return settings.model_switch_mode() == "never" or settings.is_on(settings.NO_MODEL_FALLBACK)
+    return settings.switching_off()
 
 
 def _candidates(model: str, base: str) -> list:
@@ -392,10 +387,10 @@ def make_provider() -> Optional[Any]:
                 return False
 
         def default_model(self) -> Optional[str]:
-            return _host_default_model()
+            return _default_model()
 
         def list_models(self) -> list:
-            default = _host_default_model()
+            default = _default_model()
             models = [{"id": default, "display": default}]
             chosen = _configured_model()
             if chosen and chosen != default:

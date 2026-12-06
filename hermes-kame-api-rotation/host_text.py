@@ -57,6 +57,11 @@ _FALLBACK_BLOCKS: Tuple[str, ...] = (
 _HOST_BLOCK_SOURCES: Tuple[Tuple[str, str], ...] = (
     ("agent.gemini_native_adapter", "_FREE_TIER_GUIDANCE"),
     ("agent.gemini_native_adapter", "_STANDARD_KEY_GUIDANCE"),
+    # Hermes v0.23.5 moved the adapter to plugins/model-providers/google/native_adapter.py; a bundled provider
+    # plugin loads as ``plugins.model_providers.<dir>`` (providers/__init__.py ``_import_plugin_dir``), the name
+    # Hermes' own tests import it by. Not importable before Hermes loaded its providers: then nothing runs.
+    ("plugins.model_providers.google.native_adapter", "_FREE_TIER_GUIDANCE"),
+    ("plugins.model_providers.google.native_adapter", "_STANDARD_KEY_GUIDANCE"),
 )
 
 #: A block shorter than this is not specific enough to truncate a message at.

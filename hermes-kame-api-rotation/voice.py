@@ -47,7 +47,11 @@ logger = logging.getLogger(__name__)
 PROVIDER_NAME = "kame-gemini"
 DISPLAY_NAME = "API Rotation Gemini speech"
 SAMPLE_RATE = 24000
-FALLBACK_MODEL = "gemini-2.5-flash-preview-tts"
+#: 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): KAME's own default speech model. It used to be read from
+#: Hermes' ``tools.tts_tool_providers.DEFAULT_GEMINI_TTS_MODEL``, which is internal to Hermes (moved to
+#: ``speech.synthesis.providers``); the user's ``tts.kame-gemini.model`` still chooses another.
+DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
+FALLBACK_MODEL = DEFAULT_MODEL
 DEFAULT_VOICE = "Kore"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -159,13 +163,9 @@ def _configured_model() -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _host_default_model() -> str:
-    try:
-        from tools.tts_tool_providers import DEFAULT_GEMINI_TTS_MODEL
-
-        return str(DEFAULT_GEMINI_TTS_MODEL or "").strip() or FALLBACK_MODEL
-    except Exception:
-        return FALLBACK_MODEL
+def _default_model() -> str:
+    """KAME's own default speech model (no Hermes import, #3)."""
+    return DEFAULT_MODEL
 
 
 def _identity(model: str, base_url: str) -> str:
@@ -285,6 +285,22 @@ _FRAMINGS = (
 )
 
 
+def _row(identity: str, key: str, attempt: int, outcome: str, sent_at: float, audio_at: Optional[float],
+         status: Any = None) -> None:
+    """1.9.0.7 (H12 V2a): one ``calls.jsonl`` row per speech request (channel ``voice``) with the time to its first
+    audio, so a slow voice turn can be told from a slow chat. No key and no text. Never raises."""
+    try:
+        from . import timings
+        from .core.carousel import fingerprint
+
+        ended = _monotonic()
+        timings.record(identity=identity, key_fingerprint=fingerprint(key), attempt=attempt, outcome=outcome,
+                       status_code=status, started_at=sent_at, ended_at=ended, channel="voice", task="tts",
+                       first_audio_s=(None if audio_at is None else audio_at - sent_at))
+    except Exception:  # pragma: no cover - a row never costs a sentence
+        logger.debug("kame: could not write the speech row", exc_info=True)
+
+
 def _no_speech(response: httpx.Response) -> bool:
     """A 400 in which Google says the model wrote text instead of speech."""
     return response.status_code == 400 and _NO_SPEECH_400 in _detail(response)
@@ -335,6 +351,7 @@ def _speak(text: str, voice: str, model: str) -> bytes:
         attempt += 1
         _count_request(transport, identity)
         body = _payload(_FRAMINGS[framing](text), voice, language)
+        sent_at = _monotonic()
         try:
             left = max(0.001, deadline - _monotonic())
             response = _http(base).post(
@@ -350,6 +367,7 @@ def _speak(text: str, voice: str, model: str) -> bytes:
         except SpeechError as error:
             # F12: the key answered; the sentence was not spoken. The key is not at fault and does not
             # rest; the next try (the next key, inside this sentence's budget) is framed differently.
+            _row(identity, key, attempt, "no_speech", sent_at, None)
             engine.mark(identity, key, True)
             framing += 1
             if framing >= len(_FRAMINGS):
@@ -361,6 +379,8 @@ def _speak(text: str, voice: str, model: str) -> bytes:
             except Exception:
                 logger.debug("kame: speech refusal could not be read", exc_info=True)
                 verdict = "raise"
+            _row(identity, key, attempt, verdict, sent_at, None,
+                 status=getattr(getattr(error, "response", None), "status_code", None))
             if isinstance(error, httpx.TransportError):
                 unreachable += 1
                 if unreachable >= 2:
@@ -372,8 +392,140 @@ def _speak(text: str, voice: str, model: str) -> bytes:
                 continue
             raise
         engine.mark(identity, key, True)
+        _row(identity, key, attempt, "answered", sent_at, _monotonic())
         return pcm
     raise SpeechUnavailable("every Gemini key refused this sentence" + (f": {last}" if last else ""))
+
+
+# --- 1.9.0.7 (H12 V1): the language of Hermes' own speech-to-text ------------------------------------------
+
+#: A few very common words per language. A word counts for a language only when no other language here has it
+#: (``de``, ``que``, ``la`` say nothing), so the vote is between words that tell languages apart.
+_STOPWORDS = {
+    "pt": "n\u00e3o que de o a os as um uma \u00e9 eu voc\u00ea isso com para por mas se na no do da em como mais meu minha est\u00e1 "
+          "tamb\u00e9m muito j\u00e1 ele ela n\u00f3s foi tem s\u00e3o sim obrigado obrigada aqui agora ent\u00e3o porque quando onde",
+    "es": "que de el la los las un una es yo t\u00fa usted eso con para por pero si en como m\u00e1s mi est\u00e1 tambi\u00e9n muy ya \u00e9l "
+          "ella nosotros fue tiene son s\u00ed gracias y del al lo qu\u00e9 aqu\u00ed ahora entonces porque cuando donde",
+    "en": "the and is are you i it that this with for not but if in on of to what my your was have do can yes "
+          "thanks be a an we they here now then because when where",
+    "fr": "le la les un une est je tu vous que de des et pour pas mais si dans sur avec ce cette il elle nous \u00eatre "
+          "oui merci du au qui ici maintenant alors parce quand o\u00f9",
+    "de": "der die das und ist ich du sie nicht mit f\u00fcr aber wenn in auf von zu was mein ein eine ja danke es wir "
+          "sind den dem auch hier jetzt dann weil wann wo",
+    "it": "il lo la gli le un una \u00e8 io tu che di e per non ma se in su con questo mio sono s\u00ec grazie del della anche "
+          "molto noi qui adesso allora perch\u00e9 quando dove",
+}
+
+
+def _unique_words() -> dict:
+    sets = {lang: set(words.split()) for lang, words in _STOPWORDS.items()}
+    out = {}
+    for lang, words in sets.items():
+        others = set().union(*(w for other, w in sets.items() if other != lang))
+        out[lang] = words - others
+    return out
+
+
+_UNIQUE = _unique_words()
+#: The vote: the last this many user messages, at least this many words, and the winner at least this many times
+#: the runner-up's votes (and at least ``LANG_MIN_VOTES``).
+LANG_MESSAGES = 3
+LANG_MIN_WORDS = 20
+LANG_MARGIN = 2.0
+LANG_MIN_VOTES = 2
+_LANG_LOCK = threading.Lock()
+#: conversation (``state.session_id``) -> the language its user writes in, or None when it is not clear. No text kept.
+_LANG: "dict" = {}
+_LANG_LAST: list = [None]
+
+
+def _user_texts(messages: Any) -> List[str]:
+    out: List[str] = []
+    for message in reversed(list(messages or [])):
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            out.append(content)
+        elif isinstance(content, list):
+            out.append(" ".join(str(p.get("text") or "") for p in content if isinstance(p, dict)))
+        if len(out) >= LANG_MESSAGES:
+            break
+    return out
+
+
+def language_of(texts: List[str]) -> Optional[str]:
+    """The language of the user's last messages by a stopword vote among pt/es/en/fr/de/it, or ``None`` when it is
+    not clear (fewer than ``LANG_MIN_WORDS`` words, or no winner by ``LANG_MARGIN``)."""
+    import re
+
+    words = [w for text in texts for w in re.findall(r"[^\W\d_]+", str(text or "").lower())]
+    if len(words) < LANG_MIN_WORDS:
+        return None
+    votes = sorted(((sum(1 for w in words if w in unique), lang) for lang, unique in _UNIQUE.items()), reverse=True)
+    (best, lang), second = votes[0], votes[1][0]
+    if best >= LANG_MIN_VOTES and best >= LANG_MARGIN * second:
+        return lang
+    return None
+
+
+def note_user_text(messages: Any) -> None:
+    """The chat's request carries the user's own words: keep only the language they are in, for this
+    conversation (never the text). Never raises."""
+    try:
+        from . import state
+
+        lang = language_of(_user_texts(messages))
+        sid = state.session_id()
+        with _LANG_LOCK:
+            _LANG.pop(sid, None)
+            _LANG[sid] = lang
+            _LANG_LAST[0] = lang
+            while len(_LANG) > 64:
+                _LANG.pop(next(iter(_LANG)))
+    except Exception:  # pragma: no cover - a guess must never cost a reply
+        logger.debug("kame: could not read the language of the chat", exc_info=True)
+
+
+def _stt_language_set() -> bool:
+    """Did the user set a speech-to-text language himself (``stt.language``, ``stt.<provider>.language`` or
+    ``HERMES_LOCAL_STT_LANGUAGE``)? Read-only."""
+    if str(os.environ.get("HERMES_LOCAL_STT_LANGUAGE") or "").strip():
+        return True
+    try:
+        from hermes_cli.config import load_config_readonly
+
+        config = load_config_readonly()
+        stt = config.get("stt") if isinstance(config, dict) else None
+        if not isinstance(stt, dict):
+            return False
+        if str(stt.get("language") or "").strip():
+            return True
+        provider = str(stt.get("provider") or "").strip()
+        section = stt.get(provider) if provider else None
+        return isinstance(section, dict) and bool(str(section.get("language") or "").strip())
+    except Exception:
+        return True          # unknown: never override what the user may have set
+
+
+def pre_transcription(**kwargs: Any) -> Optional[dict]:
+    """Hermes' public ``pre_transcription`` hook: ``{"language": code}`` for its own transcription when Hermes has
+    no language of its own (the hook's ``language`` empty or ``auto``, no ``stt`` language set) and the user's
+    last messages are clearly in one language; else ``None``. Nothing is written. Never raises."""
+    try:
+        given = str(kwargs.get("language") or "").strip().lower()
+        if given not in ("", "auto"):
+            return None
+        if _stt_language_set():
+            return None
+        from . import state
+
+        sid = state.session_id()
+        with _LANG_LOCK:
+            lang = _LANG.get(sid) if sid in _LANG else _LANG_LAST[0]
+        return {"language": lang} if lang else None
+    except Exception:
+        return None
 
 
 def wrap_wav(pcm: bytes) -> bytes:
@@ -425,10 +577,10 @@ def make_provider() -> Optional[Any]:
             return DEFAULT_VOICE
 
         def default_model(self) -> Optional[str]:
-            return _host_default_model()
+            return _default_model()
 
         def list_models(self) -> list:
-            default = _host_default_model()
+            default = _default_model()
             models = [{"id": default, "display": default}]
             chosen = _configured_model()
             if chosen and chosen != default:

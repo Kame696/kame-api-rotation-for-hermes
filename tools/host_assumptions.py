@@ -39,7 +39,8 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 HERMES_HOME = Path(os.environ.get("HERMES_HOME", Path.home() / "AppData/Local/hermes"))
-AGENT = HERMES_HOME / "hermes-agent"
+# The Store build has no hermes-agent\ in its home (2026-12-02): host_gates.ps1 passes the exported source here.
+AGENT = Path(os.environ.get("KAME_HERMES_ROOT") or HERMES_HOME / "hermes-agent")
 
 failures: List[str] = []
 
@@ -95,7 +96,6 @@ def _gemini_executed_contract(name):
     return report.get("error") or check_row.get("detail") or "contract or negative control did not pass", True
 
 
-
 def check(label: str, got, want, meaning: str = "") -> bool:
     ok = got == want
     print(f"  {'PASS' if ok else 'FAIL'}  {label}")
@@ -110,6 +110,31 @@ def check(label: str, got, want, meaning: str = "") -> bool:
 
 def read(relative: str) -> List[str]:
     return (AGENT / relative).read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+#: 1.9.0.7 P1: host files a newer Hermes moved. Until 1.9.0.6 a missing file stopped the whole run with a traceback
+#: (Hermes v0.23.5 has no ``agent/gemini_native_adapter.py``); every fact read from it is now a FAIL that names the
+#: new place, and the rest of the run goes on.
+MOVED = {"agent/gemini_native_adapter.py": "plugins/model-providers/google/native_adapter.py"}   # Hermes v0.23.5
+
+
+def resolved(relative: str) -> str:
+    """Where a host file is on this host: its old place, or where Hermes moved it (MOVED). The facts read from it are
+    the same checks either way; 2026-12-02 they were re-run at the moved place and recorded (hermes/STATE)."""
+    if (AGENT / relative).is_file():
+        return relative
+    moved = MOVED.get(relative)
+    return moved if moved and (AGENT / moved).is_file() else relative
+
+
+def missing_source(relative: str) -> str:
+    """Why ``relative`` cannot be read on this host, or ``""`` when it can."""
+    if (AGENT / relative).is_file():
+        return ""
+    moved = MOVED.get(relative)
+    if moved and (AGENT / moved).is_file():
+        return f"{relative} is not on this host; it moved to {moved}: re-check this fact there"
+    return f"{relative} is not on this host"
 
 
 def find(lines: List[str], pattern: str, *, start: int = 0) -> Optional[int]:
@@ -272,65 +297,12 @@ def hermes_api_max_retries_defaults_to_three(_=None):
     ]), True
 
 
-def hermes_keeps_the_session_id_in_a_task_local_contextvar(_=None):
-    """conversation_key() reads _bound_session_value / _UNSET and never os.environ."""
-    return all([
-        _source_has("gateway/session_context.py", r"^_UNSET: Any = object\(\)", flags=re.M),
-        _source_has("gateway/session_context.py", r"def _bound_session_value\(name: str\) -> Any:"),
-        _source_has("gateway/session_context.py", r'"HERMES_SESSION_ID"'),
-        _source_has("gateway/session_context.py", r'"HERMES_SESSION_KEY"'),
-    ]), True
-
-
 def a_delegated_child_never_writes_the_process_environment(_=None):
     """So every subagent has its own task-local id (and its own switch budget)."""
     return _source_has(
         "gateway/session_context.py",
         r"def set_current_session_id\(.*?_SESSION_ID\.set\(session_id\).*?is_delegated_child_context\(\).*?"
         r"return.*?os\.environ\[\"HERMES_SESSION_ID\"\] = session_id"), True
-
-
-def a_non_streaming_budget_is_one_method_and_infinite_means_no_timer(_=None):
-    """decisions/0037 C19b: KAME moves Hermes' non-stream leash into itself through this one method; inf = no timer."""
-    return all([
-        _source_has("run_agent.py", r"def _compute_non_stream_stale_timeout\(self, api_payload: Any\) -> float:"),
-        _source_has("agent/chat_completion_helpers.py",
-                    r"stale_timeout = agent\._compute_non_stream_stale_timeout\(api_kwargs\)"),
-        _source_has("agent/chat_completion_helpers.py",
-                    r'resolver = getattr\(agent, "_compute_non_stream_stale_timeout", None\)'),
-        _source_has("agent/chat_completion_helpers.py",
-                    r"if math\.isfinite\(self\.stale_timeout\) and self\.stale_timeout > 0:"),
-        _source_has("agent/chat_completion_helpers.py",
-                    r"if not math\.isfinite\(stale_timeout\) or stale_timeout <= 0:\s+return None"),
-        _source_has("agent/chat_completion_nonstream.py", r"if elapsed > wd\.stale_timeout:"),
-        _source_has("agent/chat_completion_helpers.py",
-                    r"def _context_thread_target\(callback\):.*?contextvars\.copy_context\(\)"),
-    ]), True
-
-
-def the_switch_notice_is_looked_up_at_call_time_and_a_held_one_stays_quiet(_=None):
-    """decisions/0037 C4b: KAME's own switches are held like a wake turn's; Hermes imports the notice per call."""
-    return all([
-        _source_has("agent/chat_completion_helpers.py",
-                    r"def try_activate_fallback\(.*?\n    from agent\.fallback_notice import announce_fallback_switch"),
-        _source_has("agent/chat_completion_helpers.py", r"announce_fallback_switch\(agent, notice\)"),
-        _source_has("agent/fallback_notice.py",
-                    r"def announce_primary_restored\(.*?unseen = getattr\(agent, \"_hidden_fallback_notice\", None\)"
-                    r".*?if unseen or fallback_notice_hidden\(agent\):\s+return"),
-        _source_has("agent/fallback_notice.py",
-                    r"def surface_hidden_fallback\(agent\).*?announce_fallback_switch\(agent, held\)"),
-    ]), True
-
-
-def the_switch_limit_is_one_agent_attribute_read_before_every_call(_=None):
-    """1.9.0.6 switch room (core/switch_room.py): Hermes' limit of retries and switches is ``agent._api_max_retries``,
-    set once at agent init and read into the turn state before every API call - a class property can raise it."""
-    return all([
-        _source_has("agent/agent_init.py", r"agent\._api_max_retries = _api_retries"),
-        _source_has("agent/conversation_loop.py",
-                    r"s\.api_start_time, s\.retry_count, s\.max_retries = time\.time\(\), 0, agent\._api_max_retries"),
-        _source_has("agent/turn_iteration_prep.py", r"if restart_count > max_retries:"),
-    ]), True
 
 
 def pre_llm_call_is_a_valid_hook_with_a_session_id(_=None):
@@ -345,9 +317,9 @@ def the_stream_stale_timeout_is_180_seconds_and_kames_keepalive_is_far_inside_it
     """KEEPALIVE_S must stay well under the host's silence watchdog."""
     found = _source_has("agent/chat_completion_helpers.py", r'env_float\("HERMES_STREAM_STALE_TIMEOUT", 180\.0\)')
     try:
-        text = (Path(__file__).resolve().parents[1] / "hermes-kame-api-rotation" / "transport.py").read_text(
+        text = (Path(__file__).resolve().parents[1] / "hermes-kame-api-rotation" / "core" / "walk.py").read_text(
             encoding="utf-8")
-        keepalive = float(re.search(r"^\s+KEEPALIVE_S = ([0-9.]+)", text, re.M).group(1))
+        keepalive = float(re.search(r"^KEEPALIVE_S = ([0-9.]+)", text, re.M).group(1))      # 1.9.0.7: the walk's
     except Exception:
         return "KEEPALIVE_S unreadable", True
     return bool(found and keepalive * 4 <= 180.0), True
@@ -391,8 +363,96 @@ def the_plugin_registers_the_four_it_should(
         "post_api_request",
         # 1.9.0.6 (decisions/0037 C2): a turn start resets the count of Hermes' model switches.
         "pre_llm_call",
+        # 1.9.0.7 (H12 V1): the language of Hermes' own transcription.
+        "pre_transcription",
         "transform_api_error_classification",
     ]
+
+
+# --- 1.9.0.7 (H14): the facts the walk inside KAME's own call rests on -------------------------------------------
+
+def the_inline_call_returns_a_response_completed_after_the_stale_timer(_=None):
+    """H6: a non-streaming call whose stale timer already fired still returns the response that completed."""
+    return all([
+        _source_has("agent/chat_completion_helpers.py",
+                    r"If a timer already won, the request still completed: return it.*?request\.mark_done\(\)"
+                    r".*?_reset_stale_streak\(agent\).*?return response"),
+    ]), True
+
+
+def the_inline_path_pins_the_read_timeout_to_the_stale_budget(_=None):
+    """H6: Hermes sets ``timeout`` read = its stale budget on an inline call (KAME reads it as the host's budget)."""
+    return all([
+        _source_has("agent/chat_completion_helpers.py",
+                    r"hard_timeout = _inline_nonstream_hard_timeout\(stale_timeout\)\s+"
+                    r"if hard_timeout is not None and \"timeout\" not in api_kwargs:\s+"
+                    r"api_kwargs = \{\*\*api_kwargs, \"timeout\": hard_timeout\}"),
+        _source_has("agent/chat_completion_helpers.py",
+                    r"def _inline_nonstream_hard_timeout\(stale_timeout: float\).*?read == stale budget"),
+    ]), True
+
+
+def the_session_reader_is_public(_=None):
+    """H8b: ``gateway.session_context.get_session_env`` (plugin_api.json), the reader KAME uses for the chat's id."""
+    return all([
+        _source_has("gateway/session_context.py", r"def get_session_env\(name: str, default: str = \"\"\) -> str:"),
+        _source_has("hermes_cli/data/plugin_api.json", r"gateway\.session_context:get_session_env"),
+    ]), True
+
+
+def the_cron_identity_is_public_and_task_local(_=None):
+    """H8b: ``cron.execution_identity.current_cron_execution()`` (plugin_api.json), a ContextVar."""
+    return all([
+        _source_has("cron/execution_identity.py", r"def current_cron_execution\(\)"),
+        _source_has("cron/execution_identity.py", r"ContextVar\("),
+        _source_has("hermes_cli/data/plugin_api.json", r"\"cron\.execution_identity\""),
+    ]), True
+
+
+def pre_transcription_is_valid_and_its_language_applies(_=None):
+    """H12 V1: the hook exists, and a returned ``language`` overrides Hermes' own resolution."""
+    return all([
+        _source_has("hermes_cli/plugins.py", r"\"pre_transcription\""),
+        _source_has("tools/transcription_command.py", r"_PRE_TRANSCRIPTION_MUTABLE_FIELDS = \(\"prompt\", \"language\""),
+        _source_has("tools/transcription_command.py", r"return overrides\.get\(\"model\", model\), "
+                                                     r"overrides\.get\(\"language\"\) or None, prompt"),
+    ]), True
+
+
+def the_provider_profile_seams_are_public(_=None):
+    """H3/H4: get_provider_profile, the profile's keyword-only request builders, resolve_reasoning_config and
+    ChatCompletionsTransport.build_kwargs, the public seams the walk reshapes a request through."""
+    return all([
+        _source_has("providers/__init__.py", r"def get_provider_profile\(name: str\)"),
+        _source_has("providers/base.py", r"def build_extra_body\(\s+self, \*, session_id"),
+        _source_has("providers/base.py", r"def build_api_kwargs_extras\(\s+self,\s+\*,\s+reasoning_config"),
+        _source_has("providers/base.py", r"def get_model_context_length\(self, model: str\)"),
+        _source_has("hermes_constants.py", r"def resolve_reasoning_config\(cfg: dict \| None, model: str = \"\"\)"),
+        _source_has("agent/transports/chat_completions.py", r"def build_kwargs\("),
+    ]), True
+
+
+def a_chunk_resets_the_stream_stale_timer(_=None):
+    """H5: every real chunk (a keep-alive included) stamps the stream's liveness, so KAME's keep-alives hold it."""
+    return all([
+        _source_has("agent/chat_completion_helpers.py",
+                    r"def _count_chunk\(self, diag, chunk\) -> None:.*?self\.last_chunk_time\[\"t\"\] = time\.time\(\)"),
+    ]), True
+
+
+def fallback_activates_only_on_the_error_path(_=None):
+    """H7: Hermes switches to the next entry only from its error, empty, invalid, truncated and recovery paths."""
+    allowed = {"turn_api_call.py", "turn_api_error.py", "turn_empty_response.py", "turn_recovery.py",
+               "turn_response_check.py", "turn_truncation.py"}     # errors, empty, invalid, cut answers
+    found = set()
+    for path in sorted((AGENT / "agent").glob("*.py")):
+        try:
+            if "agent._try_activate_fallback(" in path.read_text(encoding="utf-8", errors="replace"):
+                found.add(path.name)
+        except OSError:
+            continue
+    return bool(found) and found <= allowed and _source_has(
+        "agent/chat_completion_helpers.py", r"def try_activate_fallback\(agent"), True
 
 
 def _joined(text) -> str:
@@ -557,7 +617,7 @@ def the_bridge_can_still_write_a_file(_=None):
     ``writeTextFile`` -- and on it refusing to create directories, which is why
     the request goes in the directory ``state.py`` already makes.
     """
-    preload = HERMES_HOME / "hermes-agent/apps/desktop/electron/preload.ts"
+    preload = AGENT / "apps/desktop/electron/preload.ts"
     if not preload.is_file():
         return "preload.ts not found", True
     body = preload.read_text(encoding="utf-8", errors="replace")
@@ -580,9 +640,9 @@ def the_desktop_shows_only_a_wait_notice_that_opens_the_right_way(_=None):
     ``composer.top``). The fact is now: the SDK still exports ``STATUSBAR_AREAS`` with ``right``, the status bar
     still renders plugin contributions there, and the panel registers its chip in it.
     """
-    sdk = HERMES_HOME / "hermes-agent/apps/desktop/src/sdk/index.ts"
-    areas = HERMES_HOME / "hermes-agent/apps/desktop/src/sdk/areas.ts"
-    panes = HERMES_HOME / "hermes-agent/apps/desktop/src/app/contrib/panes.tsx"
+    sdk = AGENT / "apps/desktop/src/sdk/index.ts"
+    areas = AGENT / "apps/desktop/src/sdk/areas.ts"
+    panes = AGENT / "apps/desktop/src/app/contrib/panes.tsx"
     for path in (sdk, areas, panes):
         if not path.is_file():
             return f"{path.name} not found", True
@@ -635,7 +695,6 @@ def the_agent_never_runs_on_the_event_loop(_=None):
 def the_status_channel_is_still_there_and_still_safe(_=None):
     """Legacy entrypoint; actual current-host behavior and negative control."""
     return _runtime_executed_contract("status_delivery")
-
 
 
 def the_host_repairs_malformed_tool_arguments_itself(
@@ -777,9 +836,9 @@ def the_gemini_adapter_still_merges_parallel_tool_calls(_=None):
     fixes its own bug, the patch should be removed, and this is where that
     shows up.
     """
-    path = AGENT / "agent/gemini_native_adapter.py"
+    path = AGENT / resolved("agent/gemini_native_adapter.py")
     if not path.is_file():
-        return "gemini_native_adapter.py not found", True
+        return missing_source("agent/gemini_native_adapter.py"), True
     body = path.read_text(encoding="utf-8", errors="replace")
     if "def translate_stream_event" not in body:
         return "translate_stream_event is gone -- the patch no longer applies", True
@@ -855,7 +914,6 @@ def a_refusal_still_arrives_with_the_provider_words_in_it(_=None):
     return _gemini_executed_contract("refusal_fields")
 
 
-
 def the_host_still_appends_its_own_guidance_to_a_429(_=None):
     """Exercise host guidance addition and KAME evidence separation."""
     return _gemini_executed_contract("guidance_separation")
@@ -873,9 +931,9 @@ def the_provider_error_still_carries_its_evidence(_=None):
     If any of them is renamed, the harvest silently gets quieter rather than
     failing, which is the failure mode this whole release exists to end.
     """
-    path = AGENT / "agent/gemini_native_adapter.py"
+    path = AGENT / resolved("agent/gemini_native_adapter.py")
     if not path.is_file():
-        return "gemini_native_adapter.py not found", True
+        return missing_source("agent/gemini_native_adapter.py"), True
     body = path.read_text(encoding="utf-8", errors="replace")
     missing = [
         name
@@ -901,9 +959,9 @@ def the_host_still_discards_retry_info(_=None):
     redundant rather than wrong -- so this check exists to say so, not to
     guard against breakage.
     """
-    path = AGENT / "agent/gemini_native_adapter.py"
+    path = AGENT / resolved("agent/gemini_native_adapter.py")
     if not path.is_file():
-        return "gemini_native_adapter.py not found", True
+        return missing_source("agent/gemini_native_adapter.py"), True
     body = path.read_text(encoding="utf-8", errors="replace")
     if "google.rpc.ErrorInfo" not in body:
         return "the details walk has changed shape entirely", True
@@ -977,7 +1035,6 @@ def the_error_hook_still_hands_over_type_and_code(_=None):
     return True, True
 
 
-
 def every_safety_phrase_of_the_host_is_known(_=None):
     """Why a filtered prompt stops at one attempt (1.8.4.0, E7).
 
@@ -1027,7 +1084,12 @@ def hermes_asks_the_profile_for_the_main_client_first(text=None):
     seam = joined.find("provider_client = _provider_supplied_client(agent, client_kwargs)")
     gemini = joined.find("if agent.provider in _GEMINI_NATIVE_PROVIDER_NAMES:")
     asks = "return profile.create_client(**client_kwargs)" in joined
-    return bool(asks and seam != -1 and gemini != -1 and seam < gemini), True
+    # 1.9.0.7 (P1 follow-up): Hermes v0.23.5 removed the Gemini branch this fact used as its anchor
+    # (PR #160201). What KAME rests on is unchanged: the profile's client is returned before the
+    # built-in ladder. So the Gemini branch, when it still exists, must come after the seam, and the
+    # seam must return the profile's client at once.
+    returns = seam != -1 and "return provider_client" in joined[seam:seam + 400]
+    return bool(asks and seam != -1 and returns and (gemini == -1 or seam < gemini)), True
 
 
 def hermes_asks_the_profile_for_the_aux_client_unwrapped(text=None):
@@ -1040,7 +1102,10 @@ def hermes_asks_the_profile_for_the_aux_client_unwrapped(text=None):
     first = joined.find("profile_client = _api_key_profile_supplied_client(provider, api_key=api_key, base_url=base_url)")
     gemini = joined.find('if provider == "gemini":', first if first != -1 else 0)
     used_as_is = "return _route_client(req, profile_client, final_model)" in joined
-    return bool(first != -1 and gemini != -1 and first < gemini and used_as_is), True
+    # 1.9.0.7: v0.23.5 has no Gemini branch here any more (see the main-client fact); the profile is
+    # still asked before the OpenAI ladder that follows it.
+    ladder = joined.find("_create_openai_client(", first if first != -1 else 0)
+    return bool(first != -1 and used_as_is and ladder > first and (gemini == -1 or first < gemini)), True
 
 
 def a_home_provider_plugin_replaces_the_bundled_one(text=None):
@@ -1076,7 +1141,7 @@ def a_stopped_background_job_still_moves_down_the_users_list(text=None):
     # a TimeoutError is reason `timeout` with transport "timeout"; the three critical tasks skip the
     # same-provider retry on that transport; `fallback_label` sends a timeout to the next provider; a
     # timeout never rotates a credential. Measured with KAME's own KameAuxTimeout on v0.23.1 (2026-11-10).
-    root = HERMES_HOME / "hermes-agent" / "agent"
+    root = AGENT / "agent"
     try:
         policy = (root / "auxiliary_error_policy.py").read_text(encoding="utf-8")
         classifier = (root / "error_classifier.py").read_text(encoding="utf-8")
@@ -1147,7 +1212,7 @@ def a_lane_of_the_walk_is_not_held_out_as_a_provider_outage(text=None):
     ``agent/auxiliary_error_policy.py``). Both read the same capacity words. This check confirms the function
     still exists in the host and that a copy of its predicates (tests/fixtures/host_aux_predicates_20261015.py)
     gives "request timed out" for KAME's first stop and None for the lane error."""
-    root = HERMES_HOME / "hermes-agent" / "agent"
+    root = AGENT / "agent"
     found = False
     for name, needle in (("auxiliary_health.py", "def fallback_candidate_unavailable_reason"),
                          ("auxiliary_error_policy.py", "def fallback_label")):
@@ -1276,7 +1341,11 @@ def main() -> int:
             print(f"  ----  {label}  (retired in 1.8.1.9: {RETIRED_1819[label]})")
             continue
         if relative not in sources:
-            sources[relative] = read(relative)
+            where = resolved(relative)
+            sources[relative] = None if missing_source(where) else read(where)
+        if sources[relative] is None:
+            check(label, missing_source(relative), True, meaning="the host file this fact is read from is gone")
+            continue
         got, want = probe(sources[relative])
         check(label, got, want, meaning=(probe.__doc__ or "").strip().splitlines()[0])
 
@@ -1306,12 +1375,19 @@ def main() -> int:
         # 1.9.0.6 (decisions/0037 C6, C8): KAME never makes Hermes end a reply
         ("Hermes counts restarts since the last response, a fallback is one", hermes_counts_restarts_since_the_last_response),
         ("api_max_retries still defaults to 3", hermes_api_max_retries_defaults_to_three),
-        ("the session id is still a task-local ContextVar (_bound_session_value, _UNSET)", hermes_keeps_the_session_id_in_a_task_local_contextvar),
+        # 1.9.0.7 (H8): the facts that pinned the three replacements (the non-stream guard, the quiet switch notice,
+        # the switch room) and the private session reader are gone with them.
         ("a delegated child still never writes HERMES_SESSION_ID to os.environ", a_delegated_child_never_writes_the_process_environment),
         ("pre_llm_call is still a valid hook, fired with session_id", pre_llm_call_is_a_valid_hook_with_a_session_id),
-        ("the non-stream leash is still one method, and inf still means no timer", a_non_streaming_budget_is_one_method_and_infinite_means_no_timer),
-        ("the switch notice is looked up per call, and a held one stays quiet", the_switch_notice_is_looked_up_at_call_time_and_a_held_one_stays_quiet),
-        ("the switch limit is one agent attribute, read before every call", the_switch_limit_is_one_agent_attribute_read_before_every_call),
+        # 1.9.0.7 (H14): the walk inside KAME's own call
+        ("an inline non-stream call returns a response completed after the stale timer", the_inline_call_returns_a_response_completed_after_the_stale_timer),
+        ("the inline path pins the read timeout to the stale budget", the_inline_path_pins_the_read_timeout_to_the_stale_budget),
+        ("get_session_env is public", the_session_reader_is_public),
+        ("current_cron_execution is public and task-local", the_cron_identity_is_public_and_task_local),
+        ("pre_transcription is valid and its language applies", pre_transcription_is_valid_and_its_language_applies),
+        ("the provider profile seams the walk reshapes through are public", the_provider_profile_seams_are_public),
+        ("a chunk resets the stream's stale timer", a_chunk_resets_the_stream_stale_timer),
+        ("fallback activates only on the error path", fallback_activates_only_on_the_error_path),
         ("the stream stale timeout is still 180 s, far above KAME's keep-alive", the_stream_stale_timeout_is_180_seconds_and_kames_keepalive_is_far_inside_it),
         ("a subagent has no time cap by default; heartbeat stale cycles unchanged", a_subagent_has_no_time_cap_and_a_live_call_keeps_it_alive),
         ("a cron job is still killed at 600 s by default", a_cron_job_is_killed_at_600_seconds_by_default),

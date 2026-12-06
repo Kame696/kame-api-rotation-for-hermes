@@ -354,35 +354,182 @@ class _FacadeCall(Call):
         # 1.9.0.2 (H1): a stop sent to the client this request runs on, or to the one it was cloned from.
         return self._client._kame_is_cancelled()
 
+    def host_budget_s(self) -> Optional[float]:
+        """1.9.0.7 (H6): the budget Hermes gave this non-streaming request (``timeout``: its read, which Hermes pins
+        to its stale budget, ``chat_completion_helpers.direct_api_call``), or ``None``."""
+        return host_budget_of(self.kwargs.get("timeout"))
 
-#: Late-install attempts made by :func:`_ensure_guards` (3 = settled: installed, or the host has no such seam).
-_GUARD_TRIES = [0]
+    def host_stale_cancel(self, started: float) -> bool:
+        """1.9.0.7 (H6): is the stop on this request Hermes' stale timer rather than the user's? The FIRST cancel
+        arriving within ``STALE_CANCEL_SLACK_S`` of ``started + budget`` is the timer (it calls ``cancel()``,
+        ``client_lifecycle._abort_request_slot_client``); a second cancel, or one at any other moment, is a stop."""
+        if self.streaming:
+            return False
+        budget = self.host_budget_s()
+        if budget is None:
+            return False
+        times = list(self._client.__dict__.get("_kame_cancel_times") or [])
+        node, hops = self._client.__dict__.get("_kame_cancel_parent"), 0
+        while node is not None and hops < 16:
+            times += list(getattr(node, "__dict__", {}).get("_kame_cancel_times") or [])
+            node, hops = getattr(node, "__dict__", {}).get("_kame_cancel_parent"), hops + 1
+        if len(times) != 1:
+            return False
+        return abs(times[0] - (started + budget)) <= STALE_CANCEL_SLACK_S
+
+    # -- 1.9.0.7 (H4): the other entries of the user's list ------------------------------------------------
+
+    def home_base_url(self) -> str:
+        return str(getattr(self._client._kame_keys, "base_url", "") or "")
+
+    def wire_name(self) -> str:
+        return _wire_name_of(self.wire)
+
+    def entry_servable(self, entry: str) -> bool:
+        """Can KAME serve ``entry`` inside this call (R5 ``foreign`` when not)? See :func:`servable`."""
+        return servable(entry, self.wire_name(), home_provider=self.provider, home_base_url=self.home_base_url())
+
+    def entry_keys(self, entry: str) -> List[str]:
+        """The keys of another provider's entry, from Hermes' own pool (or the profile's variables)."""
+        return entry_keys(entry)
+
+    def entry_client(self, entry: str, key: str, attempt: int) -> Any:
+        """The inner client that asks ``entry`` (another provider of the list) on ``key``: that provider's own client,
+        never a KAME client (no recursion into the transport); cached per (provider, endpoint, key) on this call's
+        client and closed with it."""
+        return self._client._kame_entry_client(entry, key)
 
 
-def _ensure_guards() -> None:
-    """1.9.0.6 (decisions/0037 C19b, C4b): if ``register`` ran before Hermes' agent modules could be imported, the
-    non-stream guard and the quiet switch notice are put in place on the first call instead (idempotent: two dict
-    lookups once installed). Never raises."""
-    if _GUARD_TRIES[0] >= 3:        # a host without these seams is asked three times, not on every call
-        return
+#: 1.9.0.7 (H6): a cancel this close to ``start + budget`` is Hermes' stale timer.
+STALE_CANCEL_SLACK_S = 2.0
+
+
+def host_budget_of(timeout: Any) -> Optional[float]:
+    """The read budget of a request's ``timeout`` (an ``httpx.Timeout``, a number, or nothing)."""
     try:
-        import sys
+        if timeout is None or isinstance(timeout, bool):
+            return None
+        if isinstance(timeout, (int, float)):
+            return float(timeout) if timeout > 0 else None
+        read = getattr(timeout, "read", None)
+        if isinstance(read, (int, float)) and not isinstance(read, bool) and read > 0:
+            return float(read)
+    except Exception:
+        return None
+    return None
 
-        if "run_agent" not in sys.modules:
-            return                  # Hermes' agent is not loaded yet: nothing to wrap, nothing to count
-        from .core import fallback_quiet, nonstream_guard, switch_room
 
-        missing = False
-        if nonstream_guard._STATE.get("cls") is None:
-            missing = not nonstream_guard.install() or missing
-        if not switch_room.active():
-            missing = not switch_room.install() or missing
-        if fallback_quiet._STATE.get("module") is None:
-            missing = not fallback_quiet.install() or missing
-        _GUARD_TRIES[0] = _GUARD_TRIES[0] + 1 if missing else 3
-    except Exception:  # pragma: no cover - a guard must never cost a call
-        _GUARD_TRIES[0] += 1
-        logger.debug("kame: the guards could not be installed late", exc_info=True)
+# --- 1.9.0.7 (H4): an inner client for any servable entry ------------------------------------------------------
+
+def _wire_name_of(wire: Any) -> str:
+    """The wire's name as Hermes' profiles spell ``api_mode``."""
+    if wire is wires.RESPONSES:
+        return "codex_responses"
+    if getattr(wires, "MESSAGES", None) is not None and wire is getattr(wires, "MESSAGES"):
+        return "anthropic_messages"
+    return "chat_completions"
+
+
+def _profile_of(provider: str) -> Any:
+    """Hermes' registered profile for ``provider`` (public ``providers.get_provider_profile``), or ``None``."""
+    try:
+        from providers import get_provider_profile
+
+        return get_provider_profile(provider)
+    except Exception:
+        return None
+
+
+def entry_spot(entry: str) -> Optional[Tuple[str, str, str]]:
+    """``(provider, model as written, base_url)`` of a list entry (``provider:model``), from the user's config;
+    the profile's own endpoint when the entry names none. ``None`` when the entry is not in the config."""
+    try:
+        from .core import fallback_chain
+
+        provider = str(entry or "").split(":", 1)[0]
+        source = fallback_chain.entry_source(entry)
+        if source is None:
+            return None
+        written, base_url = source
+        if not base_url:
+            profile = _profile_of(provider)
+            base_url = str(getattr(profile, "base_url", "") or "") if profile is not None else ""
+        return provider, written, base_url
+    except Exception:
+        return None
+
+
+def servable(entry: str, wire: str, *, home_provider: str = "", home_base_url: str = "") -> bool:
+    """R5 ``foreign`` is ``not servable``: can KAME ask ``entry`` inside the call (1.9.0.7, H4)?
+
+    The same provider on the same endpoint always (only the model changes). Another provider when its profile is
+    KAME's own class (``provider_profiles``: the type name starts with ``Kame``), it speaks a plain API key, it speaks
+    the call's wire and it has a key. A local model (llama.cpp, Ollama, a LAN box) never: 1.9.0.6's rule, KAME never
+    moves a reply onto one (``fallback_chain.is_local``). Never raises."""
+    try:
+        from .core import fallback_chain
+
+        spot = entry_spot(entry)
+        provider = str(entry or "").split(":", 1)[0]
+        base_url = spot[2] if spot else ""
+        if fallback_chain.is_local(provider, base_url):
+            return False
+        if provider == str(home_provider or "").split(":", 1)[0] and (
+                not base_url or not home_base_url
+                or base_url.rstrip("/").lower() == str(home_base_url).rstrip("/").lower()):
+            return True
+        if spot is None:
+            return False
+        profile = _profile_of(provider)
+        if profile is None or not type(profile).__name__.startswith("Kame"):
+            return False
+        if str(getattr(profile, "auth_type", "") or "") != "api_key":
+            return False
+        if str(getattr(profile, "api_mode", "") or "chat_completions") != str(wire or "chat_completions"):
+            return False
+        return bool(entry_keys(entry))
+    except Exception:
+        return False
+
+
+def entry_keys(entry: str) -> List[str]:
+    """Every key of another provider's entry: Hermes' pool for it, else the profile's own variables. Never raises."""
+    try:
+        spot = entry_spot(entry)
+        provider = str(entry or "").split(":", 1)[0]
+        keys, _entries = _pool_keys(provider, spot[2] if spot else "")
+        if keys:
+            return keys
+        profile = _profile_of(provider)
+        for name in tuple(getattr(profile, "env_vars", ()) or ()) if profile is not None else ():
+            value = str(os.environ.get(name) or "").strip()
+            if value:
+                parts, _rejected = multikey.split_value(value)
+                return [p for p in parts if p] or [value]
+        return []
+    except Exception:
+        return []
+
+
+def _entry_inner(provider: str, base_url: str, key: str) -> Any:
+    """That provider's own client on ``key``: the profile's ``create_client`` from its base class (the bundled
+    client, e.g. native Gemini), else a plain ``openai.OpenAI``. Never a KAME client."""
+    profile = _profile_of(provider)
+    if profile is not None:
+        cls = type(profile)
+        base = next((c for c in cls.__mro__[1:] if hasattr(c, "create_client")
+                     and not c.__name__.startswith("Kame")), None)
+        if base is not None:
+            own = base.create_client(profile, api_key=key, base_url=base_url)
+            if own is not None:
+                return own
+    from openai import OpenAI
+
+    kwargs: Dict[str, Any] = {"api_key": key, "base_url": base_url or None, "max_retries": 0}
+    http = _keepalive_http(str(base_url or ""))
+    if http is not None:
+        kwargs["http_client"] = http
+    return OpenAI(**kwargs)
 
 
 class _KameMixin:
@@ -423,7 +570,6 @@ class _KameMixin:
 
     def _kame_create(self, **kwargs: Any) -> Any:
         call = _FacadeCall(self, kwargs)
-        _ensure_guards()
         if kwargs.get("stream"):
             return TRANSPORT.stream(call)
         return TRANSPORT.complete(call)
@@ -464,6 +610,9 @@ class _KameMixin:
         Never raises - the host is in the middle of tearing a turn down.
         """
         try:
+            # 1.9.0.7 (H6): when each cancel came, so a non-streaming call can tell Hermes' stale timer (the first
+            # cancel at its own budget) from the user's stop
+            self.__dict__.setdefault("_kame_cancel_times", []).append(time.monotonic())
             stop = self.__dict__.get("_kame_stop")
             if stop is None:
                 stop = self.__dict__.setdefault("_kame_stop", threading.Event())
@@ -492,10 +641,27 @@ class _KameMixin:
             node, hops = getattr(node, "__dict__", {}).get("_kame_cancel_parent"), hops + 1
         return False
 
+    def _kame_entry_client(self, entry: str, key: str) -> Any:
+        """1.9.0.7 (H4): another provider's own inner client for ``entry`` on ``key``, cached per (provider, endpoint,
+        key) and closed with this client (``_kame_close``)."""
+        spot = entry_spot(entry)
+        provider = str(entry or "").split(":", 1)[0]
+        base_url = spot[2] if spot else ""
+        cache_key = (provider, base_url, key)
+        with self._kame_lock:
+            others = self.__dict__.setdefault("_kame_entry_inners", {})
+            inner = others.get(cache_key)
+            if inner is None:
+                inner = others[cache_key] = _entry_inner(provider, base_url, key)
+        return inner
+
     def _kame_close(self) -> None:
         self._kame_cancelled.set()
         with self._kame_lock:
             inners, self._kame_inners = list(self._kame_inners.values()), {}
+            others = self.__dict__.get("_kame_entry_inners") or {}
+            inners += list(others.values())
+            self.__dict__["_kame_entry_inners"] = {}
         for inner in inners:
             try:
                 inner.close()

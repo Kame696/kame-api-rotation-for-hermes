@@ -61,8 +61,10 @@ def build(name: str, home: Path, m) -> dict:
     engine.forget()
     m.events.INFLIGHT.clear()
     m.events.EVENTS.clear()
-    transport._busy_until.clear(); transport._busy_window.clear(); transport._busy_kind.clear()
-    transport._probed_at.clear(); transport._speed.clear(); transport._speed_total[:] = [0] * max(7, len(transport._speed_total))
+    # 1.9.0.7 (H8): the busy and slow windows live in the decision core's ledger, not in the transport's dicts
+    ledger = transport.ledger_store.ledger()
+    ledger.clear_pool()
+    transport._speed.clear(); transport._speed_total[:] = [0] * max(7, len(transport._speed_total))
     transport.replies.clear()
     transport._requests.clear(); transport._request_tasks.clear(); transport._aux_stopped.clear(); transport._aux_memo.clear()
     long_list = CHAIN + "".join(f"  - provider: gemini\n    model: gemini-3.{n}-flash-extra\n" for n in (4, 3, 2))
@@ -113,9 +115,10 @@ def build(name: str, home: Path, m) -> dict:
         activity = {"kind": "calling", "identity": MODELS[0], "model": "gemini-3.8-flash", "attempt": 1,
                     "healthy": 14, "keys": 14, "started_at": now - 2.4, "key": m.carousel.fingerprint(pool_keys[3])}
     elif name == "all-busy-circle":
+        decide = importlib.import_module(transport.__module__.rsplit(".", 1)[0] + ".core.decide")
         for model in MODELS:
-            transport._note_busy(model)
-        transport._probed_at[MODELS[0]] = now - 6
+            ledger.refused(decide.Refusal(decide.MODEL_BUSY, model, "fixture"), "fixture",
+                           "generativelanguage.googleapis.com")
         for key in pool_keys[:3]:
             engine.mark(MODELS[1], key, False, 30.0, "per_minute")
         m.events.EVENTS.add("handover", identity=MODELS[0], reason="gemini-3.8-flash is busy - trying gemini-3.7-flash (your list, best first)")

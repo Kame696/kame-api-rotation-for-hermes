@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Dict, Optional
+from typing import Dict
 
 logger = logging.getLogger(__name__)
 
@@ -34,28 +34,15 @@ def _now() -> float:
     return time.monotonic()
 
 
-def conversation_key() -> str:
-    """The id of the conversation this call belongs to, or ``""`` when it cannot be told.
-
-    1.9.0.6 (decisions/0037 C1, amended): the task-local ContextVar ONLY, through
-    ``gateway.session_context._bound_session_value``. Never ``get_session_env`` and never ``os.environ``:
-    Hermes writes the LAST agent's id into ``os.environ`` for the whole process, so two sessions would count
-    on each other's key and could under-count (the one unsafe direction)."""
-    try:
-        from . import session_key      # 1.9.0.6 (C16): the one reader, shared with settings
-
-        return session_key.first_bound()
-    except Exception:
-        return ""
-
-
 def allowed() -> int:
-    """How many hand-overs one conversation may raise between two responses: the limit minus one."""
-    try:
-        from . import switch_room
+    """How many hand-overs one conversation may raise between two responses: the limit minus one.
 
-        # 1.9.0.6: the limit Hermes really has while KAME carries the reply (``core.switch_room``)
-        return max(0, int(switch_room.effective_limit()) - 1)
+    1.9.0.7 (H7): the limit is Hermes' own, read from its config and never written (``agent.api_max_retries``,
+    default 3: ``fallback_chain.switch_limit``); KAME no longer installs a room of its own."""
+    try:
+        from . import fallback_chain
+
+        return max(0, int(fallback_chain.switch_limit()) - 1)
     except Exception:
         return 0
 

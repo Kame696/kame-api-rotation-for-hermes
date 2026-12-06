@@ -45,7 +45,7 @@ def test_the_type_names_still_carry_what_the_host_reads():
 
 @pytest.mark.skipif(not (DEV_VENV.exists() and DEV_CLONE.exists()), reason="the dev clone of Hermes is not on this machine")
 @pytest.mark.parametrize("cls", ["KameAuxTimeout", "KameAuxStopped"])
-def test_hermes_own_classifier_does_not_read_overloaded_or_rate_limited(cls):
+def test_hermes_own_classifier_does_not_read_overloaded_or_rate_limited(cls, tmp_path):
     plugin = Path(R.PLUGIN_DIR)
     script = textwrap.dedent(f"""
         import importlib.util, sys
@@ -67,8 +67,10 @@ def test_hermes_own_classifier_does_not_read_overloaded_or_rate_limited(cls):
             c = classify_api_error(e, provider="gemini", model="gemini-x")
             print("REASON", c.reason.value if hasattr(c.reason, "value") else c.reason)
     """)
+    # Hermes seeds a first-run home (SOUL.md, logs/, sessions/ ...) wherever HERMES_HOME points: a temp folder,
+    # never this tests folder (it once was, and left the seed there)
     done = subprocess.run([str(DEV_VENV), "-B", "-c", script], capture_output=True, text=True, timeout=120,
-                          env={**__import__("os").environ, "HERMES_HOME": str(Path(R.__file__).parent)})
+                          env={**__import__("os").environ, "HERMES_HOME": str(tmp_path)})
     out = done.stdout + done.stderr
     assert "REASON" in out, out[-1500:]
     reason = out.split("REASON", 1)[1].split()[0]

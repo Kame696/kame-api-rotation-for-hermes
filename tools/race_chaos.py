@@ -495,6 +495,10 @@ def run_one(seed):
     chain_mod.forget()
     hedging_mod.HEDGE_TRACKER.clear()
     pacing_mod.PACER.clear()
+    # 1.9.0.6: each seed is a new conversation. The switch count (C2) and the 404 memory (C13) are per conversation
+    # or per hours; carried from the seed before, they made a later seed start with no switch left.
+    importlib.import_module(f"{PACKAGE}.core.switch_budget").reset_all()
+    importlib.import_module(f"{PACKAGE}.core.model_missing").forget()
     transport.HEALTH.configure(directory=Path(HOME) / f"health-{seed}", calls_path=Path(HOME) / "no-calls.jsonl")
     reserve = [KEYS[0]] if rng.random() < 0.5 else []
     # 1.9.0.1 (H6): the world, from a stream of its own so the draws above and below are the ones every earlier

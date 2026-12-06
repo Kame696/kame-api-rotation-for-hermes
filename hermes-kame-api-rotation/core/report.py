@@ -88,7 +88,7 @@ def render_benches(
             if bench.is_extended:
                 # The one number in the report KAME chose rather than read, so
                 # it is the one that most needs saying out loud.
-                row += " · held longer, this deadline proved short before"
+                row += " · held longer, an earlier longer limit still runs"
             if bench.covers_every_model:
                 # Changes how the line should be read: this one is not filed
                 # against a model, it is filed against the key.
@@ -100,6 +100,71 @@ def render_benches(
                 row += f" · tested {bench.probes}×"
             lines.append(row)
     return lines
+
+
+#: 1.9.0.7: what a key's code in the carousel's ``key_states`` says on this page, in the panel's own words (the
+#: ring legend in ``desktop/plugin.js``). ``r`` (ready) is not listed: this section names what is not offered.
+_REST_WORDS = {
+    "s": "resting",
+    "d": "out for today",
+    "x": "refused — still being tried",
+    "o": "out of rotation — replace it",
+}
+
+
+def _heading(identity: str) -> str:
+    """``provider · model`` from an identity, first colon wins (see ``render_spread``)."""
+    provider, _, model = str(identity).partition(":")
+    return f"{provider or '?'} · {model}" if model else (provider or "?")
+
+
+def render_rests(pools: Optional[Dict[str, Dict]], *, now: float) -> List[str]:
+    """1.9.0.7: the keys rotation is not offering right now, per provider and model.
+
+    Read from the carousel's own state (``ENGINE.snapshot()``), the same source the panel's ring draws. Before
+    1.9.0.7 this section read the per-model ledger, which nothing has written since 1.8.1.9, so it said "nothing is
+    benched" while the panel showed keys resting. Keys by fingerprint, as the panel names them; never a key.
+    """
+    table = pools or {}
+    lines: List[str] = []
+    for identity in sorted(table):
+        rows: List[str] = []
+        for fp, code, until, kind in (table[identity].get("key_states") or []):
+            word = _REST_WORDS.get(code)
+            if word is None:
+                continue
+            row = f"    {fp:<20} {word}"
+            if until is not None and code == "s":
+                row += f" · back in {humanize(float(until) - now)}"
+            elif until is not None and code == "d":
+                row += f" · tried again in {humanize(float(until) - now)}"
+            if kind:
+                row += f" ({kind})"
+            rows.append(row)
+        if rows:
+            lines.append(f"  {_heading(identity)}")
+            lines.extend(rows)
+    return lines or ["  nothing is benched per-model right now"]
+
+
+def render_use(use: Optional[Dict[str, List]]) -> List[str]:
+    """1.9.0.7: per key, the calls it answered and the refusals it took since Hermes started.
+
+    From the carousel (``ENGINE.key_use()``), the state that picks the keys. Before 1.9.0.7 this section read a
+    dispersion object nothing has fed since 1.8.1.9, so it said "nothing has been handed out yet" after any number
+    of replies. Every key of a model that was used is listed, busiest first: a key at "0 answered" beside one with
+    hundreds is the picture worth seeing.
+    """
+    table = use or {}
+    lines: List[str] = []
+    for identity in sorted(table):
+        rows = [row for row in (table[identity] or []) if len(row) >= 3]
+        if not any(int(row[1]) or int(row[2]) for row in rows):
+            continue
+        lines.append(f"  {_heading(identity)}")
+        for fp, answered, refused in sorted(rows, key=lambda r: (-(int(r[1]) + int(r[2])), str(r[0]))):
+            lines.append(f"    {fp:<20} {int(answered)} answered · {int(refused)} refused since Hermes started")
+    return lines or ["  nothing has been handed out yet"]
 
 
 def _stat_lines(stat: WindowStat) -> List[str]:
@@ -401,14 +466,25 @@ def render(
     asked: Optional[List] = None,
     quiet: Optional[List] = None,
     footer: str = "",
+    rests: Optional[Dict[str, Dict]] = None,
+    use: Optional[Dict[str, List]] = None,
 ) -> str:
     lines = ["API Rotation — per-model quota", "", "Benched right now"]
-    lines.extend(render_benches(ledger, now=now, labels=labels))
+    # 1.9.0.7: the live command passes the carousel's state (``rests``, ``use``), what rotation acts on and the
+    # panel shows. The ledger and the dispersion are read only when it does not (callers built before 1.9.0.7):
+    # nothing has written either since 1.8.1.9.
+    if rests is not None:
+        lines.extend(render_rests(rests, now=now))
+    else:
+        lines.extend(render_benches(ledger, now=now, labels=labels))
     # Between the two older sections on purpose: benched keys are what is
     # unavailable, this is what is being used instead, and the learning tally
     # is the long-run evidence behind both.
     lines.extend(["", "How the requests are spread"])
-    lines.extend(render_spread(spread, totals=spread_totals, names=names))
+    if use is not None:
+        lines.extend(render_use(use))
+    else:
+        lines.extend(render_spread(spread, totals=spread_totals, names=names))
     # Before the fortnight tally because it answers a shorter question that
     # has to be asked first: was KAME even consulted, and could it answer?
     # A learning section that is empty because nothing failed and one that is

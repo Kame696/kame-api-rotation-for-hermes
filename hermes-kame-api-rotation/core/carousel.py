@@ -2762,6 +2762,21 @@ class Carousel:
                 }
         return out
 
+    def key_use(self) -> Dict[str, List[List[Any]]]:
+        """1.9.0.7: per key, the calls it answered and the refusals it took since Hermes started.
+
+        For ``/kame-quota``'s "How the requests are spread": ``[fingerprint, successes, failures]`` per key, in
+        fingerprint order like ``key_states``. Read-only; never a key.
+        """
+        with self._lock:
+            return {
+                identity: [
+                    [fingerprint(k), int(s["successes"]), int(s["failures"])]
+                    for k, s in sorted(pool.items(), key=lambda item: fingerprint(item[0]))
+                ]
+                for identity, pool in self._pools.items()
+            }
+
     def is_retired(self, identity: str, key: str) -> bool:
         """Whether this key has stopped being offered on this identity.
 

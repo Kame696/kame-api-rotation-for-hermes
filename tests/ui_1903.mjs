@@ -41,33 +41,35 @@ assert.equal(
 )
 
 // -- C3: the Speed line ---------------------------------------------------------------------------------
+// 1.9.0.7: Speed holds no budget any more (nothing reads hedge_budget_pct; the decision core keeps its late-reply
+// legs within a tenth of a model's requests and sends others beside them), so the line says what was really spent.
+// The inputs are 1.9.0.3's; only the words they read as changed.
 const owners = {
   cap_pct: 10,
   hour: { replies: 8, backup: 0, race: 1, burst: 26, rescue: 0, rescue_won: 0, extra_pct: 337.5, limited: 0, limited_pct: 0.0 },
   since_start: { replies: 80, extra_pct: 1125.0, limited: 0, limited_pct: 0.0 }
 }
 let cost = P.speedCostParts(owners)
-assert.equal(cost.main, 'Backup requests this hour: +0% (8 replies). Speed allows about +10%.')
-assert.equal(cost.over, false, 'the owner\'s numbers are not orange')
-assert.ok(cost.notLimited.includes('26 asked together while keys were running dry'), cost.notLimited)
-assert.ok(cost.notLimited.includes('1 asked of another model of your list'), cost.notLimited)
-assert.ok(!cost.notLimited.includes('re-asked'), 'zero parts are left out')
+assert.equal(cost.main, 'Extra requests this hour: +337.5% (8 replies).')
+assert.equal(cost.over, false, 'no budget, so never orange')
+assert.equal(cost.notLimited, '1 of them asked another model of your list.')
+assert.ok(!cost.main.includes('Speed allows'), 'no allowance is claimed')
 assert.equal(cost.rescue, '')
-assert.equal(cost.since, 'Since Hermes started: +0% backup requests.')
+assert.equal(cost.since, 'Since Hermes started: +1125% extra requests.')
 
 cost = P.speedCostParts({
   cap_pct: 10,
   hour: { replies: 10, backup: 3, race: 0, burst: 0, rescue: 0, extra_pct: 30.0, limited: 3, limited_pct: 30.0 },
   since_start: { replies: 10, limited_pct: 30.0 }
 })
-assert.equal(cost.over, true, 'a backup rate over the cap (30 > 15) is orange')
-assert.equal(cost.notLimited, '', 'the sentence is left out when all are zero')
+assert.equal(cost.main, 'Extra requests this hour: +30% (10 replies).')
+assert.equal(cost.over, false)
+assert.equal(cost.notLimited, '', 'the sentence is left out when no other model was asked')
 assert.equal(cost.rescueWon, '')
+assert.equal(cost.since, '', 'no extra share since start, no sentence')
 
 cost = P.speedCostParts({ cap_pct: 10, hour: { replies: 10, limited_pct: 12.0, rescue: 2, rescue_won: 1, race: 3 }, since_start: {} })
-assert.equal(cost.over, false, '12 is not over 15')
-assert.ok(cost.notLimited.includes('3 asked of other models of your list'), cost.notLimited)
-assert.ok(!cost.notLimited.includes('re-asked'), 'rescues are not "not limited by Speed"')
+assert.equal(cost.notLimited, '3 of them asked other models of your list.')
 assert.equal(cost.rescue, '2 re-asked replies that stopped mid-thought.')
 assert.equal(cost.rescueWon, '1 of the re-asks answered first.')
 cost = P.speedCostParts({ cap_pct: 10, hour: { replies: 10, rescue: 1, limited_pct: 0 }, since_start: {} })
@@ -76,9 +78,12 @@ assert.equal(cost.rescue, '1 re-asked a reply that stopped mid-thought.')
 assert.equal(cost.rescueWon, '', 'no win, no sentence')
 
 cost = P.speedCostParts({ cap_pct: 10, hour: { replies: 0, limited_pct: null }, since_start: { replies: 0, limited_pct: null } })
-assert.equal(cost.main, 'No replies this hour yet. Speed allows about +10% backup requests.')
+assert.equal(cost.main, 'No replies this hour yet.')
 assert.equal(cost.since, '')
 assert.equal(P.speedCostParts(null), null)
+assert.equal(P.speedCostParts({ mode: 'off', cap_pct: 0, hour: { replies: 4, extra_pct: 0 } }), null, 'Saver sends none')
+assert.notEqual(P.speedCostParts({ mode: 'max', cap_pct: 0, hour: { replies: 4, extra_pct: 25 } }), null,
+  'Faster is Balanced: the line shows whatever the budget setting says')
 
 // -- C4: "API Rotation" on screen -----------------------------------------------------------------------
 const view = (snap) => P.chipPopoverModel(snap, NOW_MS)

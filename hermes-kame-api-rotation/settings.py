@@ -280,8 +280,9 @@ HEDGING_DISABLED = "hedging_disabled"
 #   provider at once, otherwise about three times the model's usual first-word
 #   time, 6-20 s), ``timed`` (``failover_after_seconds``), ``never``.
 # * ``first_token_wait`` - how long a key may stay silent before the next one
-#   is asked: ``auto`` (learned from this model's first-word times, generous for
-#   thinking models), ``timed`` (``stream_silence_timeout_seconds``), ``off``.
+#   is asked: ``auto`` (1.9.0.7: no timer; a second request races a slow first
+#   word and a silent one ends only as a dead connection, see the core's
+#   ``leg_ceiling_s``), ``timed`` (``stream_silence_timeout_seconds``), ``off``.
 # * ``reply_notice`` - the short notice after a reply naming the model that
 #   wrote it and how long it took: ``always``, ``switches`` (only when a model
 #   from your fallback list answered), ``never``.
@@ -978,13 +979,12 @@ CRON_TOTAL_WAIT_DEFAULT_S = 300.0
 
 
 def _in_cron_session() -> bool:
-    """Is THIS task a cron job? 1.9.0.6 (decisions/0037 C16): the task-local ContextVar only. ``get_session_env`` fell
-    back to ``os.environ``, where a cron job running beside a chat leaves ``HERMES_CRON_SESSION`` for the whole
-    process: the chat would then be capped at 300 s."""
+    """Is THIS task a cron job? 1.9.0.7 (H8b): Hermes' public ``cron.execution_identity.current_cron_execution()``,
+    task-local: a cron job running beside a chat never caps the chat (decisions/0037 C16 holds)."""
     try:
-        from .core import session_key
+        from cron.execution_identity import current_cron_execution
 
-        return session_key.bound("HERMES_CRON_SESSION").lower() in ("1", "true", "yes", "on")
+        return current_cron_execution() is not None
     except Exception:
         return False
 
@@ -1061,6 +1061,17 @@ def reply_notice_mode() -> str:
 def model_switch_mode() -> str:
     """``auto`` / ``timed`` / ``never`` (see :data:`MODEL_SWITCH`)."""
     return _mode_with_legacy_number(MODEL_SWITCH, FAILOVER_AFTER, "never")
+
+
+def switching_off() -> bool:
+    """The user said no reply may move to another model: "Ignore my fallback list", Fallback "Never", or Fallback
+    "Set time" at 0 s ("0 means never hand over"; the panel says "Switching: off - your time is 0"). Agent Zero's
+    ``_kame_switch_on`` reads the same three. Until 1.9.0.7 Hermes read only the first two, so a time of 0 walked the
+    list."""
+    if is_on(NO_MODEL_FALLBACK):
+        return True
+    mode = model_switch_mode()
+    return mode == "never" or (mode == "timed" and number(FAILOVER_AFTER, ALL_NUMBERS[FAILOVER_AFTER]) <= 0)
 
 
 def first_token_mode() -> str:
@@ -1174,6 +1185,11 @@ CONSEQUENTIAL = frozenset({ROTATION_DISABLED, CAROUSEL_DISABLED})
 #: it costs. Every one of them describes the effect of turning the setting
 #: **on**, because that is the direction a switch named ``*_disabled`` is
 #: read in.
+#: 1.9.0.7: the words of a speed number the decision core no longer reads (it times a late reply itself).
+_UNREAD_SPEED = (
+    "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the "
+    "first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap "
+    "them. This entry stays only so an older configuration that sets it still loads.")
 META = {
     ROTATION_DISABLED: (
         "Turn API Rotation off",
@@ -1224,8 +1240,8 @@ META = {
         "Daily quota cooldown",
         "How long a key rests after a daily or account-level refusal — a "
         "quota that is genuinely spent. The provider's own retry hint is "
-        "ignored for these on purpose: it routinely says a minute when the "
-        "truth is midnight. It does not govern a key the provider *refused* "
+        "ignored for these on purpose: for a spent daily quota it is often "
+        "far too short. It does not govern a key the provider *refused* "
         "(a 401, a revoked key): that rests twenty seconds and is then "
         "offered last, because waiting is not what repairs one — and a "
         "key the provider names dead leaves rotation instead of resting.",
@@ -1288,8 +1304,9 @@ META = {
         "Ignore my fallback list",
         "API Rotation itself never chooses a model. Off (the default): if you have set "
         "fallback models in Hermes (hermes fallback add), they are used "
-        "automatically when every key of your model is resting for long, and "
-        "Hermes comes back to your model once its keys return. With no list "
+        "automatically when your model is busy, out of today's quota or has every "
+        "key resting, and beside a reply that is late; the next reply starts on "
+        "your model again. With no list "
         "nothing ever switches. On: your list is ignored and API Rotation waits for "
         "your keys however long that takes, and tells Hermes not to fall back "
         "on the errors it classifies (Hermes can still move on its own for "
@@ -1361,14 +1378,14 @@ META = {
     ),
     FAILOVER_AFTER: (
         "Hand over to fallback models after",
+        # 1.9.0.7: the walk times a late reply itself; only 0 is still read (``switching_off``).
         "Works only when you have set fallback models in Hermes (hermes "
-        "fallback add); with no list nothing ever switches. "
-        "When every key of the model you picked is resting and the soonest one "
-        "is more than this many seconds away, API Rotation stops waiting and lets "
-        "Hermes answer with the next model in your list. Hermes brings you back "
-        "to the model you picked on the next message once its keys return. "
-        "Short rests (a minute of rate limit) are waited out on the model you "
-        "picked. 0 means never hand over. API Rotation itself never chooses a model.",
+        "fallback add); with no list nothing ever switches. Read only with "
+        "Fallback set to 'Set time', and since 1.9.0.7 only as 0: a time of 0 "
+        "keeps every reply on the model you picked, as Never. Any other number "
+        "works as Automatic: your next model is asked beside a late reply at a "
+        "time API Rotation learns from the model. API Rotation itself never "
+        "chooses a model.",
     ),
     UNSIZED_THROTTLE_REST: (
         "Rest after an unsized throttle",
@@ -1392,91 +1409,84 @@ META = {
     ),
     HEDGING_DISABLED: (
         "Stop adaptive hedging",
-        "When hedging is active and a reply is slower than usual, API Rotation asks "
-        "a second key (and, if that is slow too, a third) and uses whichever "
-        "answers first. In the chat the race is decided by the first word: "
-        "the moment one key starts answering, the others are cut. Each "
-        "backup is one extra request on a key of another project, held to a "
-        "budget (about 10% of calls) and stopped by itself when rate limits "
-        "appear. Turn this on to stop hedging everywhere.",
-        "Leave off — adaptive hedging is the whole point of the speed work.",
+        # 1.9.0.7: the decision core's legs (L2, L3, S1); the budget, the burst and the 429 cool-down are gone.
+        "When a reply is late, API Rotation asks your next model beside it (another "
+        "key of the same model when no other model can answer) and uses whichever "
+        "answers first: the moment one starts answering, the others are cut. Turn "
+        "this on to stop every request beside a reply, everywhere: one request at "
+        "a time, as Speed 'Saver'.",
+        "Leave off — racing a late reply is the whole point of the speed work.",
     ),
     # 1.8.2.3 — the new settings all carry a recommendation, the third
     # element, so the panel can show it in italics under the description.
     HEDGE_MODE: (
         "Backup requests when slow",
-        "When a reply is slower than usual, send a backup request on "
-        "another key and use whichever answers first. Balanced learns each "
-        "model's usual wait and only races the slow calls; Faster does the "
-        "same a notch sooner and more often, within a larger budget, and "
-        "steps back to Balanced for 10 minutes when a key hits a rate limit.",
-        "Leave on Balanced. Faster if speed matters more than a few extra "
-        "requests.",
+        # 1.9.0.7: one decision core times every leg; nothing reads "max" apart from "off" (core/walk.py _legs_cap).
+        "When a reply is late, ask your next model beside it (another key of "
+        "the same model when no other model can answer) and use whichever "
+        "answers first. Balanced learns each model's usual first word and "
+        "races only the late replies. Since 1.9.0.7 Faster does the same as "
+        "Balanced: one decision sets when, for both. Saver sends one request "
+        "at a time.",
+        "Leave on Balanced.",
     ),
     HEDGE_MAX_LEGS: (
         "Most parallel requests per call",
-        "1 turns backup requests off. 2 allows one backup per call. 3 lets "
-        "a chat reply that is still silent after the first backup try a "
-        "third key (calls that do not stream use one backup at most).",
+        "1 turns requests beside a reply off. 2 allows one request beside a "
+        "reply. 3 lets a reply that is still silent ask a third (your next "
+        "models first). At 3, a reply whose every request stays silent far "
+        "past its usual time may ask up to three more, one at a time.",
         "Leave at 3.",
     ),
     PROBE_BURST: (
-        "Keys asked at once when quota runs out",
-        "When two keys in a row are refused because their quota is spent, "
-        "asking the rest one at a time costs almost a second each. API Rotation then "
-        "asks 4 keys at once, then 8, then 16, and the first that answers "
-        "wins; in a chat the others are cut (a call that does not stream asks "
-        "at most 4 at once, and those finish on their own). Keys the provider "
-        "itself said are still spent are asked all at once, and only they. A "
-        "key that still had quota and lost the race may have spent one "
-        "request. 0 or 1 asks one key at a time. Off when backup requests are "
-        "off; never for background jobs.",
+        "Quota-run burst (no longer used)",
+        "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+        "Ignore it.",
         "Leave at 16.",
     ),
     HEDGE_BUDGET_PCT: (
-        "Backup budget (% of calls)",
-        "Roughly what share of calls may carry a backup request. The budget "
-        "refills as normal calls succeed, so a slow afternoon hedges a few "
-        "times and then pauses until it is earned back.",
+        "Backup budget (no longer used)",
+        "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+        "Ignore it.",
         "Leave at 10 — enough to cover slow incidents, cheap on daily quota.",
     ),
     HEDGE_BURST: (
-        "Backup burst allowance",
-        "How many backups can fire back-to-back after an idle period, before "
-        "the budget above has been earned back.",
+        "Backup burst allowance (no longer used)",
+        "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+        "Ignore it.",
         "Leave at 3.",
     ),
+    # 1.9.0.7: nothing on a shipped path reads these three (``HedgeTracker.threshold`` has no caller); the decision
+    # core times a leg from its own constants (decide.trigger_s, decide.late_s: COLD_LEG_S, COLD_LATE_S, LEG_Q).
     HEDGE_QUANTILE: (
-        "Send backup when slower than usual",
-        "For calls that do not stream: the percentile of learned response "
-        "times a call must exceed before a backup is sent. 90 means 'slower "
-        "than 9 calls in 10'. The chat uses its own trigger: twice the "
-        "model's usual time to the first word.",
+        "Backup percentile (no longer used)",
+        _UNREAD_SPEED,
+        "Ignore it.",
         "Leave at 90 — the measured sweet spot for tail latency.",
     ),
     HEDGE_COLD_S: (
-        "First backup while still learning",
-        "Before API Rotation has learned how fast this model usually answers, a call "
-        "slower than this still gets a backup. Keep it well above the "
-        "slowest honest first token so a merely normal call is never doubled.",
+        "First backup time (no longer used)",
+        _UNREAD_SPEED,
+        "Ignore it.",
         "Leave at 6s.",
     ),
     HEDGE_COLD_REASONING_S: (
-        "First backup while learning (thinking)",
-        "The same threshold, separate for models that think before they "
-        "answer — a long thinking phase is normal there and must not trigger "
-        "a backup.",
+        "Thinking backup time (no longer used)",
+        _UNREAD_SPEED,
+        "Ignore it.",
         "Leave at 30s.",
     ),
     THOUGHT_QUIET_S: (
         "Quiet limit while thinking",
+        # 1.9.0.7: past the bound the walk forgets the thought (``first_sign_at``) and the core's legs ask, next model first
         "How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks "
-        "it again on another key (and later on the next model of your list). Its thoughts keep showing live "
-        "meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is "
-        "quiet by nature, never above 90. A number replaces that; 0 turns the watch off.",
+        "it again: on your next model first, or on another key of the same model when no other model can answer. "
+        "Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 "
+        "seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the "
+        "watch off.",
         "Leave unset. It costs one extra request when a healthy model is quiet longer than the limit, "
         "which happens when it writes a very large tool call in one piece (Gemini). The page counts it in "
-        "Extra requests, with how many answered first.",
+        "Extra requests.",
     ),
     ANSWER_QUIET_S: (
         "Quiet limit while answering",
@@ -1488,9 +1498,9 @@ META = {
         "while it runs.",
     ),
     HEDGE_MAX_PROMPT_TOKENS: (
-        "Skip backups for very long prompts",
-        "A backup of a huge prompt spends your token quota twice and never "
-        "hits a warm cache, so above this size backups are skipped.",
+        "Long-prompt limit (no longer used)",
+        "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+        "Ignore it.",
         "Leave at 32000.",
     ),
     PACING_RPM_OVERRIDES: (
@@ -1523,12 +1533,14 @@ META = {
         "Fallback",
         "Uses the fallback models you set in Hermes (hermes fallback add), as one "
         "big pool where your best model always comes first. Every reply starts on "
-        "your best model and uses all of its keys. The reply goes to the next "
-        "model of your list only when that model cannot answer: the provider says "
-        "it is busy (two keys answer 'overloaded' or time out: at once, whatever "
-        "the setting), every key is resting, or nothing has come back in time. "
-        "Automatic: in time is about three times the model's usual first word, 6 "
-        "to 20 s, learned on this computer. Set time: the seconds below. Never: "
+        "your best model and uses all of its keys. Your next model is asked at "
+        "once when your model says it is busy, is out of today's quota or has "
+        "every key resting, and beside a reply that is late; the first to answer "
+        "is shown. Automatic: late is about twice the model's usual first word, "
+        "at most 22 s (30 s for a model that thinks), learned on this computer "
+        "(6 s before it is measured, 12 s for a model that thinks). Set time: "
+        "since 1.9.0.7 the same as Automatic, except a time of 0, which turns "
+        "switching off as Never. Never: "
         "always wait for this model's keys. The next reply starts on your best "
         "model again; one API Rotation knows is still busy or resting is passed down "
         "without spending a request. Nothing switches after part of an answer is "
@@ -1537,14 +1549,21 @@ META = {
     ),
     FIRST_TOKEN_WAIT: (
         "Wait for the first token",
-        "How long a key may stay silent before API Rotation drops it and asks the next "
-        "one. Automatic learns each model's usual first-word time and drops a key "
-        # 1.9.0.3 (C9): the numbers of transport._AUTO_SILENCE_S (the help said 20 s / 60 s).
-        "only when it is far past it (30 s at least, 120 s for thinking models, one "
-        "more second for every 2,000 tokens of the prompt, never more than "
-        "Hermes' own 120 s); "
-        "never for a model on this computer. Backup keys still race a slow reply "
-        "much sooner. Set time: the seconds below. Off: Hermes' own 120 s.",
+        "How long a key may stay silent before API Rotation gives up on it. "
+        # 1.9.0.7: the numbers of core/decide.py (COLD_LEG_S, COLD_LEG_REASONING_S, LEG_CEILING_MIN_S); a silent
+        # request is no longer dropped at 30 s / 120 s (PLAN L7: a paid request is never cut while none has won).
+        # decide._l2_leg: with another model usable, min(trigger_s, late_s) (cold 6 s, 12 s thinking) or a much faster
+        # model's own median (speed_at_s); alone, _same_model_leg at the leader's p95 (cold: trigger_s, 6 s / 30 s).
+        "Automatic never cuts a silent request on a timer: a second request races it "
+        "instead, and the first to answer wins. With another model in your list, "
+        "that model is asked at about twice your model's usual first word (6 s "
+        "before it is measured, 12 s for one that thinks; at most 22 s, 30 s "
+        "thinking), or at its own usual time when it is usually much faster. Alone, "
+        "another key of the same model is asked after 6 s for a model not measured "
+        "yet, 30 s for thinking models, then at its slowest usual first word. A "
+        "request still silent after 600 s at least is ended as a dead connection. "
+        "Never for a model on this computer. Set time: the seconds below. Off: "
+        "Hermes' own read timeout.",
         "Leave on Automatic.",
     ),
     REPLY_NOTICE: (
@@ -1579,10 +1598,9 @@ _PLAIN: Dict[str, Tuple[Optional[str], str]] = {
     ),
     FAILOVER_AFTER: (
         "Fallback after (seconds)",
-        "Only with Fallback set to 'Set time': when a reply has waited this long "
-        "with nothing on screen (keys resting, failing or slow), it goes to the "
-        "next model of your list. A busy provider goes at once, whatever this "
-        "number.",
+        "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it "
+        "keeps every reply on the model you picked. Any other number works as "
+        "Automatic.",
     ),
     MAX_TOTAL_WAIT: (
         "Give up after (seconds)",
@@ -1592,8 +1610,8 @@ _PLAIN: Dict[str, Tuple[Optional[str], str]] = {
     ),
     HEDGE_MODE: (
         "Speed",
-        "How soon API Rotation races a second key when a reply is late. The line under the "
-        "buttons says what the chosen mode costs in extra requests.",
+        "Whether API Rotation races a late reply with your next model. The line under the "
+        "buttons says what the chosen mode does.",
     ),
     STREAM_SILENCE_TIMEOUT: (
         "First-token wait (seconds)",
@@ -1723,16 +1741,10 @@ def parse(key: str, raw: object) -> Tuple[Optional[str], str]:
     return None, f"{key} takes true or false; {text!r} is neither"
 
 
-def _times(value: float) -> str:
-    """``1.1`` -> ``1.1x``; ``2.0`` -> ``2x``."""
-    text = f"{value:.1f}"
-    return (text[:-2] if text.endswith(".0") else text) + "x"
-
-
 def speed_multipliers() -> Tuple[float, float]:
-    """``(Balanced, Faster)``: the most requests per reply each mode may use over a day,
-    from the live ``hedge_budget_pct`` (1.8.2.9, decisions/0031): Balanced ``1 + pct/100``,
-    Faster ``1 + min(100, 3 x pct)/100``. Saver is always 1x."""
+    """``(Balanced, Faster)`` from ``hedge_budget_pct`` (1.8.2.9, decisions/0031): Balanced ``1 + pct/100``, Faster
+    ``1 + min(100, 3 x pct)/100``; Saver 1x. 1.9.0.7: only the status snapshot's ``cap_pct`` still reports it; nothing
+    on screen shows it, as nothing reads the budget (``choice_labels_now``)."""
     try:
         pct = float(number(HEDGE_BUDGET_PCT, ALL_NUMBERS[HEDGE_BUDGET_PCT]))
     except Exception:
@@ -1741,15 +1753,14 @@ def speed_multipliers() -> Tuple[float, float]:
 
 
 def choice_labels_now(key: str) -> Dict[str, str]:
-    """The words each choice is shown with. Speed carries what it costs, in plain terms."""
+    """The words each choice is shown with. 1.9.0.7: no multiplier. The decision core holds the legs it sends for a
+    late reply to a tenth of a model's requests (``decide.LEG_SHARE``), not the requests a reply may need beside them
+    (a much faster model asked at its own time, a stalled reply asked again up to three times, a refused request
+    replaced): the cost readout says what was really spent. Faster is Balanced: the walk reads only "off"
+    (``walk._legs_cap``)."""
     labels = dict(CHOICE_LABELS.get(key, ()))
     if key == HEDGE_MODE:
-        balanced, faster = speed_multipliers()
-        labels = {
-            "off": "Saver · 1x",
-            "adaptive": f"Balanced · up to {_times(balanced)}",
-            "max": f"Faster · up to {_times(faster)}",
-        }
+        labels = {"off": "Saver · 1x", "adaptive": "Balanced", "max": "Faster = Balanced"}
     return labels
 
 
@@ -1757,24 +1768,20 @@ def choice_help_now(key: str) -> Dict[str, str]:
     """One plain sentence per choice, shown under the buttons for the chosen one."""
     if key != HEDGE_MODE:
         return {}
-    balanced, faster = speed_multipliers()
-    b_pct = round((balanced - 1.0) * 100)
-    f_pct = round((faster - 1.0) * 100)
     return {
-        "off": "One request per reply, never more: the cheapest, and a slow reply simply waits.",
-        "adaptive": ("A second key races only a reply that is slower than twice its usual time, "
-                     f"so over a day it uses at most about {b_pct}% more requests."),
-        "max": ("Races a little sooner and more often, at most about "
-                f"{f_pct}% more requests, and goes back to Balanced by itself for 10 minutes "
-                "whenever one of that model's keys hits a rate limit."),
+        "off": "One request at a time, never more: the cheapest, and a slow reply simply waits.",
+        "adaptive": ("A reply that is late is raced on your next model and the first to answer is shown; "
+                     "the counter below shows what was really spent."),
+        "max": "Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both.",
     }
 
 
-#: 1.8.2.9. One line under the speed buttons (not for Saver): what the percentages leave out.
+#: 1.8.2.9. One line under the speed buttons (not for Saver): what the sentence above leaves out (1.9.0.7: the
+#: decision core's speed leg, C3, and its stall leg, S1).
 CHOICE_FOOTNOTE: Dict[str, str] = {
-    HEDGE_MODE: ("Balanced and Faster may also race your next model when a reply is already about 3x "
-                 "slower than usual, and ask several keys at once when a model runs out of quota - "
-                 "the counter below shows what was really spent."),
+    HEDGE_MODE: ("Balanced and Faster may also ask a model of your list that is usually much faster at its own "
+                 "usual time, and a reply whose every request stays silent far past its usual time up to three "
+                 "more times, one at a time - the counter below shows what was really spent."),
 }
 
 
@@ -1871,32 +1878,32 @@ IMPACT: Dict[str, str] = {
 #: 1.8.2.7. One plain sentence per setting: *when* to change it. The help text
 #: says what a setting does; this says whether you are the person who needs it.
 _WHEN: Dict[str, str] = {
-    HEDGE_MODE: "Leave on Balanced. Saver if every extra request costs you money; Faster if speed matters more than a few extra requests.",
+    HEDGE_MODE: "Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced since 1.9.0.7.",
     MODEL_SWITCH: "Leave on Automatic. Never if you would rather always wait for the model you picked.",
     FIRST_TOKEN_WAIT: "Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.",
     REPLY_NOTICE: "Only another model, if a notice after every reply is too much.",
     NO_MODEL_FALLBACK: "Only if you keep a fallback list in Hermes but want API Rotation to wait for your keys anyway.",
     MAX_TOTAL_WAIT: "Change only if you would rather get an error than wait for your keys to come back.",
-    FAILOVER_AFTER: "Only with 'Set time'. Lower to fall back sooner, raise to stay on your best model longer.",
+    FAILOVER_AFTER: "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
     ROTATION_DISABLED: "Only to check whether API Rotation is behind a problem. Everything goes back to plain Hermes.",
     SHARE_POOL_HEALTH: "Keep on when several Hermes profiles use the same keys.",
     LIVE_CHAT_LINE: "Leave on. Turn off only if a line in the conversation while API Rotation works gets in your way.",
     STREAM_SILENCE_TIMEOUT: "Only with 'Set time'. 60 is a safe number for most providers.",
     UNSIZED_THROTTLE_BACKOFF: "Keep on. It retries a bare 'rate limit' after 1, 2, 4… seconds instead of a fixed wait.",
-    HEDGE_BUDGET_PCT: "Lower it to spend fewer extra requests on backups; raise it for faster worst cases.",
-    HEDGE_MAX_LEGS: "Lower to 2 to cap a slow call at one backup.",
-    PROBE_BURST: "Rarely. Lower it if every request costs you money; 0 asks keys one by one.",
+    HEDGE_BUDGET_PCT: "Never: nothing reads it since 1.9.0.7.",
+    HEDGE_MAX_LEGS: "Lower to 2 to allow at most one request beside a reply.",
+    PROBE_BURST: "Never: nothing reads it since 1.9.0.7.",
     DAILY_COOLDOWN: "Only if your provider's daily quota resets at a known time API Rotation cannot read.",
     MAX_HOLD: "The longest any key is ever benched. Lower it to retry spent keys sooner.",
     KEY_RESERVE: "Only if some of your keys are paid and the others are free.",
     KEY_QUOTA_GROUPS: "Rarely. Each key is normally its own account; only if two keys share one account's quota.",
-    HEDGE_BURST: "Rarely. How many backups may go out back to back.",
-    HEDGE_QUANTILE: "Rarely. Lower = backups sooner.",
-    HEDGE_COLD_S: "Rarely. Used only until API Rotation has learned a model's normal speed.",
-    HEDGE_COLD_REASONING_S: "Rarely. Same as above, for thinking models.",
+    HEDGE_BURST: "Never: nothing reads it since 1.9.0.7.",
+    HEDGE_QUANTILE: "Never: nothing reads it since 1.9.0.7.",
+    HEDGE_COLD_S: "Never: nothing reads it since 1.9.0.7.",
+    HEDGE_COLD_REASONING_S: "Never: nothing reads it since 1.9.0.7.",
     THOUGHT_QUIET_S: "Rarely. Only to turn the watch off (0) or to set one number for every model.",
     ANSWER_QUIET_S: "Rarely. Only to turn the watch off (0) or to wait longer for a very slow model.",
-    HEDGE_MAX_PROMPT_TOKENS: "Rarely. Very long prompts are not duplicated, to save quota.",
+    HEDGE_MAX_PROMPT_TOKENS: "Never: nothing reads it since 1.9.0.7.",
     PACING_RPM_OVERRIDES: "Only if you know a model's per-minute limit and API Rotation keeps hitting it.",
     STREAM_RESUME_LIMIT: "Rarely. Caps how often one cut answer is continued.",
     UNSIZED_THROTTLE_REST: "Rarely. The wait for a rate limit that states no time, when the ladder is off.",

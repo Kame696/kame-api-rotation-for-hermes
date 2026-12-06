@@ -29,7 +29,9 @@ SRC_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "hermes
 PANEL = os.path.join(SRC_ROOT, "desktop", "plugin.js")
 
 #: Kept so an older config that sets them still loads; read by nothing.
-RETIRED = {settings.PACING_INTERVAL}
+RETIRED = {settings.PACING_INTERVAL,
+           # 1.9.0.7: requests beside a reply come from the decision core; these four only load old configs
+           settings.PROBE_BURST, settings.HEDGE_BUDGET_PCT, settings.HEDGE_BURST, settings.HEDGE_MAX_PROMPT_TOKENS}
 
 
 def _code_names_and_strings():

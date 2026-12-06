@@ -289,20 +289,22 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
             state, why = "off_by_zero", "Fallback: off - 'Fallback' is set to Never."
         elif mode == "timed" and threshold <= 0:
             state, why = "off_by_zero", "Switching: off - your time is 0."
-        elif mode == "timed":
-            state, why = "on", (f"Switching: after your time - once you have waited {int(threshold)} s with nothing "
-                                "on screen, Hermes answers with the next model below, and comes back to your model "
-                                "as soon as it can answer.")
         else:
+            # 1.9.0.7: a model whose every key rests is passed at once (the core's R5), and a set time other than 0
+            # works as Automatic (``settings.switching_off``); the old words said "after a few seconds" and "once you
+            # have waited N s".
             state, why = "on", ("Switching: automatic - when your provider is busy, Hermes answers with the next "
-                                "model below at once; when your keys are resting, after a few seconds (API Rotation learns "
-                                "how long your model usually takes). Your model comes back as soon as it can answer, "
+                                "model below at once; the same when your model is out of today's quota or every key "
+                                "is resting, and the next model races a reply that is late (API Rotation learns how "
+                                "long your model usually takes). Your model comes back as soon as it can answer, "
                                 "and the first model in the list is always tried first.")
+            if mode == "timed":
+                why += " A set time other than 0 works as Automatic since 1.9.0.7."
         # 1.8.2.7: Hermes switches at most agent.api_max_retries times in one message (default 3).
         # 1.9.0.6 (decisions/0037 C5): KAME never spends the last switch and answers with the models of the same
         # provider itself, so the reply is no longer ended; what the limit still costs is the number of PROVIDER
         # hops one answer can reach. Warn only when the list has more provider hops than switches KAME may spend.
-        limit = _switch_room_limit()   # 1.9.0.6: raised for KAME's replies, no setting needed
+        limit = _switch_limit()        # 1.9.0.7 (H7): Hermes' own limit, read from its config, never written
         warning = ""
         if chain and state == "on":
             order = ([primary] if primary else []) + list(chain)
@@ -325,15 +327,13 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
         return {"state": "unknown", "why": "", "threshold_s": 0, "entries": []}
 
 
-def _switch_room_limit() -> int:
+def _switch_limit() -> int:
     try:
-        from .core import switch_room
-
-        return int(switch_room.effective_limit())
-    except Exception:
         from .core import fallback_chain
 
-        return fallback_chain.switch_limit()
+        return int(fallback_chain.switch_limit())
+    except Exception:
+        return 3
 
 
 def _speed_view(binding: Any = None) -> Dict[str, Any]:
@@ -634,10 +634,13 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         # health when nothing is in flight.
         "activity": activity,
         # 1.9.0.6 (decisions/0037 C11): the latest activity of EACH conversation (at most 32), keyed by the session
-        # id the transport reads (``core.switch_budget.conversation_key``: Hermes' stored session id, the one the
+        # id the transport reads (``session_id``: Hermes' stored session id, the one the
         # desktop calls ``focusedStoredSessionId``). The chip and the composer line read the open chat's entry only,
         # never another chat's. ``activity`` stays the latest of all, for older readers.
         "activities": _activities_view(),
+        # 1.9.0.7 (H11): per conversation (keyed like ``activities``), what holds its reply when no model can be
+        # asked now, and whether Clear pool can help - the panel shows the open chat's.
+        "blockings": _blockings_view(),
         # 1.9.0.6 (decisions/0037 C13): models of the user's list the provider does not know.
         "missing_models": _missing_models(),
         # 1.8.1.9. Whether Hermes draws KAME's status line on its own spinner
@@ -1012,6 +1015,19 @@ def _live_words(activity: Dict[str, Any], kind: str) -> str:
         return f"↻ The answer was cut off - continuing it on another key{tail}"
     if kind == "recovered":
         return f"↻ {model} is back after {live_duration(_first(activity, 'duration_s', 'waited_s'))}"
+    # 1.9.0.7 (H13): the line names the model answering and why it moved (``live_1907`` rows of the fixture)
+    main = str(activity.get("main") or "")
+    if kind == "overloaded":
+        return f"{main} is overloaded - {model} is answering"
+    if kind == "locked":
+        return ("waiting: Google is refusing repeated copies of this conversation - asking again in "
+                f"{live_duration(activity.get('eta_s'))}")
+    if kind == "out_of_day":
+        return f"{model} is out of today's quota - {activity.get('next') or ''} is answering"
+    if kind == "beside":
+        return f"asking {model} beside {main}"
+    if kind == "slower":
+        return f"{main} is slower than {model} right now - {model} is answering"
     return ""
 
 
@@ -1300,12 +1316,108 @@ def request_publish(binding: Any = None, *, activity: Optional[Dict[str, Any]] =
         publish(binding, activity=activity)
 
 
+def session_id() -> str:
+    """The conversation this task belongs to, ``""`` when it cannot be told. 1.9.0.7 (H8b): Hermes' public
+    ``gateway.session_context.get_session_env`` (``HERMES_SESSION_ID``, then ``HERMES_SESSION_KEY``), the id the
+    desktop calls ``focusedStoredSessionId``. Its ``os.environ`` fallback can name the last session of the process in
+    a thread with no context: the cost is cosmetic (another chat's live line), never a reply. Never raises."""
+    try:
+        from gateway.session_context import get_session_env
+
+        for name in ("HERMES_SESSION_ID", "HERMES_SESSION_KEY"):
+            value = get_session_env(name, "")
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    except Exception:
+        pass
+    return ""
+
+
+#: 1.9.0.7 (H11): what holds a reply when no model of the list can be asked now, one text per kind the decision
+#: core's ``blocking()`` names - the words of ``tests/fixtures/blocking_words_1907.json`` (a test pins them).
+BLOCKING_WORDS = {
+    "lock": ("Google is refusing repeated copies of this conversation for a moment - KAME asks again in {s}. "
+             "Clear pool cannot help."),
+    "busy": ("Every model of your list is overloaded right now ({n} of {m}) - KAME asks again in {s}. "
+             "Clear pool cannot help."),
+    "day": "Today's free quota is used on {n} of {m} keys for {model} (back at {time}). Clear pool cannot help.",
+    "rests": ("{n} keys are resting on the provider's own time (back in {s}). Clear pool lets KAME try them now; "
+              "the provider may refuse again."),
+}
+#: session id -> (candidates, conversation fingerprint, ledger) of the reply that last waited blocked there
+_blocked: Dict[str, Tuple[Any, str, Any]] = {}
+
+
+def note_blocking(cands: Any, conv: str, ledger: Any) -> None:
+    """1.9.0.7 (H11): the reply of this conversation waits with nothing to ask: keep what ``blocking_view`` asks the
+    core about. A dict write; never raises."""
+    try:
+        with _pending_lock:
+            sid = session_id()
+            _blocked.pop(sid, None)
+            _blocked[sid] = (tuple(cands), str(conv or ""), ledger)
+            while len(_blocked) > MAX_ACTIVITIES:
+                _blocked.pop(next(iter(_blocked)), None)
+    except Exception:  # pragma: no cover - a readout must never cost a reply
+        logger.debug("kame: could not note what blocks a reply", exc_info=True)
+
+
+def blocking_text(kind: str, *, n: int = 0, m: int = 0, seconds: float = 0.0, model: str = "",
+                  back_at: Optional[float] = None) -> str:
+    """One sentence of ``BLOCKING_WORDS`` (``""`` for a kind it does not know)."""
+    from .core.carousel import format_duration
+
+    template = BLOCKING_WORDS.get(str(kind or ""))
+    if not template:
+        return ""
+    clock = time.strftime("%H:%M", time.localtime(back_at)) if back_at else "?"
+    return template.format(n=int(n), m=int(m), s=format_duration(seconds), model=str(model or "?"), time=clock)
+
+
+def blocking_view(sid: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """1.9.0.7 (H11): what holds the reply of one conversation (this task's when ``sid`` is None), as the decision
+    core's ``blocking()`` sees it now: ``{"kind", "text", "clear_pool_helps", "until"}`` (``until`` epoch seconds),
+    or ``None`` when something can be asked or nothing waits there. Never raises."""
+    try:
+        with _pending_lock:
+            note = _blocked.get(session_id() if sid is None else str(sid))
+        if note is None:
+            return None
+        cands, conv, ldg = note
+        from .core import decide
+
+        now = ldg.clock()
+        b = decide.blocking(cands, ldg, conv, now)
+        if b is None:
+            return None
+        model = str(b.entry or "").split(":", 1)[-1]
+        back_at = ldg._to_wall(b.until)
+        return {"kind": b.kind, "clear_pool_helps": bool(b.clear_pool_helps), "until": back_at,
+                "text": blocking_text(b.kind, n=b.n, m=b.m, seconds=max(0.0, b.until - now), model=model,
+                                      back_at=back_at)}
+    except Exception:  # pragma: no cover - a readout
+        logger.debug("kame: could not say what blocks a reply", exc_info=True)
+        return None
+
+
+def _blockings_view() -> Dict[str, Dict[str, Any]]:
+    try:
+        with _pending_lock:
+            sids = list(_blocked)
+        out = {}
+        for sid in sids:
+            view = blocking_view(sid)
+            if view is not None:
+                out[sid] = view
+        return out
+    except Exception:  # pragma: no cover
+        return {}
+
+
 def note_reply_start() -> None:
     """1.9.0.6 (decisions/0037 C21): a main-channel reply of this conversation begins; its running time counts from now."""
     try:
-        from .core import switch_budget
-
-        sid = switch_budget.conversation_key()
+        sid = session_id()
         with _pending_lock:
             _started[sid] = time.time()
             while len(_started) > 4 * MAX_ACTIVITIES:
@@ -1319,11 +1431,10 @@ def note_reply_end(reason: str = "") -> None:
     once; a reply that ended WITHOUT an answer publishes ``ended`` (the page shows ``✕ no answer - <reason>`` for ten
     seconds, then clears it). Never raises."""
     try:
-        from .core import switch_budget
-
-        sid = switch_budget.conversation_key()
+        sid = session_id()
         with _pending_lock:
             _started.pop(sid, None)
+            _blocked.pop(sid, None)
         if reason:
             request_publish(None, activity={"kind": "ended", "reason": str(reason)[:80], "ended_at": time.time()})
         else:
@@ -1337,10 +1448,8 @@ def _stamped(activity: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     try:
         if not isinstance(activity, dict) or activity.get("kind") == "ended" or "started_at" in activity:
             return activity
-        from .core import switch_budget
-
         with _pending_lock:
-            began = _started.get(switch_budget.conversation_key())
+            began = _started.get(session_id())
         return dict(activity, started_at=began) if began is not None else activity
     except Exception:  # pragma: no cover
         return activity
@@ -1349,9 +1458,7 @@ def _stamped(activity: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 def _note_activity(activity: Optional[Dict[str, Any]]) -> None:
     """Keep the latest activity of this conversation (C11). ``None`` = this conversation's call ended. Never raises."""
     try:
-        from .core import switch_budget
-
-        sid = switch_budget.conversation_key()
+        sid = session_id()
         if not sid:
             return
         with _pending_lock:

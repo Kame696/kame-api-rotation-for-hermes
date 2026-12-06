@@ -828,6 +828,20 @@ function activityOf(snap, sessionId = openSessionId(), nowMs = Date.now()) {
   return found
 }
 
+/**
+ * What holds the open chat's reply when no model of the list can be asked now (1.9.0.7, H11): the snapshot's
+ * `blockings`, keyed like `activities` - `{kind, text, clear_pool_helps, until}` in the words of
+ * `tests/fixtures/blocking_words_1907.json` - or `null`. Never another chat's.
+ */
+function blockingOf(snap, sessionId = openSessionId()) {
+  const all = snap?.blockings
+
+  if (!all || typeof all !== 'object' || sessionId == null || sessionId === '') return null
+  const found = all[String(sessionId)]
+
+  return found && typeof found.text === 'string' && found.text ? found : null
+}
+
 /** How long `✕ no answer - <reason>` stays on screen (1.9.0.6, C21). */
 const ENDED_HOLD_S = 10
 
@@ -1083,6 +1097,23 @@ function liveWords(activity, kind, etaSeconds) {  const model = activity.model ?
 
     return `↻ The answer was cut off - continuing it on another key${done != null && limit != null ? ` (${done} of ${limit})` : ''}`
   }
+
+  // 1.9.0.7 (H13): the line names the model answering and why it moved (`live_1907` rows of the fixture)
+  const main = activity.main ?? ''
+
+  if (kind === 'overloaded') return `${main} is overloaded - ${model} is answering`
+
+  if (kind === 'locked') {
+    const left = etaSeconds ?? activity.eta_s
+
+    return `waiting: Google is refusing repeated copies of this conversation - asking again in ${duration(left ?? 0)}`
+  }
+
+  if (kind === 'out_of_day') return `${model} is out of today's quota - ${activity.next ?? ''} is answering`
+
+  if (kind === 'beside') return `asking ${model} beside ${main}`
+
+  if (kind === 'slower') return `${main} is slower than ${model} right now - ${model} is answering`
 
   if (kind === 'recovered') return `↻ ${model} is back after ${duration(activity.duration_s ?? activity.waited_s ?? 0)}`
 
@@ -2390,41 +2421,34 @@ function lifetimeLine(lifetime, locale) {
 const MOVE_ICON = { gave_up: '■', handover: '→', surfaced: '!', switch: '↻', wait: '⏸' }
 
 /**
- * 1.9.0.3 (C3). What the Speed line says, in parts. Only backup requests draw from the Speed budget, so only they
- * are compared with what Speed allows; the legs the budget does not limit (several keys asked together while the keys
- * were running dry, other models of the list asked beside a late reply, a re-ask of a reply that stopped
- * mid-thought) are named apart. Pure; exported for the node checks.
+ * 1.9.0.3 (C3), 1.9.0.7. What the Speed line says, in parts. Since 1.9.0.7 Speed holds no budget: the decision core
+ * keeps the requests it sends for a late reply within a tenth of a model's own, and a reply may need more beside them
+ * (a much faster model asked at its own time, a stalled reply asked again up to three times, a refused request replaced). So the
+ * line says what was really spent, and how many of those requests went to other models of the list; Saver sends
+ * none. Pure; exported for the node checks.
  */
 function speedCostParts(speed) {
-  if (!speed || !speed.cap_pct || !speed.hour) return null
+  // Saver by its label: the page spells no stored value of its own (test_v1_2_0, the shelf ids)
+  if (!speed || SPEED_LABEL[speed.mode] === 'Saver' || !speed.hour) return null
 
   const hour = speed.hour
   const sinceStart = speed.since_start
-  const cap = speed.cap_pct
-  const limitedPct = hour.limited_pct ?? null
-  const over = limitedPct !== null && cap > 0 && limitedPct > cap * 1.5
-  const burst = Number(hour.burst ?? 0)
   const race = Number(hour.race ?? 0)
   const rescue = Number(hour.rescue ?? 0)
-  const unlimited = []
-
-  if (burst > 0) unlimited.push(`${burst} asked together while keys were running dry`)
-  if (race > 0) unlimited.push(`${race} asked of ${race === 1 ? 'another model' : 'other models'} of your list`)
 
   return {
     main: hour.replies
-      ? `Backup requests this hour: +${limitedPct ?? 0}% (${hour.replies} replies). Speed allows about +${cap}%.`
-      : `No replies this hour yet. Speed allows about +${cap}% backup requests.`,
-    notLimited: unlimited.length ? `Not limited by Speed: ${unlimited.join(', ')}.` : '',
+      ? `Extra requests this hour: +${hour.extra_pct ?? 0}% (${hour.replies} replies).`
+      : 'No replies this hour yet.',
+    notLimited: race > 0 ? `${race} of them asked ${race === 1 ? 'another model' : 'other models'} of your list.` : '',
     // 1.8.4.3 (L7): a re-ask of a reply that stopped mid-thought is told, and how many paid off.
-    // a rescue on a key of the model draws from the Speed budget, one on another model does not: neither sentence above fits
     rescue: rescue > 0 ? `${rescue} re-asked ${rescue === 1 ? 'a reply that stopped' : 'replies that stopped'} mid-thought.` : '',
     rescueWon: rescue > 0 && Number(hour.rescue_won ?? 0) > 0 ? `${hour.rescue_won} of the re-asks answered first.` : '',
     since:
-      sinceStart?.replies && sinceStart.limited_pct !== null && sinceStart.limited_pct !== undefined
-        ? `Since Hermes started: +${sinceStart.limited_pct}% backup requests.`
+      sinceStart?.replies && sinceStart.extra_pct !== null && sinceStart.extra_pct !== undefined
+        ? `Since Hermes started: +${sinceStart.extra_pct}% extra requests.`
         : '',
-    over
+    over: false
   }
 }
 
@@ -3200,7 +3224,9 @@ function FallbackList({ fallback }) {
     h(
       'p',
       { className: 'mt-1 text-xs text-(--ui-text-quaternary)', key: 'how' },
-      'Change this list in Hermes: hermes fallback add / remove. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.'
+      // 1.9.0.7 (H10 on the walk): a background job may move down the list where the chat's quota allows; the
+      // old words ("never raced and never switch on their own account") described 1.8.x
+      'Change this list in Hermes: hermes fallback add / remove. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.'
     )
   )
 }
@@ -3341,7 +3367,10 @@ function SettingsPage({ snap }) {
               )
             )
           : null
-      )
+      ),
+      blockingOf(snap)
+        ? h('p', { className: 'mt-3 text-sm text-(--ui-text-secondary)', key: 'blocking' }, blockingOf(snap).text)
+        : null
     ),
 
     ...settingCards({ busy, fallback: snap.fallback, groups: snap.setting_groups ?? [], settings, showAdvanced }),
@@ -5611,7 +5640,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { activityOf, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { activityOf, blockingOf, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

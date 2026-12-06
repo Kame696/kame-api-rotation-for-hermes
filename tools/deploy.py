@@ -158,6 +158,35 @@ def probe_redirection(home: Path) -> str:
     return ""
 
 
+def record_deploy() -> None:
+    """Append this deploy to ``04_plugins/kame/data/deploys.jsonl``, so ``tools/turns_db.py`` knows which version made
+    each real call (project health study P-A, 2026-12-02). A failure here never fails the deploy."""
+    import importlib.util
+    import json
+    import subprocess
+    from datetime import datetime
+
+    try:
+        spec = importlib.util.spec_from_file_location("kame_integrity_for_deploy", SOURCE / "integrity.py")
+        integrity = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(integrity)
+        build = integrity.fingerprint(str(SOURCE))
+    except Exception as exc:  # the record is a convenience; say why it is thin
+        build = f"unknown ({type(exc).__name__})"
+    head = subprocess.run(["git", "-C", str(SOURCE), "rev-parse", "--short", "HEAD"],
+                          capture_output=True, text=True).stdout.strip()
+    row = {"at": datetime.now().isoformat(timespec="seconds"), "port": "hermes",
+           "version": version_of(SOURCE / "plugin.yaml"), "build": build,
+           "source": f"tools/deploy.py (git {head or '?'}, working tree may differ)"}
+    path = SOURCE.parents[1] / "data" / "deploys.jsonl"     # 04_plugins/kame/data/
+    try:
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+        print(f"recorded   : {path.name} <- {row['version']} {build}")
+    except OSError as exc:
+        print(f"recorded   : could not append to {path} ({exc})")
+
+
 def main() -> int:
     if not SOURCE.is_dir():
         print(f"source not found: {SOURCE}")
@@ -269,6 +298,7 @@ def main() -> int:
             print(f"             {relative}")
         return 1
     print(f"verified   : {len(wanted)} file(s) match the source by digest")
+    record_deploy()
 
     # This script writes the base home and nothing else, which is the whole
     # install on a machine with one profile and half of it on a machine with

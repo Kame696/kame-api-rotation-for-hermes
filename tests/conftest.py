@@ -109,13 +109,43 @@ def _speed_singletons_start_empty():
             reset = getattr(module, "reset_all", None) or getattr(module, "forget", None)
             if callable(reset):
                 reset()
-    # 1.9.0.6 (failures/0034): the payload pace remembers refusals per payload, and most tests send the same one.
+    # 1.9.0.7 (H8, tests/RETIRED_1_9_0_7.md "setup seams"): the hedge triggers ``stream_triggers`` and
+    # ``may_start_backup`` are deleted; the walk's legs come from core/decide.py. Older fixtures still pin them
+    # (monkeypatch.setattr raises on a missing name), so each tracker gets an inert stand-in that NOTHING in the
+    # plugin reads: the old tests run against the real 1.9.0.7 legs, their assertions unchanged.
     for name, module in list(sys.modules.items()):
-        if module is not None and name.rsplit(".", 1)[-1] == "payload_pace":
-            pace = getattr(module, "PACE", None)
-            if pace is not None and callable(getattr(pace, "clear", None)):
-                pace.clear()
+        if module is not None and name.rsplit(".", 1)[-1] == "hedging":
+            tracker = getattr(module, "HEDGE_TRACKER", None)
+            if tracker is not None:
+                for seam in ("stream_triggers", "may_start_backup"):
+                    if not hasattr(tracker, seam):
+                        setattr(tracker, seam, _deleted_seam)
+        # The same for ``note_host_fallback``'s ``_HOST_WALK_PERMITS`` (PLAN 2.1 H8 deletes it; the 1.9.0.6 fixtures
+        # clear it, and PLAN H7 keeps test_1_9_0_6_never_end.py, whose fixture is one of them): an empty table
+        # nothing in the plugin reads.
+        if module is not None and name.rsplit(".", 1)[-1] == "transport" and hasattr(module, "KameTransport") \
+                and not hasattr(module, "_HOST_WALK_PERMITS"):
+            module._HOST_WALK_PERMITS = {}
+        # ... and the transport's busy dicts (H8 moves them into the core's ledger), which 1.8.2.9 fixtures clear
+        # before tests that are not about busy at all (key codes, Wake this model, the speed view).
+        if module is not None and name.rsplit(".", 1)[-1] == "transport" and hasattr(module, "KameTransport"):
+            for seam in ("_busy_until", "_busy_window", "_busy_kind", "_probed_at"):
+                if not hasattr(module.KameTransport, seam):
+                    setattr(module.KameTransport, seam, _DeletedTable())
     yield
+
+
+def _deleted_seam(*_a, **_k):
+    """1.9.0.7: what an old fixture patches in place of a deleted hedge trigger; never called by the plugin."""
+    return None
+
+
+class _DeletedTable(dict):
+    """1.9.0.7: a deleted transport table an old fixture clears; the plugin never reads it, and a write to it is
+    dropped, so a test that sets a busy window through it fails visibly instead of passing on a dead table."""
+
+    def __setitem__(self, key, value):
+        return None
 
 
 # 1.8.1.9: 1.8.1.8 tests whose subject was removed are skipped with the reason
@@ -128,6 +158,13 @@ _RETIRED_IDS = {
     for line in (Path(__file__).resolve().parent / "legacy_1818_retired_ids.txt").read_text(encoding="utf-8").splitlines()
     if line.strip() and not line.startswith("#")
 }
+
+# 1.9.0.7: tests whose subject PLAN_1.9.0.7 deletes, each with the rule that replaced it and the new test that keeps
+# the promise (tests/RETIRED_1_9_0_7.md, tests/retired_1907.py).
+import retired_1907 as _retired_1907  # noqa: E402
+
+collect_ignore = sorted(set(collect_ignore) | set(_retired_1907.COLLECT_IGNORE))
+_RETIRED_1907_IDS = _retired_1907.ids()
 
 
 #: Tests of research tools and their data, which stay in the development tree and are not part of
@@ -170,3 +207,6 @@ def pytest_collection_modifyitems(config, items):
         if nodeid in _RETIRED_IDS or nodeid.split("[")[0] in _RETIRED_IDS:
             reason = _retired.reason_for(nodeid) or "see tests/legacy_1818_retired.py"
             item.add_marker(pytest.mark.skip(reason="retired in 1.8.1.9: " + reason))
+        elif nodeid in _RETIRED_1907_IDS or nodeid.split("[")[0] in _RETIRED_1907_IDS:
+            reason = _retired_1907.reason_for(nodeid) or "see tests/RETIRED_1_9_0_7.md"
+            item.add_marker(pytest.mark.skip(reason="retired in 1.9.0.7: " + reason))

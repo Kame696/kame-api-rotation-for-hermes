@@ -141,6 +141,12 @@ def record(
     longest_quiet_s: Optional[float] = None,
     rescued: bool = False,
     rescues_asked: int = 0,
+    role: str = "",
+    entry: str = "",
+    conv: str = "",
+    bucket: str = "",
+    leg_outcome: str = "",
+    first_audio_s: Optional[float] = None,
 ) -> None:
     """Write one attempt down. Fails silently, always.
 
@@ -202,6 +208,18 @@ def record(
         # 1.8.4.3 (L7): how many rescue legs (0-2) this reply asked; absent when none, so waste can be counted.
         if isinstance(rescues_asked, int) and rescues_asked > 0:
             row["rescues_asked"] = int(rescues_asked)
+        # 1.9.0.7 (H9): every leg of a call writes one row when it ends - its role (lead, leg, probe, retry, aux),
+        # the entry asked, the conversation (8 hex), the quota bucket and how the leg ended (won, lost, the core's
+        # refusal kind, user_stop), so the real spend is measured. Only on those rows: older rows read unchanged.
+        # 1.9.0.7 (H12 V2a): a speech request's time to its first audio, only on those rows.
+        if first_audio_s is not None or channel == "voice":
+            row["ms_to_first_audio"] = _ms(first_audio_s)
+        if role or entry or leg_outcome:
+            row["role"] = str(role or "")[:12]
+            row["entry"] = str(entry or "")[:120]
+            row["conv"] = str(conv or "")[:8]
+            row["bucket"] = str(bucket or "")[:120]
+            row["leg_outcome"] = str(leg_outcome or "")[:24]
         from . import recorder
 
         # Rotates at the ceiling; a failed rotation or write is said once, and the next attempt tries
@@ -217,6 +235,10 @@ def record(
         except Exception:
             pass
         logger.debug("kame: could not record a call", exc_info=True)
+
+
+#: 1.9.0.7 (H9): ``record`` takes the leg fields (``role``, ``entry``, ``conv``, ``bucket``, ``leg_outcome``).
+TAKES_LEG_FIELDS = True
 
 
 def forget() -> None:

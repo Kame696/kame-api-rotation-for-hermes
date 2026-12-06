@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.7-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -296,7 +296,7 @@ Once, after installing. After that every setting — panel, `/kame set` or a `KA
 <details>
 <summary><b>I only have one key. Does KAME help?</b></summary>
 
-Yes: the right wait for each error, stream continuation, the live countdown and the one-hour ceiling all apply. A reply that stops mid-thought is asked again on the same key, a 503 moves the reply to your next model at once, and an answer that goes silent half-way is continued.
+Yes: the right wait for each error, stream continuation, the live countdown and the one-hour ceiling all apply. A reply that says nothing or stops mid-thought is asked again on the same key (your next model first), a 503 moves the reply to your next model at once, and an answer that goes silent half-way is continued.
 </details>
 
 <details>
@@ -397,19 +397,19 @@ Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ K
 | `unsized_backoff_max_seconds` | `64` | Where that ladder stops growing |
 | `unsized_throttle_rest_seconds` | `30` | Rest after any other throttle that names no wait |
 | `daily_quota_cooldown_seconds` | `3600` | Rest once a daily quota is confirmed by a silent pool |
-| `model_switch` | `auto` | *Fallback*. With a fallback list in Hermes, one pool with your best model first: a reply falls back to the next model at once when your provider is busy, at once when every key is resting, otherwise after about three times your model's usual first-word time (6–20 s, learned); every reply starts on your best model again. `timed` ("Set time") uses the number below; `never` waits for your keys |
-| `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`: seconds a reply waits with nothing on screen before it falls back to the next model |
+| `model_switch` | `auto` | *Fallback*. With a fallback list in Hermes, one pool with your best model first: your next model is asked at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned). The first to answer is shown; every reply starts on your best model again. `timed` ("Set time") works as `auto` since 1.9.0.7, except a time of 0, which turns switching off as `never`; `never` waits for your keys |
+| `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on the model you picked, as `never`. Any other number works as `auto` |
 | `reply_notice` | `always` | After each reply, a Desktop notice naming the model and its time; `switches` only when a fallback model answered; `never` |
 | `never_fall_back_to_another_model` | off | On: ignore your Hermes fallback list and always wait for your keys |
 | `share_pool_health` | on | Several Hermes profiles with the same keys share one health file |
 | `stream_resume_limit` | `-1` (automatic) | Continue while new answer content arrives; `0` disables recovery, `1`–`10` set an explicit ceiling |
-| `first_token_wait` | `auto` | Wait for the first token: `auto` drops a key that stays silent far past its model's usual first word (20–120 s, 60–300 s for thinking models; streams only; never a local model); `timed` uses the number below; `off` |
+| `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model; `timed` uses the number below; `off` |
 | `stream_silence_timeout_seconds` | `0` | With `first_token_wait: timed`: seconds a key may stay silent |
-| `hedging_disabled` | off | Stop backup requests everywhere (chat and background calls) |
-| `hedge_mode` | `adaptive` | Speed — Saver · 1x (`off`) one request per reply; Balanced · up to 1.1x (`adaptive`) races a second key only when a reply is late; Faster · up to 1.3x (`max`) races a little sooner and more often, and steps back to Balanced for 10 minutes when a key hits a rate limit. The multipliers follow `hedge_budget_pct` |
-| `hedge_budget_pct` | `10` | Long-run ceiling on extra requests, as a share of calls |
-| `hedge_max_legs` | `3` | 1 = no backups, 2 = one backup, 3 = a chat reply still silent may try a third key |
-| `probe_burst_max_legs` | `16` | When quota runs dry, at most this many keys asked at once (`0` = one by one) |
+| `hedging_disabled` | off | Stop every request beside a reply, everywhere (chat and background calls): one request at a time, as Speed Saver |
+| `hedge_mode` | `adaptive` | Speed — Saver · 1x (`off`) one request at a time; Balanced (`adaptive`) races a late reply on your next model (another key of the same model when no other model can answer); Faster (`max`) is the same as Balanced since 1.9.0.7. A good reply sends one request; the panel's counter shows the extra requests really sent |
+| `hedge_budget_pct` | `10` | Not read since 1.9.0.7 (when a reply is late is learned from each model's own first words); kept so an older configuration still loads |
+| `hedge_max_legs` | `3` | 1 = no request beside a reply, 2 = one, 3 = a reply still silent may ask a third (your next models first) |
+| `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst |
 | `disabled` | off | Turn KAME off without uninstalling (`KAME_ROTATION_DISABLED=1`) |
 
 The panel explains every one of them in full, with its environment variable.
@@ -590,6 +590,46 @@ evidence above still describes what runs.
 </details>
 
 <a id="new"></a>
+<details>
+<summary><b>📣 What's new in 1.9.0.7</b></summary>
+
+**1.9.0.7 — your whole list, inside API Rotation, and nothing of Hermes replaced.** From the owner's logs of
+2026-11-25 (storms of 503 on every Gemini model, Google's identical-request lock, a day of quota spent): two calls
+waited ten minutes and were stopped by hand. Now every refusal leads to one decision, the same in both versions of
+KAME, and the reply keeps moving.
+
+- **API Rotation walks your whole list itself**, models of other providers included, inside its own call. Hermes
+  never sees a failure, never spends one of its model switches and never shows its "Model fallback" line for a
+  reply API Rotation carries. API Rotation no longer changes any part of Hermes (asked by the Hermes catalog
+  review): the three pieces 1.9.0.6 put in place are gone.
+- **An overloaded model (503) hands the reply to the next model at once.** On the model's first 503, one other
+  key of it is asked once, beside the next model: in a storm another key of the same model answered 9 times in
+  100, but a lone 503 is often one key's (on 2026-12-06 that key answered in seconds while the next models hung).
+  After a second 503 no other key of it is asked. The busy model is asked again after 30 s, 1, 2, 4 and 8
+  minutes: beside the reply when it comes before the model answering it, otherwise as the next request the reply
+  needs, in its place in your list; when nothing else can answer (your only model too), every 10 s.
+- **Google's identical-request lock holds one conversation, on one provider, for 40 s.** Models of other
+  providers take the reply at once; no key is rested for it.
+- **A day of quota spent moves to the next key at once.** That key rests on that model only, for one hour by
+  default, and is then asked again; each model keeps its own daily count.
+- **Calls without streaming are walked the same way**, and Hermes' own timer stays as Hermes set it. An answer
+  that arrives after it is still used, never asked again.
+- **Background jobs keep off the chat's daily quota.** A title runs on its own model and models off your chat's
+  quota; it never waits for a busy or spent list. Vision and memory may use your chat's models only while those
+  have half of their day left.
+- **The panel says what blocks a waiting reply** (the identical-request lock, every model busy, the day spent,
+  every key resting), under the settings buttons, and whether Clear pool helps. Clear pool also forgets rests and
+  busy marks, never the lock or the day's quota.
+- **The live line names the model answering and why it moved there:** overloaded, locked, out of today's quota,
+  asked beside the reply, or your main model is slower right now.
+- **Voice:** when Hermes has no transcription language set, the language of your last messages is given to it
+  (Portuguese, Spanish, English, French, German or Italian, only when clear). Every speech request writes one
+  row in `calls.jsonl` with the time to its first audio.
+- `calls.jsonl` has one row for every request, the ones asked beside a reply included.
+
+</details>
+
+<a id="new-1906"></a>
 <details>
 <summary><b>📣 What's new in 1.9.0.6</b></summary>
 
@@ -912,6 +952,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.0.7** | Your whole list, inside API Rotation | One decision for every refusal, shared with the Agent Zero version: a 503 hands the reply to the next model at once (on a model's first 503, one other key of it beside) and the busy one is asked again beside it later; a silent reply is asked again, up to three times; Google's identical-request lock holds one conversation on one provider for 40 s while other providers answer; a spent day moves to the next key at once, that key resting on that model only; the whole list, other providers included, is walked inside API Rotation, so Hermes never spends a switch or shows "Model fallback", and no part of Hermes is replaced; background jobs keep off the chat's quota; the panel says what blocks a waiting reply; the live line says why the reply moved; the transcription language from your messages |
 | **1.9.0.6** | A reply is never ended on you | No "try again": API Rotation never spends Hermes' last model switch and answers with your other models or waits for a key, as long as it takes; calls without streaming wait too; many chats and sub-agents each with their own count and line; a refused request tries your other models; a mistyped model is named once; the live line shows the running time and a pulsing dot; ⓘ How to install or configure in the panel |
 | **1.9.0.5** | One package, Gemini rotated again, the chat shows what happens | `hermes-kame-provider` is no longer needed; Gemini's own client rotated key by key; a live sentence in the status bar chip and one line in the TUI/messaging chat; a Desktop notice when the status bar is off; keys checked on import and `/kame-keys remove-all`; live re-test while every key rests; an account-wide hold needs a second model unless the provider stated a deadline; Reset says what it cleared |
 | **1.9.0.4** | The race asks the model that answers, when it usually answers | The race leaves out a model that keeps failing and asks the fastest model of your list first, when it usually answers (not at three times the first model's time); first-word times kept on disk and seeded from the call log; a raced model that fails is replaced by another of its keys at once |

@@ -32,12 +32,6 @@ logger = logging.getLogger(__name__)
 MAX_EVENTS = 10
 MAX_AGE_S = 7 * 86400.0
 MIN_FAILS = 2
-#: 1.8.4.3 (L12, PLAN section 8): a model that is NOT the one Hermes asked for is left out of a choice for its record
-#: only until its retest is due - its latest failure plus this, doubled for each further trailing failure, at most
-#: ``RETEST_MAX_S``. Before L12 nothing ever asked a left-out model again, so one outage could keep the owner's
-#: fastest model out for the seven days its failures stay in the record (live, 2026-11-13: gemini-3.6-flash).
-RETEST_FIRST_S = 600.0
-RETEST_MAX_S = 7200.0
 #: 1.9.0.4 (R1): first-word times kept on disk beside the outcomes, so a restart (or a fallback model that
 #: rarely answers) does not forget how fast a model is. Newest last, at most this many per (model, class);
 #: fewer than ``FIRST_WORDS_MIN`` say nothing.
@@ -543,19 +537,6 @@ class ModelHealth:
         events = [e for e in self._events.get(identity, []) if stamp - e[0] <= MAX_AGE_S]
         return events[-MAX_EVENTS:]
 
-    def risky(self, identity: str, now: Optional[float] = None) -> bool:
-        """Latest judged outcome is a failure and at least ``MIN_FAILS`` failures in the window."""
-        try:
-            if disabled() or not identity:
-                return False
-            with self._lock:
-                self.ensure_loaded()
-                window = self._window(identity, now)
-                if not window or window[-1][1]:
-                    return False
-                return sum(1 for _at, ok in window if not ok) >= MIN_FAILS
-        except Exception:
-            return False
 
     def summary(self, identity: str, now: Optional[float] = None) -> Tuple[int, int]:
         """``(failures, total)`` of the same window ``risky`` reads."""
@@ -593,38 +574,6 @@ class ModelHealth:
         except Exception:
             return 0
 
-    def retest_due(self, identity: str, now: Optional[float] = None) -> bool:
-        """1.8.4.3 (L12): remembered as failing, and its latest failure is old enough for it to be asked again.
-
-        The wait is ``RETEST_FIRST_S`` x 2^(k-1), k its trailing failures, at most ``RETEST_MAX_S``: a model that
-        fails again when looked at is looked at half as often. False for a model that is not remembered failing."""
-        try:
-            if not self.risky(identity, now):
-                return False
-            stamp = time.time() if now is None else float(now)
-            with self._lock:
-                window = self._window(identity, now)
-                if not window:
-                    return False
-                latest = window[-1][0]
-            k = max(1, self.trailing_failures(identity, now))
-            wait = min(RETEST_MAX_S, RETEST_FIRST_S * (2.0 ** (k - 1)))
-            return stamp - latest >= wait
-        except Exception:
-            return False
-
-    def risky_entry(self, entry: str, same: Callable[[str, str], bool], retest: bool = False) -> bool:
-        """Any known identity that ``same(identity, entry)`` calls this chain entry is risky.
-
-        ``retest`` (1.8.4.3, L12): the question is asked for a model that is NOT the one Hermes asked for - an
-        identity whose retest is due does not count, so the choice may take it again (half-open)."""
-        try:
-            if disabled():
-                return False
-            return any(self.risky(ident) and not (retest and self.retest_due(ident))
-                       for ident in self.identities() if same(ident, entry))
-        except Exception:
-            return False
 
     def entry_summary(self, entry: str, same: Callable[[str, str], bool]) -> Tuple[int, int]:
         """``summary`` of the risky identity of this entry (the one with most failures)."""
@@ -684,6 +633,20 @@ class ModelHealth:
             return float(median), float(p95)
         except Exception:
             return None
+
+    def first_words(self, identity: str, reasoning: bool, now: Optional[float] = None) -> List[float]:
+        """1.9.0.7 (H2): the remembered first words of ``identity`` within ``MAX_AGE_S``, sorted (the decision core's
+        quantiles are read from them). Empty when none; never raises."""
+        try:
+            if disabled() or not identity:
+                return []
+            stamp = time.time() if now is None else float(now)
+            with self._lock:
+                self.ensure_loaded()
+                rows = self._words.get(f"{identity}|{1 if reasoning else 0}", [])
+                return sorted(sec for at, sec in rows if stamp - at <= MAX_AGE_S)
+        except Exception:
+            return []
 
     def forget(self, match: Callable[[str], bool]) -> int:
         """Drop every identity ``match`` is True for, here and (by a tombstone) in the file."""

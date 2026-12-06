@@ -7,6 +7,87 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.0.7] - 2026-12-06 - your whole list, inside API Rotation
+
+From the owner's logs of 2026-11-25 (503 storms on every Gemini model, Google's identical-request lock, a spent
+day): two calls waited ten minutes and were stopped by hand. Design: `PLAN_1.9.0.7.md`.
+
+- **One decision for every refusal.** A pure decision core (`core/decide.py`), byte for byte the same in the Agent
+  Zero version, turns each refusal into one action and keeps the state those actions need: the daily count per
+  Google bucket, a state per model, the identical-request lock per conversation and provider, and key rests.
+- **The whole list is walked inside API Rotation's own call**, models of other providers included (their own
+  client, built by Hermes' public provider profiles). Hermes never sees a failure, never spends a model switch
+  and never posts its fallback notice for a reply API Rotation carries.
+- **Nothing of Hermes is replaced** (Hermes catalog review). The switch room, the quiet fallback notice and the
+  non-stream guard of 1.9.0.6 are deleted, with the private session reader; the conversation id and the cron
+  bound come from Hermes' public `get_session_env` and `current_cron_execution`. A test scans the package for any
+  write to a Hermes module or class.
+- **A 503 hands the reply to the next model at once.** On a model's first 503, one other key of it is asked once,
+  beside the next model: a lone 503 is often not a storm (on 2026-12-06 that key answered in seconds while the next
+  models hung). A second 503 means the model is busy: no other key of it is asked until its re-test. The busy model is
+  asked again 30, 60, 120, 240 and 480 s after its 503s: beside the reply when it comes before the model answering
+  it, otherwise as the next request the reply needs, in its place in your list; when nothing else can answer (your
+  only model too), every 10 s. While a reply is silent, a busy model it may ask is re-tested on that 10 s step
+  too, not minutes later (on 2026-12-06 a reply sent nothing for 213 s waiting on a busy main's long step).
+- **A model that answers is no longer seen as busy.** Its overloaded mark ends when it answers, when a re-test hears
+  it, or when you press Clear pool, and stays ended after API Rotation saves its state and after a restart. Before,
+  the save brought the old mark back, so after a 503 storm every reply waited on one model and the others in your
+  list were never asked. A mark past its re-test no longer keeps a model of your list out of the reply either: after
+  a storm, while the main model answered again, the rest of the list stayed marked, and a main model that then said
+  nothing held the reply up to 10 minutes. When every model really is busy and the one asked stays silent, the next
+  model due for its re-test is asked beside it.
+- **A reply that says nothing is asked again, one key included.** When every request of a reply is still silent at
+  twice its model's late point (24 s for a model not measured yet), one more request goes out as a new reply's would:
+  your next model, on a free key, or the next model due for its re-test. While every request stays silent, up to
+  three such requests, each once the newest is silent that long too (with one, a reply on 2026-12-06 sent nothing for
+  79 s). On your only key the first goes out at the late point itself (12 s), since nothing else can help, and one
+  refused at once there passes its turn to the model after it. Never into the identical-request lock; the silent
+  requests are not cut, and the first to answer is shown. Before, a reply on one key waited up to 10 minutes there.
+- **The identical-request lock** holds one conversation on one provider until 40 s after its last refused copy;
+  other providers take the reply at once, and no key is rested for it.
+- **A spent day** moves to the next key at once. That key rests on that model only, for the re-test interval
+  (`daily_quota_cooldown_seconds`, 1 h by default), then it is asked again; each model keeps its own daily count.
+- **Calls without streaming** are walked the same way, inside the call. Hermes' stale timer is left as Hermes
+  set it; an answer that completes after it is returned, and a worker call cut by it hands its paid requests to
+  Hermes' retry of the same payload.
+- **Background jobs keep off the chat's quota buckets.** Compression stays on its model; a title runs on its own
+  model and models off the chat's buckets and never waits for a busy, resting or spent list; vision and memory may
+  use the chat's models only while they have half of their learned day left. Hermes' own fallback hop of a title
+  onto a chat bucket is stopped before any request.
+- **What blocks a waiting reply** is shown in the settings panel for the open chat (the lock, every model busy,
+  the day spent, every key resting), with whether Clear pool helps. Clear pool also clears the decision core's
+  rests, busy marks, probe backoffs and slow windows, never the lock or the day's count.
+- **The live line names the model answering and why it moved:** overloaded, locked (with its time), out of
+  today's quota, asked beside the reply, or the main model is slower right now.
+- **Voice.** The public `pre_transcription` hook gives Hermes' transcription a language only when Hermes has none
+  and the user's last three messages are clearly in one of Portuguese, Spanish, English, French, German or
+  Italian. Every `kame-gemini` speech request writes one `calls.jsonl` row with `ms_to_first_audio`.
+- **One `calls.jsonl` row per request**, legs, probes and background jobs included, with `role`, `entry`, `conv`,
+  `bucket` and `leg_outcome` (additive fields).
+- **Your settings still rule the walk:** "Never switch", "Set time" at 0 s or "ignore my fallback list" keeps the
+  reply on its own model (a time of 0 used to let the list in); any other set time works as Automatic, since the
+  walk learns when a reply is late from each model's own first words; Speed "Saver" opens nothing beside a reply and "Most parallel requests per call" caps the open ones; text on
+  the screen and a 503 is asked again on the one-model clock (15 s); a key the provider says is not a key, or a plan
+  or country that does not include the service on every key, comes back as the provider's error instead of a wait.
+  The backup budget, burst, long-prompt limit and quota-run burst settings are no longer read (kept so an older
+  configuration still loads).
+- **Speed says what it does and what it spent.** Balanced races a late reply on your next model (another key of the
+  same model when no other model can answer); Faster does the same since 1.9.0.7, one decision sets when for both. So
+  the buttons read Saver · 1x, Balanced and Faster = Balanced, without the old "up to 1.1x / 1.3x", which promised a
+  cap nothing enforces. The line under them counts every request sent beside a reply, this hour and since Hermes
+  started, and says how many asked another model of your list. The backup percentile and the two cold times are
+  marked "no longer used"; every description in the panel and in `plugin.yaml` says what the code reads; the
+  fallback list's footnote says background jobs such as memory or vision may move down it too, while compression
+  stays on its own model (it said they never do).
+- **`/kame-quota` shows what rotation acts on.** Since 1.8.1.9 its "Benched right now" and "How the requests are
+  spread" read stores nothing wrote, so they said "nothing is benched" and "nothing has been handed out yet" while
+  the panel showed keys resting and in use. Both now read the rotation's own state, as the panel does: each key that
+  is not offered (resting, out for today, refused, out of rotation) with when it comes back, and per key the calls it
+  answered and the refusals it took. The help and the footer no longer describe a bench widening that stopped in
+  1.8.1.9.
+- Deleted with the mechanisms the core replaces: the hedging token bucket and triggers (latency and first-word
+  statistics kept), the remembered-trouble retest schedule, the payload pacing, and about half of `transport.py`.
+
 ## [1.9.0.6] - 2026-11-23 - a reply is never ended on you
 
 - **The provider is never flooded with one request.** Google now refuses a request sent again too soon ("the QPS
@@ -69,7 +150,7 @@ current 1.8.1.x public releases.
 - Smaller fixes: background jobs never carry a provider's 503 to others, the host's walk permits are per chat,
   the panel's wording.
 
-## [1.9.0.5] - 2026-11-22 - one package, Gemini rotated again, the chat shows what happens (in development, not released)
+## [1.9.0.5] - 2026-11-22 - one package, Gemini rotated again, the chat shows what happens (published on GitHub 2026-11-23)
 
 - **One package.** `hermes-kame-provider` is no longer needed; API Rotation does its work alone. A copy still
   installed keeps working and `/kame` says once that it can be removed.

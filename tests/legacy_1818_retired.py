@@ -69,6 +69,12 @@ COLLECT_IGNORE = {
     "test_profile_leases_1818.py": "scope.py (per-home leases of host patches) is removed with the patches",
 }
 
+# 1.9.0.7: tools/release_gate.py lists the suite's files without COLLECT_IGNORE; the 1.9.0.7 modules that cannot
+# import (their subject deleted) join it here. Reasons: retired_1907.py, tests/RETIRED_1_9_0_7.md.
+from retired_1907 import COLLECT_IGNORE as _IGNORE_1907  # noqa: E402
+
+COLLECT_IGNORE.update(_IGNORE_1907)
+
 # --- nodeid prefixes --------------------------------------------------------
 
 RETIRED = {

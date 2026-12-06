@@ -103,7 +103,20 @@ def evaluate(name, operation):
 
 def run(host):
     sys.path.insert(0, str(host))
-    adapter = importlib.import_module("agent.gemini_native_adapter")
+    try:
+        adapter = importlib.import_module("agent.gemini_native_adapter")
+    except ModuleNotFoundError:
+        # Hermes v0.23.5+ moved it to plugins/model-providers/google/native_adapter.py (2026-12-02). The folder name
+        # has a dash; Hermes loads a bundled provider as ``plugins.model_providers.<dir>`` (providers/__init__.py
+        # ``_import_plugin_dir``), so the adapter is loaded under that same name, from stand-in packages rooted there
+        # (its `.long_decode` resolves, and KAME's host_text finds it where it does at run time).
+        import types
+        google = Path(host) / "plugins" / "model-providers" / "google"
+        for name, where in (("plugins.model_providers", google.parent), ("plugins.model_providers.google", google)):
+            package = types.ModuleType(name)
+            package.__path__ = [str(where)]
+            sys.modules[name] = package
+        adapter = importlib.import_module("plugins.model_providers.google.native_adapter")
     import httpx
     plugin = ROOT / "hermes-kame-api-rotation"
     spec = importlib.util.spec_from_file_location("kame_host_contract_707", plugin / "__init__.py",

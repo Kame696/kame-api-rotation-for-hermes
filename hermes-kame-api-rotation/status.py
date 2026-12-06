@@ -31,11 +31,12 @@ COMMAND_NAME = "kame-quota"
 COMMAND_DESCRIPTION = "Show per-model quota benches and what API Rotation has learned"
 COMMAND_ARGS_HINT = "[reset]"
 
+#: 1.9.0.7: said only what runs. The old footer promised a bench widened after two short readings; nothing has
+#: called that (``escalate.stretch``) since 1.8.1.9.
 _FOOTER = (
-    "The tally is observation. One reading acts, and only in the safe"
-    " direction: a deadline measured short twice in a row on the same key and"
-    " model makes the next bench longer, never shorter. Benches are real, and"
-    " a key marked tested is being tried again on a widening schedule."
+    "The benches and counts at the top are the ones rotation is acting on now,"
+    " the same the panel shows. The 14-day tally is observation: nothing in it"
+    " changes a rest."
 )
 
 _HELP = """/kame-quota — per-model quota state
@@ -50,33 +51,14 @@ model on the same provider. That is the whole point of the plugin, and it is
 not something Hermes' own credential listing can show, because its cooldown
 field has no model in it.
 
-"all models" means the provider said this limit covers the whole key, not
-just the model that hit it — so the key is held everywhere until it lapses.
-Without that wording, the limit is treated as this model's alone.
-
-"tested N×" means a model had no usable key left and API Rotation handed this one
-back anyway, to check whether the deadline it chose was too long. It never
-does that while any other key is available for that model.
-
-"tested and it worked" means one of those tries came back clean. The deadline
-was wrong, so the key is back in rotation for good — the row stays on this
-list only because it is what lets API Rotation keep overriding Hermes' own cooldown
-until that cooldown runs out on its own.
-
-"held longer, this deadline proved short before" means the opposite mistake:
-twice in a row this key came back at the deadline and was refused again within
-minutes, on this same model and this same kind of limit. So API Rotation is holding it
-past what the provider said — doubling each time it happens again, never more
-than 8× and never more than a day, and never for a limit that reads like the
-key is simply used up. The provider's own number is left untouched underneath,
-which is what keeps every other model free to use the key. And the longer
-deadline is still only a guess: it gets tested like any other when a model has
-nothing else, and one clean call retires it.
-
-For a limit that resets at a time of day rather than after a wait — a daily
-cap that rolls at midnight — "held longer" means half an hour later, then an
-hour, then two. Not double: a clock that is a few minutes off is off by
-minutes, and the next midnight is already a day away.
+Each row is a key by its fingerprint, the name the panel gives it, never the
+key. "resting" comes back on its own, and "back in" says when. "out for
+today" is a spent quota: API Rotation sends the next request to it again at
+the time shown instead of believing a reset clock. "refused — still being
+tried" is a key the provider rejected as a credential: it is still tried now
+and then, but only a new key fixes it. "out of rotation — replace it" is a key
+taken out; it is offered again only when no other key can serve. The word in
+brackets is the kind of refusal behind it.
 
 "What API Rotation was asked" counts every failure the classification hook saw since
 Hermes started, and how many of them API Rotation could size. Most lines will say "none
@@ -102,25 +84,17 @@ looks healthy, the key is the thing to look at, not the plugin.
 works while nothing is wrong: of the keys that are healthy, which one gets the
 next request. Hermes' own answer is the first one on the list every time, so a
 per-minute limit is hit by one key while the rest sit idle. API Rotation hands out the
-least recently loaded instead, counts it as busy the moment it is handed out
-so two calls at once do not pick the same key, and puts a key whose bench just
-lapsed behind the ones that have been resting. The numbers here are exactly
-what that ordering read. Counted per key, so two pool rows holding the same
-key show as one line, which is what the provider is metering.
+key with the fewest requests in the last minute instead, the least recently
+used breaking a tie. Counted per key, so two pool rows holding the same key
+show as one line, which is what the provider is metering.
 
-Two numbers per key: what it took in the last minute, which is the window the
-ordering actually decides on, and what it has taken since Hermes started. The
-second one is there so you do not have to catch the pool inside a sixty-second
-window to see whether your keys are being rotated at all — a key sitting at
-"idle · 0 since Hermes started" beside one with hundreds is the picture worth
-seeing. Neither number survives a restart, and only the first one decides
-anything. Setting KAME_SPREAD_DISABLED=1 turns the ordering off and gives the
-host its own back.
-
-A deadline only counts as "short" if the key never answered while it was
-supposed to be waiting. If it did — because it was tested and worked, or
-because it was handed back on time and simply ran out again — that is a fresh
-limit, not a bad guess, and nothing is held longer for it."""
+Two numbers per key, both since Hermes started: the calls it answered and the
+refusals it took. Every key of a model that was used is listed, busiest first,
+so you do not have to catch the pool in the act to see whether your keys are
+being rotated at all: a key sitting at "0 answered" beside one with hundreds
+is the picture worth seeing. Neither number survives a restart. Setting
+KAME_SPREAD_DISABLED=1 turns the ordering off and gives the host its own
+back."""
 
 
 def _labels() -> Dict[str, str]:
@@ -156,9 +130,13 @@ class QuotaCommand:
     a report from showing a stale bench that the pool has already acted on.
     """
 
-    def __init__(self, binding: Any = None, *, clock=time.time) -> None:
+    def __init__(self, binding: Any = None, *, clock=time.time, engine: Any = None) -> None:
         self._binding = binding
         self._clock = clock
+        # 1.9.0.7: the carousel that picks the keys (``core.carousel.ENGINE`` when registered). Its rests and
+        # per-key counts are what the report shows; without one the report reads the ledger and the dispersion,
+        # which nothing has written since 1.8.1.9.
+        self._engine = engine
 
     # -- what the report reads -------------------------------------------
 
@@ -189,6 +167,16 @@ class QuotaCommand:
             return dispersion.snapshot(self._clock()), dispersion.totals()
         except Exception:
             logger.debug("kame: could not read the spread", exc_info=True)
+            return None, None
+
+    def _live(self):
+        """1.9.0.7: the carousel's rests and per-key counts, ``(None, None)`` when there is none to read."""
+        if self._engine is None:
+            return None, None
+        try:
+            return self._engine.snapshot(self._clock()), self._engine.key_use()
+        except Exception:
+            logger.debug("kame: could not read the carousel for /kame-quota", exc_info=True)
             return None, None
 
     def _names(self, labels: Dict[str, str]) -> Dict[str, str]:
@@ -329,6 +317,7 @@ class QuotaCommand:
             return "\n".join(head + lines)
         labels = _labels()
         spread, spread_totals = self._spread()
+        rests, use = self._live()
         body = report.render(
             self._ledger(),
             self._journal(),
@@ -340,6 +329,8 @@ class QuotaCommand:
             asked=self._asked(),
             quiet=self._quiet(),
             footer=_FOOTER,
+            rests=rests,
+            use=use,
         )
         return "\n".join(head) + body if head else body
 
@@ -394,8 +385,19 @@ class QuotaCommand:
             return f"/{COMMAND_NAME} failed: {type(exc).__name__}: {exc}"
 
 
+def _carousel_engine() -> Any:
+    """1.9.0.7: the carousel that picks the keys, or ``None`` if it did not import."""
+    try:
+        from .core.carousel import ENGINE
+
+        return ENGINE
+    except Exception:  # pragma: no cover - the package is already imported
+        logger.debug("kame: /kame-quota has no carousel to read", exc_info=True)
+        return None
+
+
 def register_command(ctx, *, binding: Any = None) -> QuotaCommand:
-    command = QuotaCommand(binding)
+    command = QuotaCommand(binding, engine=_carousel_engine())
     ctx.register_command(
         COMMAND_NAME,
         command.handle,

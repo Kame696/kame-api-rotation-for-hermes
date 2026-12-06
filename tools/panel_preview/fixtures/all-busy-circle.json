@@ -1,4 +1,5 @@
 {
+ "activities": {},
  "activity": {
   "attempt": 4,
   "healthy": 14,
@@ -7,18 +8,20 @@
   "keys": 14,
   "kind": "calling",
   "model": "gemini-3.5-flash",
-  "started_at": 1795381866.3461308
+  "started_at": 1796258466.8231392
  },
+ "blockings": {},
  "build": {
   "complete": true,
   "fingerprint": "",
-  "guidance": "host:2",
+  "guidance": "fallback",
   "missing": []
  },
- "build_line": "1.9.0.6",
+ "build_line": "1.9.0.7",
  "control": {},
  "counters": {
   "blamed_another_key": 0,
+  "budget_held": 0,
   "calls": 0,
   "handed_over": 0,
   "last_call_at": 0.0,
@@ -52,7 +55,7 @@
  },
  "events": [
   {
-   "at": 1795381876.1488411,
+   "at": 1796258476.6232471,
    "code": null,
    "detail": "",
    "identity": "gemini:gemini-3.7-flash",
@@ -64,7 +67,7 @@
    "sized_by": ""
   },
   {
-   "at": 1795381876.1488333,
+   "at": 1796258476.6232383,
    "code": null,
    "detail": "",
    "identity": "gemini:gemini-3.8-flash",
@@ -80,49 +83,50 @@
   "entries": [
    {
     "busy_kind": "busy",
-    "busy_until": 1795381906.1478434,
+    "busy_until": 1796258506.6231582,
     "healthy": 14,
     "identity": "gemini:gemini-3.8-flash",
     "kame_serves": true,
     "keys": 14,
-    "probe_at": 1795381890.1461308,
+    "probe_at": 1796258506.6231582,
     "role": "primary",
     "soonest_s": null
    },
    {
     "busy_kind": "busy",
-    "busy_until": 1795381906.1484103,
+    "busy_until": 1796258506.6231704,
     "healthy": 11,
     "identity": "gemini:gemini-3.7-flash",
     "kame_serves": true,
     "keys": 14,
-    "probe_at": 1795381896.1484103,
+    "probe_at": 1796258506.6231704,
     "role": "fallback",
     "soonest_s": null
    },
    {
     "busy_kind": "busy",
-    "busy_until": 1795381906.1485975,
+    "busy_until": 1796258506.6231763,
     "healthy": 14,
     "identity": "gemini:gemini-3.6-flash",
     "kame_serves": true,
     "keys": 14,
-    "probe_at": 1795381896.1485975,
+    "probe_at": 1796258506.6231763,
     "role": "fallback",
     "soonest_s": null
    },
    {
     "busy_kind": "busy",
-    "busy_until": 1795381906.1487675,
+    "busy_until": 1796258506.6231794,
     "healthy": 14,
     "identity": "gemini:gemini-3.5-flash",
     "kame_serves": true,
     "keys": 14,
-    "probe_at": 1795381896.1487675,
+    "probe_at": 1796258506.6231794,
     "role": "fallback",
     "soonest_s": null
    }
   ],
+  "missing": [],
   "state": "on",
   "switch_limit": 3,
   "threshold_s": 0.0,
@@ -145,8 +149,9 @@
   "saved": 0,
   "since": null
  },
+ "missing_models": [],
  "pacing_state": {},
- "pid": 19840,
+ "pid": 15880,
  "pools": [
   {
    "daily_limit": null,
@@ -154,7 +159,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.5-flash",
-   "idle_for_s": 0.0028693675994873047,
+   "idle_for_s": 0.00025725364685058594,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -261,7 +266,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.6-flash",
-   "idle_for_s": 0.003008604049682617,
+   "idle_for_s": 0.00038743019104003906,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -368,7 +373,7 @@
    "failures": 3,
    "healthy": 11,
    "identity": "gemini:gemini-3.7-flash",
-   "idle_for_s": 0.0031571388244628906,
+   "idle_for_s": 0.0005621910095214844,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -382,7 +387,7 @@
     [
      "key:24ebd9",
      "s",
-     1795381906.148822,
+     1796258506.623226,
      "per_minute"
     ],
     [
@@ -406,7 +411,7 @@
     [
      "key:74ea95",
      "s",
-     1795381906.1488075,
+     1796258506.6232095,
      "per_minute"
     ],
     [
@@ -424,7 +429,7 @@
     [
      "key:9267af",
      "s",
-     1795381906.1487722,
+     1796258506.6231833,
      "per_minute"
     ],
     [
@@ -477,7 +482,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.8-flash",
-   "idle_for_s": 0.0033736228942871094,
+   "idle_for_s": 0.0008373260498046875,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -582,7 +587,7 @@
  "profile": "",
  "quota_use": {
   "models": {},
-  "since": 1795381875.3446674,
+  "since": 1796258476.3498254,
   "stopped": {},
   "suggestion": null
  },
@@ -1043,10 +1048,10 @@
    "consequential": false,
    "default": 16.0,
    "depends_on": null,
-   "detail": "When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. API Rotation then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when backup requests are off; never for background jobs.",
+   "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "env": "KAME_PROBE_BURST",
    "group": "speed",
-   "help": "When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. API Rotation then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when backup requests are off; never for background jobs.",
+   "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "impact": "low",
    "key": "probe_burst_max_legs",
    "kind": "number",
@@ -1054,13 +1059,13 @@
    "max": 32.0,
    "min": 0.0,
    "off_or_at_least": null,
-   "recommendation": "Leave at 16.",
+   "recommendation": "Ignore it.",
    "source": "default",
    "step": 1,
-   "title": "Keys asked at once when quota runs out",
+   "title": "Quota-run burst (no longer used)",
    "units": "keys",
    "value": 16.0,
-   "when": "Rarely. Lower it if every request costs you money; 0 asks keys one by one."
+   "when": "Never: nothing reads it since 1.9.0.7."
   },
   {
    "advanced": true,
@@ -1072,10 +1077,10 @@
    "consequential": false,
    "default": 10.0,
    "depends_on": null,
-   "detail": "Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back.",
+   "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "env": "KAME_HEDGE_BUDGET_PCT",
    "group": "speed",
-   "help": "Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back.",
+   "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "impact": "medium",
    "key": "hedge_budget_pct",
    "kind": "number",
@@ -1083,13 +1088,13 @@
    "max": 50.0,
    "min": 0.0,
    "off_or_at_least": null,
-   "recommendation": "Leave at 10 \u2014 enough to cover slow incidents, cheap on daily quota.",
+   "recommendation": "Ignore it.",
    "source": "default",
    "step": null,
-   "title": "Backup budget (% of calls)",
+   "title": "Backup budget (no longer used)",
    "units": "% of calls",
    "value": 10.0,
-   "when": "Lower it to spend fewer extra requests on backups; raise it for faster worst cases."
+   "when": "Never: nothing reads it since 1.9.0.7."
   },
   {
    "advanced": true,
@@ -1101,10 +1106,10 @@
    "consequential": false,
    "default": 3.0,
    "depends_on": null,
-   "detail": "How many backups can fire back-to-back after an idle period, before the budget above has been earned back.",
+   "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "env": "KAME_HEDGE_BURST",
    "group": "speed",
-   "help": "How many backups can fire back-to-back after an idle period, before the budget above has been earned back.",
+   "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "impact": "low",
    "key": "hedge_burst",
    "kind": "number",
@@ -1112,13 +1117,13 @@
    "max": 10.0,
    "min": 1.0,
    "off_or_at_least": null,
-   "recommendation": "Leave at 3.",
+   "recommendation": "Ignore it.",
    "source": "default",
    "step": 1,
-   "title": "Backup burst allowance",
+   "title": "Backup burst allowance (no longer used)",
    "units": "backups",
    "value": 3.0,
-   "when": "Rarely. How many backups may go out back to back."
+   "when": "Never: nothing reads it since 1.9.0.7."
   },
   {
    "advanced": true,
@@ -1275,10 +1280,10 @@
    "consequential": false,
    "default": 32000.0,
    "depends_on": null,
-   "detail": "A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped.",
+   "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "env": "KAME_HEDGE_MAX_PROMPT_TOKENS",
    "group": "speed",
-   "help": "A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped.",
+   "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
    "impact": "low",
    "key": "hedge_max_prompt_tokens",
    "kind": "number",
@@ -1286,13 +1291,13 @@
    "max": 1000000.0,
    "min": 1000.0,
    "off_or_at_least": null,
-   "recommendation": "Leave at 32000.",
+   "recommendation": "Ignore it.",
    "source": "default",
    "step": 1,
-   "title": "Skip backups for very long prompts",
+   "title": "Long-prompt limit (no longer used)",
    "units": "tokens",
    "value": 32000.0,
-   "when": "Rarely. Very long prompts are not duplicated, to save quota."
+   "when": "Never: nothing reads it since 1.9.0.7."
   },
   {
    "advanced": true,
@@ -1391,10 +1396,10 @@
    "consequential": false,
    "default": 3600.0,
    "depends_on": null,
-   "detail": "How long a key rests after a daily or account-level refusal \u2014 a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: it routinely says a minute when the truth is midnight. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one \u2014 and a key the provider names dead leaves rotation instead of resting.",
+   "detail": "How long a key rests after a daily or account-level refusal \u2014 a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: for a spent daily quota it is often far too short. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one \u2014 and a key the provider names dead leaves rotation instead of resting.",
    "env": "KAME_DAILY_COOLDOWN",
    "group": "tuning",
-   "help": "How long a key rests after a daily or account-level refusal \u2014 a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: it routinely says a minute when the truth is midnight. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one \u2014 and a key the provider names dead leaves rotation instead of resting.",
+   "help": "How long a key rests after a daily or account-level refusal \u2014 a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: for a spent daily quota it is often far too short. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one \u2014 and a key the provider names dead leaves rotation instead of resting.",
    "impact": "medium",
    "key": "daily_quota_cooldown_seconds",
    "kind": "number",
@@ -1917,6 +1922,6 @@
   "retired": 0,
   "soonest_s": null
  },
- "updated_at": 1795381876.1523318,
- "version": "1.9.0.6"
+ "updated_at": 1796258476.6543405,
+ "version": "1.9.0.7"
 }

@@ -238,13 +238,13 @@ def _surface(ctx: Any) -> str:
 
 
 def _session_key() -> str:
-    """The route key of the session whose turn runs here, ``""`` outside one. 1.9.0.6 (catalog review of #159044):
-    the public ``gateway.session_context.bound_session_key`` (ContextVar only, no ``os.environ`` fallback), not the
-    private ``hermes_cli.plugin_session.session_key``."""
+    """The route key of the session whose turn runs here, ``""`` outside one. 1.9.0.7 (H8b, catalog review of
+    #159044): Hermes' public ``gateway.session_context.get_session_env``. Its ``os.environ`` fallback can name the
+    last session of the process in a thread with no context: the cost is cosmetic (another chat's live line)."""
     try:
-        from gateway.session_context import bound_session_key
+        from gateway.session_context import get_session_env
 
-        return str(bound_session_key() or "")
+        return str(get_session_env("HERMES_SESSION_KEY", "") or "")
     except Exception:
         return ""
 

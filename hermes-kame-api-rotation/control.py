@@ -408,6 +408,15 @@ def _apply(action: str, key: str, value: Any) -> "tuple[bool, str]":
             ENGINE.reset_all()
         except Exception as exc:
             _failed("shared pool health", exc, failures, storage)
+        try:
+            # 1.9.0.7 (H11): the decision core's own memory - key rests, busy states, probe backoffs, slow windows -
+            # and never the identical-payload lock or the day's quota, which are the provider's state.
+            from . import facade
+
+            facade.TRANSPORT.ledger_store.ledger().clear_pool()
+            facade.TRANSPORT.ledger_store.changed()
+        except Exception as exc:  # pragma: no cover - the carousel was cleared; the core's rests age out
+            _failed("decision ledger", exc, failures, storage)
         cleared, disk_failures = _clear_benches_on_disk(storage)
         failures.extend(disk_failures)
         if failures:

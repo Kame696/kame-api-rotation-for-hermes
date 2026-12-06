@@ -149,7 +149,7 @@ def _known_providers() -> frozenset:
 
 
 def _auth_store_path() -> Optional[Path]:
-    from hermes_cli.auth import get_hermes_home
+    from hermes_constants import get_hermes_home     # 1.9.0.7 (H8b): the public reader
 
     return Path(get_hermes_home()) / "auth.json"
 

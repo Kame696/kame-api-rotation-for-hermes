@@ -8,6 +8,11 @@ root is one of Hermes' top-level packages. Each is then imported with the checko
 throw-away ``HERMES_HOME``. One line per symbol: PASS or FAIL (or OPTIONAL-MISSING). Exit 1 on any FAIL.
 
 Run it with the interpreter of Hermes' own venv (it has Hermes' dependencies). Reads only; no network, no key.
+
+1.9.0.7 P1: only ``--host`` may answer. That venv carries an editable install of the dev clone (a setuptools finder on
+``sys.meta_path``), which resolved ``agent.gemini_native_adapter`` from the dev clone when the host checkout (Hermes
+v0.23.5) no longer had it: a false PASS. Editable finders and other Hermes checkouts are taken off the import path
+first, and a symbol whose module still resolves outside ``--host`` fails with the path it came from.
 """
 from __future__ import annotations
 
@@ -18,11 +23,12 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "hermes-kame-api-rotation"
-HERMES_ROOTS = ("agent", "hermes_cli", "gateway", "tools", "providers", "hermes_constants", "run_agent")
+HERMES_ROOTS = ("agent", "hermes_cli", "gateway", "tools", "providers", "hermes_constants", "run_agent",
+                "cron")   # 1.9.0.7 (H8b): cron.execution_identity
 
 #: Symbols KAME guards with a fallback for an older (or newer) Hermes: the import sits inside ``try`` /
 #: ``except ImportError`` and the code carries on without it. A miss is reported as OPTIONAL-MISSING and does
@@ -35,7 +41,6 @@ OPTIONAL: Dict[str, str] = {
     "agent.secret_scope.reset_secret_scope": "same seam as agent.secret_scope",
     "agent.secret_scope.set_secret_scope": "same seam as agent.secret_scope",
     "hermes_cli.env_loader.hydrate_profile_secret_sources": "profile secret sources, newer Hermes only; guarded",
-    "gateway.session_context.bound_session_key": "public route-key reader (1.9.0.6, catalog review); try/except in chat_line.py",
     "hermes_cli.anon_auth.parse_welcome_refusal": "Nous anon-auth parser; optional, KAME reads the refusal itself",
     "agent.tts_provider.TTSProvider": "register_tts_provider seam; speech is optional (older Hermes lacks it)",
     "agent.transcription_provider.TranscriptionProvider": "register_transcription_provider seam; optional",
@@ -73,8 +78,55 @@ def collect(package: Path = PACKAGE) -> Dict[str, List[str]]:
     return {k: sorted(v) for k, v in sorted(found.items())}
 
 
-def check(symbol: str) -> Tuple[bool, str]:
-    """Import ``symbol``: a module, or ``module.attribute`` (attribute or submodule)."""
+def isolate(host: Path) -> List[str]:
+    """Leave ``host`` as the only place Hermes' packages can come from. Returns what was taken off.
+
+    Drops every editable-install finder (``__editable__...`` on ``sys.meta_path`` and ``sys.path_hooks``) and every
+    other ``sys.path`` entry that is a Hermes checkout (it holds both ``agent`` and ``hermes_cli``)."""
+    removed: List[str] = []
+    for finder in list(sys.meta_path):
+        name = str(getattr(finder, "__module__", "") or type(finder).__module__)
+        if "__editable__" in name:
+            sys.meta_path.remove(finder)
+            removed.append(f"meta_path finder {name}")
+    for hook in list(sys.path_hooks):
+        name = str(getattr(hook, "__module__", "") or "")
+        if "__editable__" in name:
+            sys.path_hooks.remove(hook)
+            removed.append(f"path hook {name}")
+    for entry in list(sys.path):
+        try:
+            where = Path(entry or ".").resolve()
+        except OSError:
+            continue
+        if where != host and (where / "agent").is_dir() and (where / "hermes_cli").is_dir():
+            sys.path.remove(entry)
+            removed.append(f"sys.path {entry}")
+    sys.path_importer_cache.clear()
+    importlib.invalidate_caches()
+    return removed
+
+
+def _origin(module) -> str:
+    """Where a module was loaded from ("" for a namespace package or a built-in)."""
+    return str(getattr(module, "__file__", "") or "")
+
+
+def _outside(module, host: Optional[Path]) -> str:
+    """The path ``module`` came from when that is not inside ``host``, else ``""``."""
+    origin = _origin(module)
+    if host is None or not origin:
+        return ""
+    try:
+        Path(origin).resolve().relative_to(host)
+        return ""
+    except ValueError:
+        return origin
+
+
+def check(symbol: str, host: Optional[Path] = None) -> Tuple[bool, str]:
+    """Import ``symbol``: a module, or ``module.attribute`` (attribute or submodule). With ``host``, every module on
+    the way must come from inside it."""
     parts = symbol.split(".")
     for cut in range(len(parts), 0, -1):
         module_name = ".".join(parts[:cut])
@@ -86,12 +138,18 @@ def check(symbol: str) -> Tuple[bool, str]:
             return False, f"ModuleNotFoundError: {exc}"
         except Exception as exc:  # noqa: BLE001 - report, never raise
             return False, f"{type(exc).__name__}: {str(exc)[:160]}"
+        away = _outside(module, host)
+        if away:
+            return False, f"{module_name} resolved outside --host: {away}"
         obj = module
         for attr in parts[cut:]:
             if not hasattr(obj, attr):
                 try:
                     obj = importlib.import_module(f"{module_name}.{attr}")
                     module_name += f".{attr}"
+                    away = _outside(obj, host)
+                    if away:
+                        return False, f"{module_name} resolved outside --host: {away}"
                     continue
                 except Exception:  # noqa: BLE001
                     return False, f"{module_name} has no attribute {attr!r}"
@@ -112,12 +170,14 @@ def main(argv: List[str] | None = None) -> int:
     home = tempfile.mkdtemp(prefix="kame-host-symbols-")
     os.environ["HERMES_HOME"] = home
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    for line in isolate(host):
+        print(f"isolated: took off {line}")
     sys.path.insert(0, str(host))
     os.chdir(host)
     symbols = collect(Path(args.package))
     fails = optional = 0
     for symbol, files in symbols.items():
-        ok, why = check(symbol)
+        ok, why = check(symbol, host)
         if ok:
             print(f"PASS     {symbol}")
         elif symbol in OPTIONAL:

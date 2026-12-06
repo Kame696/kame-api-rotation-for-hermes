@@ -1,5 +1,8 @@
 name: hermes-kame-api-rotation
-version: "1.9.0.6"
+version: "1.9.0.7"
+# 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): the Hermes versions this build was checked on, an upper bound
+# included; the catalog entry says the same.
+requires_hermes: ">=0.21.6,<0.27.0"
 # Declared v2 in 1.0.9 for the marketplace metadata, and put back to 1 in
 # 1.1.2 because older Hermes installers refused anything above 1. Current
 # Hermes now shares one v2-capable constant between loader and installer:
@@ -94,11 +97,11 @@ config_schema:
   failover_after_seconds:
     type: int
     default: 60
-    description: "Read only when model_switch is timed, and setting it (any value above 0) switches model_switch to timed; leave model_switch on auto and this number does nothing. Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. In timed mode, when the reply has waited this many seconds with nothing on screen, KAME answers with the next model of your list (a model of the same provider is asked by KAME itself, another provider is handed to Hermes); Hermes returns to the model you picked once its keys are back. 0 means never switch. Clamped to 0-3600. Same as KAME_FAILOVER_AFTER."
+    description: "Read only when model_switch is timed, and setting it (any value above 0) switches model_switch to timed; leave model_switch on auto and this number does nothing. Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked, as never. Any other number works as auto: your next model is asked beside a late reply at a time KAME learns from the model. Clamped to 0-3600. Same as KAME_FAILOVER_AFTER."
   stream_silence_timeout_seconds:
     type: int
     default: 0
-    description: "The time a silent key is waited for when first_token_wait is timed. Zero, the default, does NOT mean never: with first_token_wait on auto (the default) KAME learns each model's usual first-word time and cuts a silent key after about 30-120 s on its own, and Hermes' own 120 s read limit stays behind it. Any other value is raised to at least 5. Left alone for a local endpoint, and never applied if you set HERMES_STREAM_READ_TIMEOUT yourself. Same as KAME_STREAM_SILENCE_TIMEOUT."
+    description: "Only with first_token_wait set to timed: how many seconds a key may stay silent before KAME drops it and asks the next one; 60 suits most providers. 0, the default, leaves the wait to Hermes' own 120 s. Any other value is raised to at least 5. Left alone for a local endpoint, and never applied if you set HERMES_STREAM_READ_TIMEOUT yourself. With first_token_wait on auto (the default) no silent request is cut on a timer: a second request races it instead. Same as KAME_STREAM_SILENCE_TIMEOUT."
   # Named silent_stream_patience_seconds until 1.1.1, when it was renamed to say
   # what it is - a timeout, in seconds, on a silent stream. The old name is
   # still read, so an existing config keeps working; new configs should use the
@@ -142,7 +145,7 @@ config_schema:
   never_fall_back_to_another_model:
     type: bool
     default: false
-    description: "Ignore my fallback list. Off by default: the fallback models you set in Hermes (hermes fallback add) are used automatically when every key of your model is resting for longer than failover_after_seconds, and Hermes comes back to your model once its keys return; with no list nothing ever switches. On: the list is ignored, KAME waits for your keys however long that takes and tells Hermes not to fall back on the errors it classifies. KAME itself never chooses a model. Summarisation and titling run on a lane that fires no classification hook, so those may still fall back. Same as KAME_NO_MODEL_FALLBACK."
+    description: "Ignore my fallback list. Off by default: the fallback models you set in Hermes (hermes fallback add) are used automatically when your model is busy, out of today's quota or has every key resting, and beside a reply that is late; the next reply starts on your model again; with no list nothing ever switches. On: the list is ignored, KAME waits for your keys however long that takes and tells Hermes not to fall back on the errors it classifies. KAME itself never chooses a model. Summarisation and titling run on a lane that fires no classification hook, so those may still fall back. Same as KAME_NO_MODEL_FALLBACK."
   share_pool_health:
     type: bool
     default: true
@@ -150,7 +153,7 @@ config_schema:
   hedging_disabled:
     type: bool
     default: false
-    description: "When hedging is active and a reply is slower than usual, KAME asks a second key (and, if that is slow too, a third) and uses whichever answers first. In the chat the race is decided by the first word: the moment one key starts answering, the others are cut. Each backup is one extra request on a key of another project, held to a budget (about 10% of calls) and stopped by itself when rate limits appear. Turn this on to stop hedging everywhere. Same as KAME_HEDGING_DISABLED."
+    description: "When a reply is late, KAME asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as hedge_mode off. Same as KAME_HEDGING_DISABLED."
   pacing_interval_seconds:
     type: float
     default: 1.0
@@ -158,35 +161,35 @@ config_schema:
   hedge_max_legs:
     type: int
     default: 3
-    description: "1 turns backup requests off. 2 allows one backup per call. 3 lets a chat reply that is still silent after the first backup try a third key (calls that do not stream use one backup at most). Same as KAME_HEDGE_MAX_LEGS."
+    description: "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time. Same as KAME_HEDGE_MAX_LEGS."
   probe_burst_max_legs:
     type: int
     default: 16
-    description: "When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. KAME then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when hedge_mode is off; never for background jobs. Clamped to 0-32. Same as KAME_PROBE_BURST."
+    description: "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); hedge_mode and hedge_max_legs still turn them off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_PROBE_BURST."
   hedge_budget_pct:
     type: float
     default: 10.0
-    description: "Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back. Same as KAME_HEDGE_BUDGET_PCT."
+    description: "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); hedge_mode and hedge_max_legs still turn them off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_BUDGET_PCT."
   hedge_burst:
     type: int
     default: 3
-    description: "How many backups can fire back-to-back after an idle period, before the budget above has been earned back. Same as KAME_HEDGE_BURST."
+    description: "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); hedge_mode and hedge_max_legs still turn them off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_BURST."
   hedge_quantile:
     type: float
     default: 90.0
-    description: "For calls that do not stream: the percentile of learned response times a call must exceed before a backup is sent. 90 means 'slower than 9 calls in 10'. The chat uses its own trigger: twice the model's usual time to the first word. Same as KAME_HEDGE_QUANTILE."
+    description: "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see first_token_wait); hedge_mode and hedge_max_legs still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_QUANTILE."
   hedge_cold_s:
     type: float
     default: 6.0
-    description: "Before KAME has learned how fast this model usually answers, a call slower than this still gets a backup. Keep it well above the slowest honest first token so a merely normal call is never doubled. Same as KAME_HEDGE_COLD_S."
+    description: "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see first_token_wait); hedge_mode and hedge_max_legs still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_COLD_S."
   hedge_cold_reasoning_s:
     type: float
     default: 30.0
-    description: "The same threshold, separate for models that think before they answer — a long thinking phase is normal there and must not trigger a backup. Same as KAME_HEDGE_COLD_REASONING_S."
+    description: "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see first_token_wait); hedge_mode and hedge_max_legs still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_COLD_REASONING_S."
   thought_quiet_s:
     type: float
     default: 20.0
-    description: "How long a reply may stay quiet after it started thinking, with nothing shown yet, before KAME asks it again on another key (and later on the next model of your list); its thoughts keep showing live meanwhile. Unset, KAME learns it for each model (8 to 20 seconds, longer for a model that is quiet by nature, never above 90; 20 before it has learned). It costs one extra request when a healthy model is quiet past its limit (Gemini writing a very large tool call in one piece), counted in Extra requests. A number replaces the learned limit; 0 turns the watch off. Same as KAME_THOUGHT_QUIET_S."
+    description: "How long a reply may stay quiet after it started thinking, with nothing shown yet, before KAME asks it again: on your next model first, or on another key of the same model when no other model can answer; its thoughts keep showing live meanwhile. Unset, KAME learns it for each model (8 to 20 seconds, longer for a model that is quiet by nature, never above 90; 20 before it has learned). It costs one extra request when a healthy model is quiet past its limit (Gemini writing a very large tool call in one piece), counted in Extra requests. A number replaces the learned limit; 0 turns the watch off. Same as KAME_THOUGHT_QUIET_S."
   answer_quiet_s:
     type: float
     default: 45.0
@@ -194,17 +197,17 @@ config_schema:
   hedge_max_prompt_tokens:
     type: int
     default: 32000
-    description: "A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped. Same as KAME_HEDGE_MAX_PROMPT_TOKENS."
+    description: "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); hedge_mode and hedge_max_legs still turn them off or cap them. This entry stays only so an older configuration that sets it still loads. Same as KAME_HEDGE_MAX_PROMPT_TOKENS."
   model_switch:
     type: str
     default: "auto"
     choices: ["auto", "timed", "never"]
-    description: "1.8.2.8. With fallback models set in Hermes: auto moves to the next model at once when your provider is busy and otherwise after about three times your model's usual first-word time (6-20 s); timed uses failover_after_seconds; never always waits for your keys. Same as KAME_MODEL_SWITCH."
+    description: "With fallback models set in Hermes: auto asks your next model at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late (about twice the model's usual first word, at most 22 s, 30 s for a model that thinks); the first to answer is shown. timed: since 1.9.0.7 the same as auto, except failover_after_seconds 0, which turns switching off as never. never always waits for your keys. Same as KAME_MODEL_SWITCH."
   first_token_wait:
     type: str
     default: "auto"
     choices: ["auto", "timed", "off"]
-    description: "1.8.2.8. How long a key may stay silent before KAME asks the next one: auto learns each model's usual first-word time and drops a key only far past it (never for a local model); timed uses stream_silence_timeout_seconds; off leaves Hermes' own 120 s. Same as KAME_FIRST_TOKEN_WAIT."
+    description: "How long a key may stay silent before KAME gives up on it. auto never cuts a silent request on a timer: a second request races it instead (your next model first, at about twice your model's usual first word), and a request still silent after 600 s at least is ended as a dead connection (never for a local model). timed uses stream_silence_timeout_seconds; off leaves Hermes' own read timeout. Same as KAME_FIRST_TOKEN_WAIT."
   reply_notice:
     type: str
     default: "always"
@@ -214,7 +217,7 @@ config_schema:
     type: str
     default: "adaptive"
     choices: ["adaptive", "max", "off"]
-    description: "When a reply is slower than usual, send a backup request on another key and use whichever answers first. Adaptive learns each model's usual wait and only races the slow calls; Max starts a backup on every call at once, for latency-critical work, and steps down by itself when rate limits appear. Same as KAME_HEDGE_MODE."
+    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word and races only the late replies; since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
   pacing_rpm_overrides:
     type: str
     default: ""
@@ -236,6 +239,7 @@ hooks:
   - post_api_request
   - pre_llm_call
   - on_session_reset
+  - pre_transcription
 # Declared separately from `hooks` because `hermes plugins doctor` validates
 # registrations against this list, not against `hooks`.
 provides_hooks:
@@ -243,3 +247,4 @@ provides_hooks:
   - post_api_request
   - pre_llm_call
   - on_session_reset
+  - pre_transcription
