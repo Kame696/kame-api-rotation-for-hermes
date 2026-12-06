@@ -52,6 +52,9 @@ HERMES = Path(
     os.environ.get("KAME_HERMES_ROOT", Path.home() / "AppData/Local/hermes/hermes-agent")
 )
 ADAPTER = HERMES / "agent" / "gemini_native_adapter.py"
+if not ADAPTER.is_file():
+    # Hermes v0.23.5+ moved the adapter into its bundled Google provider (2026-12-02); same footers, new place.
+    ADAPTER = HERMES / "plugins" / "model-providers" / "google" / "native_adapter.py"
 
 #: Footers this plugin has been told about. A constant discovered in the
 #: adapter that is not in this tuple is a failure, not a warning: it means the
