@@ -174,24 +174,15 @@ class TestSettingsWiringMeta(unittest.TestCase):
         for key, tokens in consumers.items():
             if not any(tok in self.source_text for tok in tokens):
                 pending.add(key)
-        # Settings whose consumer arrives in a later build step are listed
-        # in BUILD-V3-CONTRACT.md; the test reads that file so a setting
-        # can never be silently abandoned.
-        # The contract is a build note that is not published: it is read only
-        # when a setting actually lacks a reader, so the published suite passes
-        # on its own and an unread setting still fails here.
-        if not pending:
-            return
-        contract = os.path.join(os.path.dirname(__file__), "..", "BUILD-1.8.2.3-CONTRACT.md")
-        with open(contract, encoding="utf-8") as fh:
-            contract_text = fh.read()
-        still_missing = []
-        for key in pending:
-            if key not in contract_text:
-                still_missing.append(key)
+        # A setting with no reader must be named here, so one can never be silently abandoned.
+        # 1.9.0.7 retired these on purpose (BUILD-1.8.2.3-CONTRACT.md "settings kept only so an older configuration
+        # still loads": the decision core sizes the requests beside a reply). The list lives here because that note
+        # is not published and the public CI read a missing file (run 47709350096); any other unread setting fails.
+        retired = {settings.HEDGE_BUDGET_PCT, settings.HEDGE_BURST, settings.HEDGE_MAX_PROMPT_TOKENS}
+        still_missing = sorted(pending - retired)
         self.assertEqual(
             still_missing, [],
-            f"settings with no runtime reader and no contract mention: {still_missing}",
+            f"settings with no runtime reader and not retired: {still_missing}",
         )
 
     # -- 6. parse / reset / provenance ----------------------------------

@@ -91,12 +91,14 @@ def test_a_write_never_runs_on_the_requests_thread(tmp_path, monkeypatch):
 def test_the_stats_adapter_reads_model_health(tmp_path, monkeypatch):
     monkeypatch.delenv(model_health.ENV_OFF, raising=False)     # the suite turns remembered trouble off
     health = model_health.ModelHealth(directory=tmp_path)
+    # events are kept per millisecond; Python 3.11/3.12's time.time() on Windows ticks every ~16 ms, so 2 ms apart
+    # merged events (CI 47709350096: (2, 2)). 20 ms apart they are distinct on every platform.
     for ok in (1, 1, 0, 1, 0, 1):
         health.note(M36, bool(ok), call_id=f"c{time.monotonic_ns()}")
-        time.sleep(0.002)
+        time.sleep(0.02)
     for seconds in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0):
         health.note_first_word(M36, False, seconds)
-        time.sleep(0.002)
+        time.sleep(0.02)
     stats = store_mod.HealthStats(health)
     answered, tried = stats.answer_rate(M36)
     assert (answered, tried) == (4, 6)
@@ -107,7 +109,7 @@ def test_the_stats_adapter_reads_model_health(tmp_path, monkeypatch):
     # a thinking model's first words are read from its own class; an identity map reaches a suffixed pool
     for seconds in (20.0, 21.0, 22.0, 23.0, 24.0):
         health.note_first_word(H + ":us-central1", True, seconds)
-        time.sleep(0.002)
+        time.sleep(0.02)
     stats2 = store_mod.HealthStats(health, identity_of={H: H + ":us-central1"}.get, reasoning_of={H: True}.get)
     assert stats2.first_word_q(H, 0.5) == 22.0
 

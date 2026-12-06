@@ -162,7 +162,9 @@ def test_a_probe_heard_silent_is_busy_one_step_longer_and_closed(fresh, monkeypa
     assert R.shown(out) == "gemini-3.8-flash here"
     assert _until(lambda: ldg.model_state(MAIN)["n"] == 2), "silence past the hearing time is one more busy sign"
     assert _until(lambda: _main_stream(call).response.closed.is_set()), "the silent probe is closed"
-    assert [r["role"] for r in _rows(call) if r.get("entry") == MAIN] == ["probe"], "one row for its one request"
+    # the row is written after the stream closes (a slow macOS runner read the file first: CI 47709350096)
+    assert _until(lambda: [r["role"] for r in _rows(call) if r.get("entry") == MAIN] == ["probe"]), \
+        "one row for its one request"
 
 
 def test_a_probe_heard_failing_is_read_as_any_refusal(fresh):
