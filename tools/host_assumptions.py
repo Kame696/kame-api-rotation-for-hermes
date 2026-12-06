@@ -109,13 +109,20 @@ def check(label: str, got, want, meaning: str = "") -> bool:
 
 
 def read(relative: str) -> List[str]:
-    return (AGENT / relative).read_text(encoding="utf-8", errors="replace").splitlines()
+    return (AGENT / resolved(relative)).read_text(encoding="utf-8", errors="replace").splitlines()
 
 
 #: 1.9.0.7 P1: host files a newer Hermes moved. Until 1.9.0.6 a missing file stopped the whole run with a traceback
 #: (Hermes v0.23.5 has no ``agent/gemini_native_adapter.py``); every fact read from it is now a FAIL that names the
 #: new place, and the rest of the run goes on.
-MOVED = {"agent/gemini_native_adapter.py": "plugins/model-providers/google/native_adapter.py"}   # Hermes v0.23.5
+#: 2026-12-06: Hermes v0.23.6 moved the transcription command and the subagent runner; the facts read there (the
+#: pre_transcription fields and return, no child timeout, the heartbeat stale cycles) are unchanged at the new place.
+MOVED = {
+    "agent/gemini_native_adapter.py": "plugins/model-providers/google/native_adapter.py",   # Hermes v0.23.5
+    "tools/transcription_command.py": "speech/transcription/command.py",                   # Hermes v0.23.6
+    "tools/delegate_tool_config.py": "agent/subagents/config.py",                          # Hermes v0.23.6
+    "tools/delegate_tool_child_run.py": "agent/subagents/child_run.py",                    # Hermes v0.23.6
+}
 
 
 def resolved(relative: str) -> str:
