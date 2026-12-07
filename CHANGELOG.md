@@ -7,6 +7,18 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.0.8] - 2026-12-07 - one closing row per call
+
+Released together with Agent Zero 1.9.0.8, so both versions of KAME carry the same number again. The decision core
+is 1.9.0.7's, unchanged.
+
+- **A call that two threads end at once writes one closing row.** `transport._close_row` read `_kame_closed` and
+  then set it without a lock, so a walk thread and the caller's thread ending the same call together could both
+  write a `record_type: close` row to `calls.jsonl` (a log row only; no reader counts it). The check and the set
+  now happen under one lock, and the answered path sets the flag under the same lock.
+- Test: `tests/test_1_9_0_8_close_row_once.py` (both threads read the flag before either sets it: 2 rows before
+  the fix, 1 after).
+
 ## [1.9.0.7] - 2026-12-06 - your whole list, inside API Rotation
 
 From the owner's logs of 2026-11-25 (503 storms on every Gemini model, Google's identical-request lock, a spent

@@ -72,6 +72,9 @@ except Exception:  # pragma: no cover - a reply never depends on speech
 
 logger = logging.getLogger(__name__)
 
+#: 1.9.0.8: ``_close_row`` checks and sets a call's ``_kame_closed`` under this lock (two threads, one row).
+_CLOSE_ROW_LOCK = threading.Lock()
+
 #: What the storm filter would have said if it were switched off: print
 #: everything, hold nothing back. A constant rather than a branch around the
 #: logging block, so the switched-off path runs the same code as the other one
@@ -2434,9 +2437,11 @@ class KameTransport:
             pass
         try:
             call_id = getattr(call, "_kame_call_id", "")
-            if not call_id or getattr(call, "_kame_closed", False):
-                return
-            setattr(call, "_kame_closed", True)
+            # 1.9.0.8: check and set under one lock, so two threads ending one call write one row (STATE item 3)
+            with _CLOSE_ROW_LOCK:
+                if not call_id or getattr(call, "_kame_closed", False):
+                    return
+                setattr(call, "_kame_closed", True)
             try:
                 stopped = bool(call.cancelled())
             except Exception:
@@ -3013,7 +3018,8 @@ class KameTransport:
                 channel=getattr(call, "channel", "main"), task=str(getattr(call, "task", "") or ""),
                 **walk.won_row_fields(fingerprint(key)))
             try:
-                setattr(call, "_kame_closed", True)
+                with _CLOSE_ROW_LOCK:
+                    setattr(call, "_kame_closed", True)
             except Exception:  # pragma: no cover
                 pass
             self.engine.mark(identity, key, True)
