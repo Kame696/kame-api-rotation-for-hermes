@@ -31,8 +31,11 @@ def rows(monkeypatch):
     return seen
 
 
-def closes(rows):
-    return [r for r in rows if r.get("record_type") == "close"]
+def closes(rows, call=None):
+    """The closing rows; of ``call`` alone when given (a walk thread of the file before, test_1_9_0_2_cancel, can
+    still close its own call inside this test on a slow runner: macOS CI 47716870784). Two rows of one call fail."""
+    cid = getattr(call, "_kame_call_id", None) if call is not None else None
+    return [r for r in rows if r.get("record_type") == "close" and (cid is None or r.get("call_id") == cid)]
 
 
 def _called(identity=R.IDENTITY):
@@ -47,13 +50,13 @@ class TestTheOutcome:
         call = C.RefusingCall()
         C._cancel_after(call, 0.5)
         C._drive(fresh, call)
-        assert [r["outcome"] for r in closes(rows)] == ["cancelled"]
+        assert [r["outcome"] for r in closes(rows, call)] == ["cancelled"]
 
     def test_a_stopped_non_streaming_call_closes_as_cancelled(self, fresh, rows):
         call = C.RefusingCall(stream=False)
         C._cancel_after(call, 0.5)
         C._drive(fresh, call, stream=False)
-        assert [r["outcome"] for r in closes(rows)] == ["cancelled"]
+        assert [r["outcome"] for r in closes(rows, call)] == ["cancelled"]
 
     def test_a_hand_over_closes_as_handed_over(self, fresh, rows):
         fresh._close_row(_called(), transport.KamePoolResting("kame: busy. Handing the call over.", 0.0))

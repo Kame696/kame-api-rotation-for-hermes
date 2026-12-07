@@ -93,7 +93,7 @@ def test_a_later_503_in_another_profile_is_kept(tmp_path):
     a.ledger().answered(H, "fb76c5", "c1", GOOGLE)
     a.changed()
     a.flush()
-    time.sleep(0.01)
+    time.sleep(0.04)        # "later" on every clock: Python 3.11/3.12's time.time() on Windows ticks every ~16 ms
     b.ledger().refused(decide.Refusal(decide.MODEL_BUSY, H, "2c604b"), "c2", GOOGLE)
     b.changed()
     b.flush()

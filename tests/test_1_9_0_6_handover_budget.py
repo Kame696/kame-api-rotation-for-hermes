@@ -241,6 +241,16 @@ def _ctx_with_hooks():
                                         on_unload=lambda f: None)
 
 
+def _keep_bindings(monkeypatch):
+    """``register`` installs the package's bindings on this test's temporary home; put the previous ones back after.
+
+    Left installed, a later test's Clear pool cleared this test's stores and reported them unwritable
+    (test_1_9_0_7_blocking on the public CI, run 47716870784)."""
+    state = importlib.import_module(f"{R.PACKAGE}.state")
+    for owner, name in ((pkg, "_binding"), (pkg, "_dispatch_binding"), (state, "_binding"), (state, "_pool_binding")):
+        monkeypatch.setattr(owner, name, getattr(owner, name, None), raising=False)
+
+
 def test_pre_llm_call_resets_and_injects_nothing(fresh):
     sb.note_switch("s1"); sb.note_switch("s2")
     assert pkg._on_turn_start(session_id="s1", user_message="hi", is_first_turn=True) is None
@@ -249,6 +259,7 @@ def test_pre_llm_call_resets_and_injects_nothing(fresh):
 
 def test_register_adds_the_pre_llm_call_hook(fresh, monkeypatch):
     hooks, ctx = _ctx_with_hooks()
+    _keep_bindings(monkeypatch)
     monkeypatch.setattr(pkg, "_REGISTERED_CTX", None)
     monkeypatch.setattr(pkg, "_start_state_heartbeat", lambda: None)
     try:
@@ -261,6 +272,7 @@ def test_register_adds_the_pre_llm_call_hook(fresh, monkeypatch):
 def test_a_host_without_pre_llm_call_still_registers_and_resets_on_answer(fresh, monkeypatch):
     hooks, ctx = _ctx_with_hooks()
     hooks["_deny"] = True
+    _keep_bindings(monkeypatch)
     monkeypatch.setattr(pkg, "_REGISTERED_CTX", None)
     monkeypatch.setattr(pkg, "_start_state_heartbeat", lambda: None)
     try:
