@@ -315,7 +315,7 @@ ALL_STRINGS: Dict[str, str] = {
     HEDGE_MODE: "adaptive",
     MODEL_SWITCH: "auto",
     FIRST_TOKEN_WAIT: "auto",
-    REPLY_NOTICE: "always",
+    REPLY_NOTICE: "never",          # 1.9.0.9 (owner point 95): off by default, as in Agent Zero
     PACING_RPM_OVERRIDES: "",
     KEY_REGION_OVERRIDES: "",
     KEY_QUOTA_GROUPS: "",

@@ -37,7 +37,7 @@ def snapshots():
     loaded = module.load(home)
     out = {}
     for name in ("healthy-idle", "answering", "all-busy-circle", "out-for-today", "keys-to-replace", "first-run",
-                 "all-resting", "racing", "probing", "side-jobs", "long-list"):
+                 "all-resting", "racing", "probing", "side-jobs", "long-list", "restarted"):
         out[name] = module.build(name, home, loaded)
     return out
 

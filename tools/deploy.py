@@ -188,6 +188,12 @@ def record_deploy() -> None:
 
 
 def main() -> int:
+    # 2026-12-07: it takes no arguments, and `deploy.py --help` once deployed for real. Any argument now prints this
+    # file's docstring and stops, so asking how it works never installs anything.
+    if len(sys.argv) > 1:
+        print(__doc__)
+        print("deploy.py takes no arguments; run it bare to deploy.")
+        return 2
     if not SOURCE.is_dir():
         print(f"source not found: {SOURCE}")
         return 2
@@ -324,6 +330,11 @@ def main() -> int:
     print()
     print("Restart Hermes for the new code to load. A deployed plugin that was")
     print("never restarted into is the same as a plugin that was never deployed.")
+    # 2026-12-08: the desktop app's chats run in the gateway, a separate process that survives closing and
+    # reopening the app; it kept yesterday's build and stopped every title job after this deploy.
+    print("The gateway is a process of its own and keeps the old build across an app restart:")
+    print("    hermes gateway restart")
+    print("then check state.json 'processes': every live pid shows the new build.")
     return 0
 
 

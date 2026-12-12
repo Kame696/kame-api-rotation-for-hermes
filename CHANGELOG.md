@@ -7,6 +7,39 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.0.9] - 2026-12-07 - one list per role, the chip beside the message box, help and the star
+
+Released together with Agent Zero 1.9.0.9. The decision core is 1.9.0.7's, unchanged.
+
+- **One lane per role.** A background task never moves to your chat's fallback list any more. A task with a model of
+  its own (Hermes' `auxiliary.<task>` settings) gets its own list in the Fallback tab; a task on auto follows your
+  chat model; compression stays on its model. When you put the same model in two lists, the two roles share what is
+  known about its keys and take different free keys. A task set back to auto in Hermes drops its own list (Undo
+  brings it back).
+- **The main list edited here and in Hermes is one list.** The Fallback tab writes Hermes' own `fallback_providers`
+  through Hermes' config API; `hermes fallback add / remove` still works and both show the same list. If the list
+  changed in Hermes since the page opened, the save is refused and the new list shown.
+- **Fallback off per model.** A model with fallback off stays on its own keys (it rotates them and waits for one)
+  and never moves to a list.
+- **Presets.** Name the current setup (main model, its list and the background lists), use it again, update,
+  rename or delete it. Hermes has no model presets of its own, so they live here. Using one sets your main model in
+  Hermes (as `/model ... --global` does) and your lists.
+- **The lists have their own tab, "Fallback models"**, laid out as Agent Zero's: the fallback settings first, then
+  the lists with a switch, Main model | Auxiliary models (Hermes' own name). Settings keeps the other settings.
+- **Your model is number 0.** Row 0 of the main list is your main model, with its Fallback on/off switch, and you can
+  change it there: it is saved in Hermes the way `/model <model> --provider <provider> --global` saves it. A
+  background task's row 0 is its own model (Hermes' auxiliary models), shown there. The rings and lists count the
+  same way (0, 1, 2 ...).
+- **The chip beside the message box** (where Hermes Desktop offers the slot): the live dot and the preset's name;
+  one click opens each role with its chain, the fallback switch and the presets. The model pill shows the chain's
+  length (`gemini-4-hydrogen →3`), and a model in Hermes' model menu that has a list shows `fallback →N`.
+- **The overview shows which model is being called and which answered**: a thick halo that pulses while a model is
+  called, and a still halo with "answered just now" for 20 s after its reply. A Lanes card lists each role's chain.
+- **How to install:** one key per Google project (keys of one project share one quota), the lists per role, and the
+  common questions from the issues. A small "⭐ Like it? Star it on GitHub" in this page's header (never on Hermes'
+  own screens).
+- Tests: `tests/test_1_9_0_9_lanes.py`, `tests/test_1_9_0_9_ui_lanes.py` (+ `ui_lanes_1909.mjs`).
+
 ## [1.9.0.8] - 2026-12-07 - one closing row per call
 
 Released together with Agent Zero 1.9.0.8, so both versions of KAME carry the same number again. The decision core

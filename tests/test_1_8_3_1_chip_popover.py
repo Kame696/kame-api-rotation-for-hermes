@@ -35,7 +35,10 @@ def test_the_page_ships_the_popover_without_a_second_copy_of_the_words():
     assert "Open API Rotation" in source
     # the chip opens the popover; it no longer navigates on a click
     chip_start = source.index("data-kame-chip")
-    assert "$chipOpen.set(!$chipOpen.get())" in source[chip_start - 2000: chip_start + 3000]
+    # 1.9.0.9: two chips (the status bar's and the composer's) share the popover; the atom names which one opened it
+    # (each chip on screen by its own id, 2026-12-12), through Hermes' Popover when the SDK has it, else on the click
+    assert "$chipOpen.set(open ? false : me)" in source[chip_start - 2000: chip_start + 3000]
+    assert "onOpenChange: value => $chipOpen.set(value ? id : false)" in source
 
 
 # --- what a reply row carries ------------------------------------------------------------------------------

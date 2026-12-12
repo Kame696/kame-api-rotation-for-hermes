@@ -49,6 +49,13 @@ assert.ok(popover.keysLine.startsWith('8 of 14 keys ready'), popover.keysLine)
 one = P.oneCount(snap({ pools: [], totals: { healthy: 0, keys: 0, physical_keys: 0, physical_ready: 0, ready: 0 } }), NOW_MS)
 assert.deepEqual([one.ready, one.total], [0, 0])
 
+// 1.9.0.9 (his Hermes after a restart, 2026-12-11): no pool row yet, but the binding already saw his 14 keys; the
+// header counts them (minus any the host benched) instead of "0 of 0"
+one = P.oneCount(snap({ credentials: { providers: [{ provider: 'gemini', keys: 14, benched: 0 }] }, pools: [], totals: { healthy: 0, keys: 0, physical_keys: 0, physical_ready: 0, ready: 0 } }), NOW_MS)
+assert.deepEqual([one.ready, one.total], [14, 14])
+one = P.oneCount(snap({ credentials: { providers: [{ provider: 'gemini', keys: 14, benched: 2 }, { provider: 'nvidia', keys: 3, benched: 0 }] }, pools: [], totals: { healthy: 0, keys: 0, physical_keys: 0, physical_ready: 0, ready: 0 } }), NOW_MS)
+assert.deepEqual([one.ready, one.total], [15, 17])
+
 // an older backend without the physical fields still gives a count
 one = P.oneCount(snap({ pools: [], totals: { healthy: 5, keys: 7, ready: 4 } }), NOW_MS)
 assert.deepEqual([one.ready, one.total], [4, 7])

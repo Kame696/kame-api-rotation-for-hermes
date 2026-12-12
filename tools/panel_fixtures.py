@@ -85,7 +85,13 @@ def build(name: str, home: Path, m) -> dict:
     m.settings.forget(); m.chain.forget()
     m.pacing.PACER.clear(); m.pacing.PACER._synced_at.clear()
 
-    if name != "first-run":
+    # 1.9.0.9: "restarted" is Hermes just restarted (its update does that): the pool binding has seen the 14 keys,
+    # no call went out yet, so no pool row (his Hermes 1.0.0, 2026-12-11, read "0 of 0 keys ready" here)
+    m.state.set_pool_binding(SimpleNamespace(
+        installed=True, splitting_multikey=True, guarding_current=True,
+        seen_pools={"gemini": {"provider": "gemini", "rows": 14, "keys": 14, "benched": 0, "origin": "manual",
+                               "split": False}}) if name == "restarted" else None)
+    if name not in ("first-run", "restarted"):
         for model in MODELS:
             engine.select(model, pool_keys)
         for model in MODELS:
@@ -192,7 +198,8 @@ def main() -> None:
     home = Path(tempfile.mkdtemp(prefix="kame-fixtures-"))
     m = load(home)
     names = ["healthy-idle", "answering", "all-busy-circle", "out-for-today", "keys-to-replace",
-             "first-run", "sixty-keys", "no-fallback-list", "all-resting", "racing", "probing", "side-jobs", "long-list"]
+             "first-run", "sixty-keys", "no-fallback-list", "all-resting", "racing", "probing", "side-jobs", "long-list",
+             "restarted"]
     for name in names:
         document = build(name, home, m)
         # The fixtures are published: a path of the machine that wrote them says whose machine it was.

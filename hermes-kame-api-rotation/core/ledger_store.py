@@ -311,7 +311,9 @@ class HealthStats:
 
     def answer_rate(self, entry: str) -> Tuple[int, int]:
         try:
-            failed, total = self.health.summary(self._ident(entry))
+            from .decide import RATE_FRESH_S     # 1.9.0.9: a storm's record stops ranking a model after it
+
+            failed, total = self.health.summary(self._ident(entry), max_age_s=RATE_FRESH_S)
             return int(total) - int(failed), int(total)
         except Exception:  # noqa: BLE001
             return 0, 0

@@ -78,6 +78,21 @@ const ROUTE = '/kame'
 const PRODUCT = 'KAME API Rotation'
 /** 1.9.0.3 (C4): what the sentences on screen call the product; PRODUCT stays the title of the page and the plugin. */
 const NAME = 'API Rotation'
+/** 1.9.0.9 (owner, 2026-12-12): the heading of KAME's page spells the name out; the sidebar keeps PRODUCT. */
+const PAGE_TITLE = 'Key-Aware Management Engine - API Rotation'
+
+/** A small gear (14 px, the line icons' stroke), for the mini menu's way to KAME's page. */
+function GearIcon() {
+  return h(
+    'svg',
+    { 'aria-hidden': 'true', fill: 'none', height: 14, stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 2, viewBox: '0 0 24 24', width: 14 },
+    h('path', {
+      d: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
+      key: 'cog'
+    }),
+    h('circle', { cx: 12, cy: 12, key: 'hub', r: 3 })
+  )
+}
 
 /** Schema of `state.json` this UI understands. A document from a newer Python
  *  half is refused with a readable reason rather than half-rendered.
@@ -131,6 +146,62 @@ const CHIP_IDLE_AFTER_S = 600
 // -- state ------------------------------------------------------------------
 
 /** The parsed document, or null when there is nothing to show. */
+/** 1.9.0.9 (seen in his real Hermes 1.0.0, 2026-12-11): the Desktop's stylesheet holds only the utility classes its
+ *  own code uses, so a class KAME uses and Hermes does not (an amber, an emerald, a knob's offset) drew nothing: the
+ *  mini menu's switch had no track and the ready counts no green. KAME carries the rules for those classes itself,
+ *  so a smaller host stylesheet after an update cannot take KAME's colours away. Checked against the installed CSS
+ *  with every class-like token of this file; selectors are escaped as Tailwind writes them.
+ *  The last rule: the mini menu is drawn inside the composer, where Hermes 1.0.0's portal shell gives every button a
+ *  negative `margin-block` (`:root[data-shell=portal] [data-redesigned-composer] :is(...trailing-actions) button`),
+ *  which squeezed the menu's switch to 4 px and put the last row under its button (seen in its DevTools). */
+const KAME_CSS = `
+.bg-\\(--ui-text-primary\\){background-color:var(--ui-text-primary)}
+.bg-amber-500{background-color:#f59e0b}
+.bg-amber-500\\/5{background-color:rgb(245 158 11/.05)}
+.bg-black\\/50{background-color:rgb(0 0 0/.5)}
+.bg-emerald-500{background-color:#10b981}
+.border-\\(--ui-border-secondary\\){border-color:var(--ui-border-secondary)}
+.border-\\(--ui-text-primary\\){border-color:var(--ui-text-primary)}
+.border-amber-500\\/40{border-color:rgb(245 158 11/.4)}
+.border-amber-500\\/50{border-color:rgb(245 158 11/.5)}
+.border-destructive\\/50{border-color:color-mix(in oklab,var(--dt-destructive,#ef4444) 50%,transparent)}
+.border-destructive\\/60{border-color:color-mix(in oklab,var(--dt-destructive,#ef4444) 60%,transparent)}
+.border-emerald-500\\/40{border-color:rgb(16 185 129/.4)}
+.decoration-dotted{text-decoration-style:dotted}
+.gap-x-6{column-gap:1.5rem}
+.grid-cols-\\[8rem_1fr_6rem_5rem\\]{grid-template-columns:8rem 1fr 6rem 5rem}
+.hover\\:bg-\\(--ui-bg-quinary\\)\\/40:hover{background-color:color-mix(in oklab,var(--ui-bg-quinary) 40%,transparent)}
+.hover\\:bg-\\(--ui-bg-quinary\\)\\/50:hover{background-color:color-mix(in oklab,var(--ui-bg-quinary) 50%,transparent)}
+.left-0\\.5{left:.125rem}
+.left-3\\.5{left:.875rem}
+.max-w-\\[12rem\\]{max-width:12rem}
+.max-w-\\[14rem\\]{max-width:14rem}
+.ml-4{margin-left:1rem}
+@keyframes kame-pulse{50%{opacity:.5}}
+@media (prefers-reduced-motion:no-preference){.motion-safe\\:animate-pulse{animation:kame-pulse 2s cubic-bezier(.4,0,.6,1) infinite}}
+.shadow-xl{box-shadow:0 20px 25px -5px rgb(0 0 0/.25),0 8px 10px -6px rgb(0 0 0/.2)}
+.size-20{width:5rem;height:5rem}
+.size-28{width:7rem;height:7rem}
+.text-\\(--ui-bg-primary\\){color:var(--ui-bg-primary)}
+.text-amber-500{color:#f59e0b}
+.text-emerald-500{color:#10b981}
+.w-6{width:1.5rem}
+.kame-chip-menu button{margin-block:0!important}
+.kame-chip-menu button.mt-3{margin-top:.75rem!important}
+`
+
+/** Puts KAME_CSS in the page once (the renderer only; the node checks have no document). */
+function ensureKameCss() {
+  const doc = globalThis.document
+  if (!doc?.head || doc.getElementById('kame-api-rotation-css')) return
+  const style = doc.createElement('style')
+  style.id = 'kame-api-rotation-css'
+  style.textContent = KAME_CSS
+  doc.head.appendChild(style)
+}
+
+ensureKameCss()
+
 const $snapshot = atom(null)
 
 /** Why there is nothing to show. Empty while the snapshot is readable. */
@@ -991,15 +1062,14 @@ function KameChip() {
 
   // 1.8.3.1 (D3): hovering says one line; the click opens the popover (models, last replies, the button).
   const tip = `${saying || lines[0]}\nClick for details`
-  const open = useValue($chipOpen)
+  // 1.9.0.9: two chips share one popover (the status bar's and the composer's): the atom says which one opened it
+  const me = useChipId('status')
+  const open = useValue($chipOpen) === me
 
   return h(
     'span',
     { className: 'relative inline-flex h-full min-w-0', 'data-kame-chip': '1' },
-    h(
-      Tip,
-      { key: 'tip', label: tip },
-      h(
+    ...chipWithMenu(me, open, snap, tip, h(
         'button',
         {
           'aria-expanded': open,
@@ -1009,7 +1079,10 @@ function KameChip() {
             'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground',
             stale && 'opacity-60'
           ),
-          onClick: () => $chipOpen.set(!$chipOpen.get()),
+          onClick: event => {
+            anchorFrom(event)
+            if (!HOST_POPOVER) $chipOpen.set(open ? false : me)
+          },
           type: 'button'
         },
         h(StatusDot, { tone }),
@@ -1024,10 +1097,127 @@ function KameChip() {
               snap?.installed ? (one.total ? `${one.ready}/${one.total}` : 'ready') : '—'
             ),
         !saying && hidden > 0 ? h('span', { className: 'shrink-0 text-(--ui-text-quaternary)' }, `+${hidden}`) : null
-      )
-    ),
-    open ? h(KameChipPopover, { key: 'popover', snap }) : null
+      ))
   )
+}
+
+/** 1.9.0.9 (his Hermes 2026-12-12): Hermes' own Popover (SDK, Radix, drawn in a portal on the page's body) when this
+ *  Hermes has it. A menu drawn inside the composer opened nowhere on a new chat's first screen, where Hermes centres
+ *  the composer; Hermes' radio plugin opens its panel the same way (side top, align end). Older Hermes: the menu is
+ *  drawn beside the chip as before (chipMenuPlace). */
+const HOST_POPOVER = Boolean(sdk.Popover && sdk.PopoverTrigger && sdk.PopoverContent)
+
+/** Each chip on screen has its own id: Hermes can draw a composer twice (the centred one of a new chat and the docked
+ *  one), and one shared 'composer' value opened the menu in both. */
+let chipSerial = 0
+function useChipId(kind) {
+  const [id] = useState(() => `${kind}-${++chipSerial}`)
+
+  return id
+}
+
+/** The chip's button with its tooltip, and the menu: `[tooltip+button, menu]` for the chip's span. */
+function chipWithMenu(id, open, snap, label, button) {
+  if (!HOST_POPOVER) {
+    return [h(Tip, { key: 'tip', label }, button), open ? h(KameChipPopover, { key: 'popover', snap }) : null]
+  }
+
+  return [
+    h(
+      sdk.Popover,
+      { key: 'popover', onOpenChange: value => $chipOpen.set(value ? id : false), open },
+      h(Tip, { key: 'tip', label }, h(sdk.PopoverTrigger, { asChild: true }, button)),
+      open
+        ? h(
+            sdk.PopoverContent,
+            {
+              align: 'end',
+              className: 'w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none',
+              onOpenAutoFocus: event => event.preventDefault(),
+              side: 'top',
+              sideOffset: 6,
+              variant: 'menu'
+            },
+            h(KameChipPopover, { inPortal: true, snap })
+          )
+        : null
+    )
+  ]
+}
+
+/**
+ * 1.9.0.9 (decisions/0009): KAME's chip beside the composer, as Agent Zero has it in its model strip. A small status
+ * chip - the live dot, the name, the preset in use - never a second model button: Hermes' own pill picks the model.
+ * One click opens the same popover as the status bar's chip (live models, lanes, presets, the fallback switch).
+ */
+function KameComposerChip() {
+  const snap = useValue($snapshot)
+  const now = useValue($now)
+  const me = useChipId('composer')
+  const open = useValue($chipOpen) === me
+  const lanes = chipLanesModel(snap)
+  const tone = toneFor(snap, now)
+  const saying = chipText(snap, now)
+
+  return h(
+    'span',
+    { className: 'relative inline-flex min-w-0 items-center', 'data-kame-chip': '1' },
+    ...chipWithMenu(me, open, snap, `${saying || 'API Rotation'}\nClick for lanes, presets and the fallback switch`, h(
+      'button',
+      {
+        'aria-expanded': open,
+        className: cn(
+          'inline-flex h-7 min-w-0 max-w-[12rem] items-center gap-1.5 rounded-md px-1.5 text-xs whitespace-nowrap',
+          'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+        ),
+        onClick: event => {
+          anchorFrom(event)
+          if (!HOST_POPOVER) $chipOpen.set(open ? false : me)
+        },
+        type: 'button'
+      },
+      h(StatusDot, { key: 'dot', tone }),
+      lanes && lanes.preset
+        ? h('span', { className: 'min-w-0 truncate', key: 'preset', title: `Preset: ${lanes.preset}` }, lanes.preset)
+        : h('span', { className: 'shrink-0', key: 'name' }, 'API Rotation'),
+      lanes && lanes.mainOff ? h('span', { className: 'shrink-0 text-amber-500', key: 'nofb', title: 'Fallback off for this model' }, '⊘') : null
+    ))
+  )
+}
+
+/** 1.9.0.9: the native model pill's label with the chain's length, `gemini-4-hydrogen →3` - only for the main
+ *  model when it has a list and fallback is on for it; `null` lets Hermes draw its own label. */
+function pillLabel(snap, model) {
+  const lanes = snap?.lanes
+  const name = String(model || '')
+  if (!lanes || !name) return null
+  const head = mainModelOf(snap)
+  if (!head || head.split(':').slice(1).join(':') !== name.toLowerCase()) return null
+  if ((lanes.no_fallback ?? []).includes(head)) return `${name} ⊘`
+  const list = (lanes.main ?? []).filter(r => `${r.provider}:${r.model}`.toLowerCase() !== head)
+
+  return list.length ? `${name} →${list.length}` : null
+}
+
+/** 1.9.0.9: the badge on a model's row in Hermes' model menu - "fallback →N" when that model has a list here.
+ *  The words, not the product's name: on-screen text never says KAME (1.9.0.3, tests/ui_1903.mjs). */
+function menuBadge(snap, row) {
+  const lanes = snap?.lanes
+  if (!lanes || !row) return null
+  const id = `${row.provider ?? ''}:${row.model ?? ''}`.toLowerCase()
+  if ((lanes.no_fallback ?? []).includes(id)) return { badge: 'fallback off' }
+  if (id === mainModelOf(snap)) {
+    const n = (lanes.main ?? []).filter(r => `${r.provider}:${r.model}`.toLowerCase() !== id).length
+
+    return n ? { badge: `fallback →${n}` } : null
+  }
+  for (const task of lanes.secondary ?? []) {
+    if (!task.default && id.split(':').slice(1).join(':') === String(task.model).toLowerCase() && (task.list ?? []).length) {
+      return { badge: `fallback →${task.list.length}` }
+    }
+  }
+
+  return null
 }
 
 /*
@@ -1070,7 +1260,9 @@ function liveLineText(activity, etaSeconds, elapsedSeconds = null) {
   return words && elapsedSeconds != null ? `${words} · ${duration(elapsedSeconds)}` : words
 }
 
-function liveWords(activity, kind, etaSeconds) {  const model = activity.model ?? ''
+function liveWords(activity, kind, etaSeconds) {
+  activity = { ...activity, main: shownName(activity.main ?? ''), model: shownName(activity.model ?? ''), next: shownName(activity.next ?? ''), other: shownName(activity.other ?? '') }
+  const model = activity.model
   const ready = activity.ready ?? activity.healthy
   const keys = activity.keys
   const count = `${ready ?? '?'} of ${keys ?? '?'} keys ready`
@@ -1179,12 +1371,19 @@ function Card(props, ...children) {
     // reads that shift as "different element here" and remounts the subtree.
     // For a card full of text that is invisible. For a card full of text
     // *inputs* it is the bug 1.2.3 exists to fix.
-    props?.title &&
-      h(
-        'h2',
-        { className: 'text-xs font-medium tracking-wide text-(--ui-text-secondary) uppercase', key: 'title' },
-        props.title
-      ),
+    props?.title && props?.action
+      ? h(
+          'div',
+          { className: 'flex flex-wrap items-center justify-between gap-2', key: 'title' },
+          h('h2', { className: 'text-xs font-medium tracking-wide text-(--ui-text-secondary) uppercase', key: 'h' }, props.title),
+          props.action
+        )
+      : props?.title &&
+        h(
+          'h2',
+          { className: 'text-xs font-medium tracking-wide text-(--ui-text-secondary) uppercase', key: 'title' },
+          props.title
+        ),
     props?.note && h('p', { className: 'mt-1 text-xs text-(--ui-text-quaternary)', key: 'note' }, props.note),
     h('div', { className: 'mt-3', key: 'body' }, ...children)
   )
@@ -1397,6 +1596,9 @@ const PANEL_READS = [
   'activity.probe',
   'activity.racing',
   'activity.started_at',
+  'credentials.providers[].benched',
+  'credentials.providers[].keys',
+  'credentials.providers[].provider',
   'events[].at',
   'events[].kind',
   'fallback.entries[].busy_kind',
@@ -1458,6 +1660,7 @@ const $openRing = atom('')
 const $detailsOpen = atom(true)
 
 const RING_COLOUR = {
+  answered: '#22c55e',
   bad: 'var(--ui-red, #ef4444)',
   day: 'var(--ui-text-quaternary, #6f655a)',
   ready: '#38bdf8',
@@ -1618,6 +1821,15 @@ function oneCount(snap, nowMs) {
     return { model: usable.identity, ready: counts.r + counts.f, total: usable.pool.keys ?? 0 }
   }
 
+  // 1.9.0.9: no pool row yet (just restarted, nothing asked) but the binding already saw the keys: count those, less
+  // any the host benched (his Hermes after its update, 2026-12-11, read "0 of 0 keys ready" with 14 keys seen)
+  const seen = (snap?.credentials?.providers ?? []).filter(p => Number(p?.keys) > 0)
+  if (!(totals.physical_keys ?? totals.keys) && seen.length) {
+    const total = seen.reduce((sum, p) => sum + Number(p.keys), 0)
+
+    return { model: null, ready: Math.max(0, total - seen.reduce((sum, p) => sum + (Number(p.benched) || 0), 0)), total }
+  }
+
   return {
     model: null,
     ready: totals.physical_ready ?? totals.ready ?? totals.healthy ?? 0,
@@ -1688,12 +1900,21 @@ function modelState(model, snap, nowMs) {
   return { tone: 'good', word: 'ready' }
 }
 
+/** 1.9.0.9: whether `identity`'s model wrote the newest reply in the last 20 s (the ring's green halo). Pure. */
+function justAnswered(snap, identity, nowMs) {
+  const row = (snap?.replies ?? [])[0]
+  if (!row || row.failed || typeof row.at !== 'number') return false
+  if (nowMs / 1000 - row.at > 20) return false
+
+  return String(row.model ?? '').toLowerCase() === modelOnly(identity).toLowerCase()
+}
+
 /** The sentence a screen reader gets for a ring (the SVG itself is hidden from it). */
 function ringAria(model, snap, nowMs) {
   const counts = keyCounts(model.pool)
   const state = modelState(model, snap, nowMs)
   const parts = [
-    `${modelOnly(model.identity)}${model.rank === 1 ? ', your model' : model.rank ? `, number ${model.rank} in your list` : ''}`,
+    `${modelOnly(model.identity)}${model.rank === 1 ? ', your model (0)' : model.rank ? `, number ${model.rank - 1} in your fallback list` : ''}`,
     model.pool ? `${counts.r + counts.f} of ${model.pool.keys} keys ready` : 'no key used yet',
     counts.s ? `${counts.s} resting` : '',
     counts.d ? `${counts.d} out for today` : '',
@@ -2024,8 +2245,13 @@ function PoolRing({ model, snap, open, onToggle }) {
   })
 
   const haloColour = busy ? RING_COLOUR.rest : RING_COLOUR.ready
+  // 1.9.0.9 (owner point 84): plain at a glance which model is being called (a thick pulsing halo) and which one
+  // just answered (a green halo for a few seconds), without removing anything
+  const answered = !answering && justAnswered(snap, model.identity, now)
   const halo = answering
-    ? h('circle', { cx: 50, cy: 50, fill: 'none', key: 'halo', r: 47, stroke: haloColour, strokeWidth: 1.4 })
+    ? h('circle', { className: 'animate-pulse', cx: 50, cy: 50, fill: 'none', key: 'halo', r: 47, stroke: haloColour, strokeWidth: 3 })
+    : answered
+    ? h('circle', { cx: 50, cy: 50, fill: 'none', key: 'halo', r: 47, stroke: RING_COLOUR.answered, strokeWidth: 2.5 })
     : busy
       ? h('circle', {
           cx: 50,
@@ -2079,7 +2305,8 @@ function PoolRing({ model, snap, open, onToggle }) {
     h(
       'span',
       { className: 'text-xs font-medium break-all text-(--ui-text-primary)', key: 'name', title: model.identity },
-      `${model.rank ? `${model.rank} · ` : ''}${modelOnly(model.identity)}`
+      // 1.9.0.9 (owner point 90): numbered as the Fallback tab, your model 0; pools seen without a list unnumbered
+      `${model.rank && model.entry ? `${model.rank - 1} · ` : ''}${modelOnly(model.identity)}`
     ),
     h(
       'span',
@@ -2091,7 +2318,7 @@ function PoolRing({ model, snap, open, onToggle }) {
         key: 'state',
         title: modelStateTitle(model, now)      // 1.9.0.3 (C5)
       },
-      answering && state.tone === 'good' ? 'answering now' : state.word
+      answering && state.tone === 'good' ? 'answering now' : answered ? 'answered just now' : state.word
     ),
     sideLine
       ? h('span', { className: 'text-[0.625rem] leading-snug text-(--ui-text-quaternary)', key: 'side' }, sideLine)
@@ -2275,7 +2502,7 @@ function ModelRings({ snap }) {
     {
       key: 'models',
       note: chain
-        ? 'In the order of your fallback list: API Rotation starts every reply on 1, and goes down the list when a model is busy, slow or out of quota.'
+        ? 'In the order of your fallback list: API Rotation starts every reply on your model (0), and goes down the list when a model is busy, slow or out of quota.'
         : 'One ring per provider and model. A key spent on one model keeps its allowance on another.',
       title: 'Your models'
     },
@@ -2607,7 +2834,17 @@ function Source({ setting }) {
  * not the default is marked in the margin — which is the one thing a person
  * scanning this page is actually looking for.
  */
-function SettingShell({ setting, control, error, note, footnote, quick }) {
+/** 1.9.0.9 (owner point 94): the short sentence of a one-line setting row - its own line, else the first sentence
+ *  of its help. Pure. */
+function settingLine(setting) {
+  if (setting?.line) return setting.line
+  const help = String(setting?.help ?? '')
+  const end = help.search(/[.!?](\s|$)/)
+
+  return end === -1 ? help : help.slice(0, end + 1)
+}
+
+function SettingShell({ setting, control, error, note, footnote, quick, row }) {
   const changed = setting.source !== 'default'
   // 1.8.4.0 (U5): a quick control shows its title, the buttons and ONE line; what it does and when to
   // change it open behind the "Why?" toggle, closed by default. No word is deleted, it moves behind the toggle. The
@@ -2615,6 +2852,57 @@ function SettingShell({ setting, control, error, note, footnote, quick }) {
   const [why, setWhy] = useState(false)
   const compact = Boolean(quick && setting.line)
   const details = !compact || why
+
+  // 1.9.0.9 (owner point 94, mockup audit/2026-12-07-ui-review-mockups/hermes.png): on the Fallback tab one setting
+  // is ONE line - its name, its control, a short sentence - and the long text opens behind "i". No word is deleted.
+  if (row) {
+    return h(
+      'div',
+      { className: 'border-b border-(--ui-stroke-tertiary) py-2 last:border-b-0', key: setting.key },
+      h(
+        'div',
+        { className: 'flex flex-wrap items-center gap-x-4 gap-y-1', key: 'row' },
+        h(
+          'p',
+          { className: 'flex w-56 shrink-0 items-center gap-2 text-sm font-medium text-(--ui-text-primary)', key: 'title' },
+          setting.title,
+          changed
+            ? h('span', { className: 'rounded bg-(--ui-bg-quinary) px-1.5 py-0.5 text-[0.625rem] font-normal text-(--ui-text-tertiary)', key: 'changed' }, 'changed')
+            : null
+        ),
+        h('div', { className: 'flex shrink-0 items-center gap-2', key: 'control' }, control),
+        h('p', { className: 'flex-1 text-xs text-(--ui-text-tertiary)', key: 'line', style: { minWidth: '10rem' } }, settingLine(setting)),
+        h(
+          'button',
+          {
+            'aria-expanded': why,
+            'aria-label': `About ${setting.title}`,
+            className: cn(
+              'inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-[0.625rem] italic',
+              why ? 'border-(--ui-stroke-secondary) text-(--ui-text-primary)' : 'border-(--ui-stroke-tertiary) text-(--ui-text-tertiary) hover:text-(--ui-text-primary)'
+            ),
+            key: 'i',
+            onClick: () => setWhy(!why),
+            title: why ? 'Hide the explanation' : 'What this does and when to change it',
+            type: 'button'
+          },
+          'i'
+        )
+      ),
+      why
+        ? h(
+            'div',
+            { className: 'mt-1.5 flex flex-col gap-0.5 rounded-md bg-(--ui-bg-quinary) p-2 text-xs leading-relaxed text-(--ui-text-tertiary)', key: 'details' },
+            h('p', { key: 'help' }, setting.help),
+            setting.when ? h('p', { className: 'text-(--ui-text-secondary)', key: 'when' }, `When to change it: ${setting.when}`) : null,
+            note ? h('p', { className: 'text-(--ui-text-secondary)', key: 'note' }, note) : null,
+            footnote ? h('p', { className: 'text-[0.6875rem]', key: 'footnote' }, footnote) : null,
+            changed ? h('p', { className: 'font-mono text-[0.625rem] text-(--ui-text-quaternary)', key: 'names' }, h(Source, { key: 'source', setting })) : null
+          )
+        : null,
+      error ? h('p', { className: 'mt-1 text-xs text-destructive', key: 'error' }, error) : null
+    )
+  }
 
   return h(
     'div',
@@ -2716,7 +3004,7 @@ function SettingShell({ setting, control, error, note, footnote, quick }) {
 }
 
 /** A switch. Turning off the plugin itself asks first. */
-function FlagSetting({ setting, busy }) {
+function FlagSetting({ setting, busy, row }) {
   const [confirming, setConfirming] = useState(false)
   const [sent, setSent] = useState(null)
 
@@ -2773,6 +3061,7 @@ function FlagSetting({ setting, busy }) {
           }
         })
       ],
+      row,
       setting
     }),
     h(ConfirmDialog, {
@@ -2791,7 +3080,7 @@ function FlagSetting({ setting, busy }) {
 }
 
 /** A number, checked here for a readable message and again on the other side. */
-function NumberSetting({ setting, busy }) {
+function NumberSetting({ setting, busy, row }) {
   const [draft, setDraft] = useState(String(setting.value ?? ''))
   const [dirty, setDirty] = useState(false)
   const [sent, setSent] = useState(null)
@@ -2897,6 +3186,7 @@ function NumberSetting({ setting, busy }) {
           )
     ],
     error,
+    row,
     setting
   })
 }
@@ -2914,7 +3204,7 @@ function NumberSetting({ setting, busy }) {
  */
 const CHOICE_ORDER = { off: 0, adaptive: 1, max: 2 }
 
-function StringSetting({ setting, busy, quick }) {
+function StringSetting({ setting, busy, quick, row }) {
   const [draft, setDraft] = useState(String(setting.value ?? ''))
   const [dirty, setDirty] = useState(false)
   const [sent, setSent] = useState(null)
@@ -2999,6 +3289,7 @@ function StringSetting({ setting, busy, quick }) {
       ],
       error,
       quick,
+      row,
       // The sentence for the answer in force; the footnote is not shown for the cheapest answer.
       footnote: setting.choice_footnote && draft !== setting.choice_order?.[0] ? setting.choice_footnote : '',
       note: setting.choice_help?.[draft] ?? '',
@@ -3034,6 +3325,7 @@ function StringSetting({ setting, busy, quick }) {
       reset
     ],
     error,
+    row,
     setting
   })
 }
@@ -3080,7 +3372,9 @@ function EscapeHatches({ control, note, rows, title }) {
   )
 }
 
-function settingCards({ busy, fallback, groups, settings, showAdvanced }) {
+/** 1.9.0.9 (owner point 92): `only` 'fallback' gives the Fallback tab's cards (the groups that show the list), any
+ *  other value the Settings tab's (every other group); a setting is claimed by its group either way. */
+function settingCards({ busy, fallback, groups, only = 'settings', settings, showAdvanced }) {
   if (!settings.length) {
     return [
       Card(
@@ -3090,12 +3384,14 @@ function settingCards({ busy, fallback, groups, settings, showAdvanced }) {
     ]
   }
 
+  // 1.9.0.9 (owner point 94): on the Fallback tab each setting is one line, its long text behind "i"
+  const row = only === 'fallback'
   const control = setting =>
     setting.kind === 'flag'
-      ? h(FlagSetting, { busy, key: setting.key, setting })
+      ? h(FlagSetting, { busy, key: setting.key, row, setting })
       : setting.kind === 'string'
-        ? h(StringSetting, { busy, key: setting.key, setting })
-        : h(NumberSetting, { busy, key: setting.key, setting })
+        ? h(StringSetting, { busy, key: setting.key, row, setting })
+        : h(NumberSetting, { busy, key: setting.key, row, setting })
 
   // 1.8.2.7: the few settings that change what every conversation feels like
   // come first, together, on one card — thirty-three equal rows was a page
@@ -3115,12 +3411,40 @@ function settingCards({ busy, fallback, groups, settings, showAdvanced }) {
   for (const group of groups) {
     const all = settings.filter(setting => setting.group === group.id && !claimed.has(setting.key)).sort(byWeight)
     all.forEach(setting => claimed.add(setting.key))
+    if ((only === 'fallback') !== Boolean(group.shows_fallback)) continue
     const rows = all.filter(setting => !hidden(setting))
     if (!rows.length && !group.shows_fallback && !group.shows_keys) continue
     const changed = rows.filter(setting => setting.source !== 'default').length
     const title = changed ? `${group.title} · ${changed} changed` : group.title
     if (group.folded) {
       cards.push(h(EscapeHatches, { control, key: group.id, note: group.note, rows, title }))
+      continue
+    }
+    // 1.9.0.9 (owner points 94, 100 f; mockup hermes.png): the Fallback tab's first card - the preset at its top, one
+    // line per setting, the advanced ones behind a link. The list itself is the "Fallback models" card below, once
+    // (it was drawn twice: here as text and below as the editor).
+    if (row && group.shows_fallback) {
+      const folded = all.filter(setting => setting.advanced && setting.source === 'default').length
+      cards.push(
+        Card(
+          { action: h(PresetBar, { key: 'presets' }), key: group.id, title: changed ? `When your model cannot answer · ${changed} changed` : 'When your model cannot answer' },
+          rows.map(control),
+          folded || showAdvanced
+            ? h(
+                'button',
+                {
+                  'aria-expanded': showAdvanced,
+                  className: 'mt-2 text-xs text-(--ui-text-tertiary) hover:text-(--ui-text-primary)',
+                  key: 'advanced',
+                  onClick: () => $advanced.set(!showAdvanced),
+                  type: 'button'
+                },
+                showAdvanced ? 'Advanced ▾' : `Advanced (${folded}) ▸`
+              )
+            : null
+        )
+      )
+      cards.push(...fallbackListsCards())
       continue
     }
     cards.push(
@@ -3134,7 +3458,7 @@ function settingCards({ busy, fallback, groups, settings, showAdvanced }) {
   }
 
   const rest = settings.filter(setting => !claimed.has(setting.key))
-  if (rest.length) {
+  if (rest.length && only !== 'fallback') {
     cards.push(
       Card(
         { key: '_rest', note: 'Not sorted into any of the groups above.', title: 'Other' },
@@ -3143,6 +3467,12 @@ function settingCards({ busy, fallback, groups, settings, showAdvanced }) {
     )
   }
   return cards
+}
+
+/** 1.9.0.9 (owner points 93, 94): below the fallback settings, the "Fallback models" card, in Agent Zero's order.
+ *  The editor draws the card's own title row (the title, the Main | Auxiliary switch, the fallback switch). */
+function fallbackListsCards() {
+  return [Card({ key: 'fallback-models' }, h(LanesEditor, { key: 'lanes' }))]
 }
 
 /**
@@ -3203,7 +3533,7 @@ function FallbackList({ fallback }) {
             h(
               'li',
               { className: 'flex flex-wrap items-baseline gap-2', key: `${entry.role}-${entry.identity}` },
-              h('span', { className: 'text-(--ui-text-quaternary)', key: 'n' }, `${index + 1}.`),
+              h('span', { className: 'text-(--ui-text-quaternary)', key: 'n' }, `${index}.`),   // your model is 0
               h('span', { className: 'font-mono', key: 'id' }, entry.identity),
               entry.role === 'primary' ? h('span', { className: 'text-xs text-(--ui-text-tertiary)', key: 'role' }, '(your model)') : null,
               !entry.kame_serves
@@ -3224,11 +3554,584 @@ function FallbackList({ fallback }) {
     h(
       'p',
       { className: 'mt-1 text-xs text-(--ui-text-quaternary)', key: 'how' },
-      // 1.9.0.7 (H10 on the walk): a background job may move down the list where the chat's quota allows; the
-      // old words ("never raced and never switch on their own account") described 1.8.x
-      'Change this list in Hermes: hermes fallback add / remove. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.'
+      // 1.9.0.9 (RULES P17): background jobs never use the main list; a task with a model of its own has its own
+      // list (below). 1.9.0.7's words (jobs may move down it) described H10, removed by the owner's order.
+      'Change this list below or in Hermes (hermes fallback add / remove): both edit the same list. Background jobs never use it: a background task with a model of its own has its own list below.'
     )
   )
+}
+
+// -- 1.9.0.9 (decisions/0009, RULES P17): one lane per role, edited here ---------------------------------------------
+
+/** The endpoint a provider uses when a row names none: a row that names exactly this one reads without it (his
+ *  Fallback tab, 2026-12-11: every Gemini row ended in "@ https://generativelanguage.googleapis.com/v1beta"). */
+const DEFAULT_BASE = {
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+  google: 'https://generativelanguage.googleapis.com/v1beta'
+}
+
+/** A saved row (`{provider, model, base_url?}`) as the text a person edits: `provider/model[ @ base_url]`; the
+ *  provider's own default endpoint is left out. Saving the row without it changes nothing: Hermes 1.0.0 resolves a
+ *  gemini row with no base_url to this same URL (agent/gemini_urls.py DEFAULT_GEMINI_BASE_URL,
+ *  plugins/google/api_key.py base_url). */
+function laneRowText(row) {
+  if (!row) return ''
+  const given = String(row.base_url ?? '').replace(/\/+$/, '')
+  const base = given && given !== DEFAULT_BASE[String(row.provider ?? '').toLowerCase()] ? ` @ ${row.base_url}` : ''
+
+  return `${row.provider ?? ''}/${row.model ?? ''}${base}`
+}
+
+/** `provider:model` (lower case) of a row's text, as the per-model switch names it; '' when it names no model. */
+function laneIdentity(text) {
+  const plainText = String(text || '').split(/\s+@\s*/)[0].trim()
+  const head = plainText.split('/')[0]
+  const cut = head.includes(':') ? plainText.indexOf(':') : plainText.indexOf('/')
+
+  if (cut <= 0 || cut >= plainText.length - 1) return ''
+
+  return `${plainText.slice(0, cut)}:${plainText.slice(cut + 1)}`.toLowerCase()
+}
+
+/** Every model this Hermes has seen, as `provider/model`, for the rows' model search (a datalist). */
+function knownModels(snap) {
+  const out = new Set()
+  const add = identity => {
+    const text = String(identity || '')
+    const cut = text.indexOf(':')
+
+    if (cut > 0) out.add(`${text.slice(0, cut)}/${text.slice(cut + 1)}`)
+  }
+
+  for (const pool of snap?.pools ?? []) add(pool.identity)
+  for (const entry of snap?.fallback?.entries ?? []) add(entry.identity)
+  for (const row of snap?.lanes?.main ?? []) out.add(laneRowText(row))
+  for (const task of snap?.lanes?.secondary ?? []) for (const row of task.list ?? []) out.add(laneRowText(row))
+
+  return [...out].sort()
+}
+
+/** 1.9.0.9 (owner point 90): `provider/model` written in a row, split without changing its case. */
+function splitModelText(text) {
+  const plainText = String(text || '').split(/\s+@\s*/)[0].trim()
+  const head = plainText.split('/')[0]
+  const cut = head.includes(':') ? plainText.indexOf(':') : plainText.indexOf('/')
+
+  return cut > 0 ? { model: plainText.slice(cut + 1), provider: plainText.slice(0, cut) } : null
+}
+
+/** 1.9.0.9 (owner point 90): row 0 of the main list - Hermes' own main model. The backend changes it as Hermes'
+ *  `/model <model> --provider <provider> --global` does (`lanes.set_main_model`); Hermes refuses a model write
+ *  through `config.set` (`use_session_mutation_model`). The result shows in the page's notice, as every edit's. */
+async function setMainModel(text) {
+  const parts = splitModelText(text)
+
+  if (!parts || !PILL_MODEL_WORD.test(parts.model) || !PILL_PROVIDER_WORD.test(parts.provider)) {
+    return { detail: 'Write it as provider/model, as in the list below.', ok: false }
+  }
+  await request('lanes', 'main_model', { model: parts.model, provider: parts.provider })
+
+  return { detail: '', ok: true }
+}
+
+/** 1.9.0.9 (owner point 90): row 0 - the lane's own model above its fallbacks 1, 2, 3 ..., with its fallback switch. */
+/** 1.9.0.9 (owner points 94, 100 e): one model's keys, on its row of a list: "14 keys ready", "8 of 14 ready",
+ *  "resting · back in 2m 10s", "not used yet". The same words as the mini menu's rows. Pure on the snapshot. */
+function laneKeysState(snap, identity, nowMs) {
+  if (!identity) return { text: '', tone: 'quiet' }
+  const id = String(identity).toLowerCase()
+  const pool = poolOf(snap, id) ?? (snap?.pools ?? []).find(p => String(p.identity).toLowerCase().replace(/:global$/, '') === id)
+  const entry = (snap?.fallback?.entries ?? []).find(e => String(e.identity).toLowerCase().replace(/:global$/, '') === id)
+  const status = chipRowStatus({ entry, identity: id, pool }, snap, nowMs)
+  const all = /^(\d+) of (\d+) ready$/.exec(status.text)
+
+  return { text: all && all[1] === all[2] ? `${all[1]} keys ready` : status.text, tone: status.tone }
+}
+
+/** 1.9.0.9 (owner points 90, 94): row 0 - the lane's own model, marked, with its keys and "Change" (main lane). */
+function HeadRow({ busy, head, id, noFallback, small, snap, now }) {
+  const [text, setText] = useState(null)
+  const [note, setNote] = useState('')
+  const editing = text !== null
+  const identity = laneIdentity(head.text)
+  const off = Boolean(identity) && noFallback.has(identity)
+  const keys = laneKeysState(snap, identity, now)
+
+  return h(
+    'div',
+    // amber at 30 % / 5 % written as colours: the Desktop's stylesheet has no such fractions (checked 2026-12-11)
+    { className: 'flex flex-col gap-1 rounded-md border px-2 py-1.5', key: 'head', style: { background: 'rgba(245, 158, 11, 0.05)', borderColor: 'rgba(245, 158, 11, 0.3)' } },
+    h(
+      'div',
+      { className: 'flex items-center gap-2', key: 'row' },
+      h('span', { className: 'w-4 shrink-0 text-right text-xs font-semibold text-amber-500', key: 'n' }, '0'),
+      editing
+        ? h('input', {
+            'aria-label': head.label,
+            className: 'min-w-0 flex-1 rounded border border-(--ui-stroke-secondary) bg-transparent px-1.5 py-0.5 font-mono text-xs',
+            key: 'text',
+            list: `${id}-models`,
+            onChange: event => setText(event.target.value),
+            placeholder: 'provider/model',
+            value: text
+          })
+        : h(
+            'span',
+            { className: 'flex min-w-0 flex-1 items-center gap-2 rounded border border-(--ui-stroke-tertiary) px-1.5 py-0.5', key: 'text', title: head.text },
+            h('span', { className: 'truncate font-mono text-xs text-(--ui-text-primary)', key: 't' }, shownName(head.text).replace('/', ' / ')),
+            h('span', { className: 'shrink-0 rounded-full border px-1.5 text-[0.625rem] text-amber-500', key: 'tag', style: { borderColor: 'rgba(245, 158, 11, 0.6)' } }, head.label)
+          ),
+      keys.text ? h('span', { className: cn('w-32 shrink-0 text-xs tabular-nums', TONE_TEXT[keys.tone] ?? TONE_TEXT.good), key: 'keys' }, keys.text) : null,
+      off ? h('span', { className: 'shrink-0 text-amber-500', key: 'no-fallback', title: 'No fallback: this model only rotates its own keys' }, '⊘') : null,
+      !head.editable
+        ? null
+        : editing
+          ? [
+              h(
+                'button',
+                {
+                  className: small,
+                  disabled: busy || !text.trim() || text.trim() === head.text,
+                  key: 'save',
+                  onClick: async () => {
+                    const result = await head.onSave(text.trim())
+
+                    setNote(result.detail)
+                    if (result.ok) setText(null)
+                  },
+                  type: 'button'
+                },
+                'Save model'
+              ),
+              h('button', { className: small, key: 'cancel', onClick: () => setText(null), type: 'button' }, 'Cancel')
+            ]
+          : h(
+              'button',
+              { className: small, disabled: busy, key: 'change', onClick: () => setText(head.text), title: "Change Hermes' main model", type: 'button' },
+              'Change'
+            )
+    ),
+    note ? h('p', { className: 'pl-6 text-xs text-(--ui-text-secondary)', key: 'note' }, note) : null
+  )
+}
+
+/** One lane's list: numbered rows with a model search, up / down / remove, the per-model "no fallback", Save.
+ *  1.9.0.9: `head` is row 0, the lane's own model. */
+function LaneRows({ busy, head, id, models, noFallback, note, onSave, readOnly, saved, title, extra, bare }) {
+  const snap = useValue($snapshot)
+  const now = useValue($now)
+  const savedText = (saved ?? []).map(laneRowText)
+  const [rows, setRows] = useState(null)
+  const shown = rows ?? savedText
+  const dirty = rows !== null && JSON.stringify(rows) !== JSON.stringify(savedText)
+  const move = (index, by) => {
+    const next = [...shown]
+    const [row] = next.splice(index, 1)
+
+    next.splice(index + by, 0, row)
+    setRows(next)
+  }
+  const small = 'rounded border border-(--ui-stroke-tertiary) px-1.5 py-0.5 text-xs hover:bg-(--chrome-action-hover) disabled:opacity-40'
+
+  return h(
+    'div',
+    { className: cn('flex flex-col gap-1.5', !bare && 'rounded-md border border-(--ui-stroke-tertiary) p-3'), key: id },
+    title ? h('p', { className: 'text-sm font-medium text-(--ui-text-primary)', key: 'title' }, title) : null,
+    note ? h('p', { className: 'text-xs text-(--ui-text-tertiary)', key: 'note' }, note) : null,
+    head ? h(HeadRow, { busy, head, id, key: 'head', noFallback, now, small, snap }) : null,
+    shown.length
+      ? h(
+          'ol',
+          { className: 'flex flex-col gap-1 px-2', key: 'rows' },
+          shown.map((text, index) => {
+            const identity = laneIdentity(text)
+            const off = identity && noFallback.has(identity)
+            const keys = laneKeysState(snap, identity, now)
+
+            return h(
+              'li',
+              { className: 'flex items-center gap-2', key: `${index}` },
+              h('span', { className: 'w-4 shrink-0 text-right text-xs tabular-nums text-(--ui-text-quaternary)', key: 'n' }, `${index + 1}`),
+              h('input', {
+                'aria-label': 'provider/model',
+                className: 'min-w-0 flex-1 rounded border border-(--ui-stroke-tertiary) bg-transparent px-1.5 py-0.5 font-mono text-xs',
+                disabled: readOnly,
+                key: 'text',
+                list: `${id}-models`,
+                onChange: event => {
+                  const next = [...shown]
+
+                  next[index] = event.target.value
+                  setRows(next)
+                },
+                placeholder: 'provider/model',
+                value: text
+              }),
+              h('span', { className: cn('w-32 shrink-0 text-xs tabular-nums', TONE_TEXT[keys.tone] ?? TONE_TEXT.good), key: 'keys' }, keys.text),
+              h(
+                'span',
+                { className: 'flex shrink-0 gap-1', key: 'tools' },
+                readOnly
+                  ? null
+                  : [
+                      h('button', { 'aria-label': 'Move up', className: small, disabled: index === 0, key: 'up', onClick: () => move(index, -1), title: 'Move up', type: 'button' }, '↑'),
+                      h('button', { 'aria-label': 'Move down', className: small, disabled: index === shown.length - 1, key: 'down', onClick: () => move(index, 1), title: 'Move down', type: 'button' }, '↓')
+                    ],
+                identity
+                  ? h(
+                      'button',
+                      {
+                        'aria-pressed': off ? 'true' : 'false',
+                        className: cn(small, off && 'text-amber-500'),
+                        style: off ? { borderColor: 'rgb(245, 158, 11)' } : undefined,
+                        disabled: busy,
+                        key: 'nofb',
+                        onClick: () => request('lanes', 'no_fallback', { model: identity, on: !off }),
+                        title: off
+                          ? 'No fallback: a reply on this model stays on it, rotating its keys (click to allow fallback)'
+                          : 'Click so a reply on this model stays on it, rotating its keys (no fallback)',
+                        type: 'button'
+                      },
+                      '⊘'
+                    )
+                  : null,
+                readOnly
+                  ? null
+                  : h('button', { 'aria-label': 'Remove this model', className: small, key: 'x', onClick: () => setRows(shown.filter((_r, i) => i !== index)), title: 'Remove', type: 'button' }, '✕')
+              )
+            )
+          })
+        )
+      : h('p', { className: 'px-2 text-xs text-(--ui-text-quaternary)', key: 'empty' }, 'No models in this list: it stays on its own model and keys.'),
+    h('datalist', { id: `${id}-models`, key: 'models' }, models.map(m => h('option', { key: m, value: m }))),
+    h(
+      'div',
+      { className: 'mt-1 flex flex-wrap items-center gap-2', key: 'actions' },
+      readOnly
+        ? null
+        : [
+            h('button', { className: cn(small, 'px-2 py-1'), disabled: shown.length >= 12, key: 'add', onClick: () => setRows([...shown, '']), type: 'button' }, '+ Add model'),
+            h(
+              'button',
+              {
+                className: cn(
+                  'rounded px-3 py-1 text-xs font-medium disabled:opacity-40',
+                  dirty ? 'bg-(--ui-text-primary) text-(--ui-bg-primary)' : 'border border-(--ui-stroke-tertiary) text-(--ui-text-secondary)'
+                ),
+                disabled: busy || !dirty,
+                key: 'save',
+                onClick: () => {
+                  onSave(shown.filter(t => laneIdentity(t)))
+                  setRows(null)
+                },
+                type: 'button'
+              },
+              'Save'
+            ),
+            dirty ? h('button', { className: cn(small, 'px-2 py-1'), key: 'cancel', onClick: () => setRows(null), type: 'button' }, 'Cancel') : null
+          ],
+      ...(extra ?? []),
+      shown.length
+        ? h('span', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', key: 'legend' }, '⊘ = this model never passes to another, it only rotates its own keys')
+        : null
+    )
+  )
+}
+
+/** The chat's model (its head) as the snapshot names it: the fallback view's "your model" row. */
+function mainModelOf(snap) {
+  const entry = (snap?.fallback?.entries ?? []).find(e => e.role === 'primary')
+
+  return entry ? entry.identity : ''
+}
+
+/** The setup in use as a preset: the main model, its list, and each background job's own list. Pure. */
+function currentPresetOf(snap) {
+  const lanes = snap?.lanes ?? {}
+  const head = mainModelOf(snap)
+  const cut = head.indexOf(':')
+  const secondary = {}
+
+  for (const task of lanes.secondary ?? []) if (!task.default) secondary[task.task] = task.list ?? []
+
+  return {
+    fallbacks: lanes.main ?? [],
+    model: cut > 0 ? { model: head.slice(cut + 1), provider: head.slice(0, cut) } : null,
+    secondary
+  }
+}
+
+/** 1.9.0.9 (owner point 94, mockup hermes.png): the preset at the top of the Fallback tab - pick one (it changes the
+ *  main model and every list at once), or "Save as…" (save the setup in use, update, rename or delete the one in use). */
+function PresetBar() {
+  const snap = useValue($snapshot)
+  const pending = useValue($pending)
+  const [form, setForm] = useState(false)
+  const [name, setName] = useState('')
+  const lanes = snap?.lanes
+
+  if (!lanes || !Array.isArray(lanes.presets)) return null
+
+  const busy = Boolean(pending) || !rest
+  const presets = lanes.presets
+  const active = presets.find(p => p.active)
+  const small = 'rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs hover:bg-(--chrome-action-hover) disabled:opacity-40'
+
+  return h(
+    'div',
+    { className: 'flex flex-col items-end gap-1.5', key: 'preset-bar' },
+    h(
+      'div',
+      { className: 'flex items-center gap-2', key: 'row' },
+      // with no preset saved yet the label alone read as a missing control (his Hermes, 2026-12-11): it says so
+      h('span', { className: 'text-xs text-(--ui-text-tertiary)', key: 'l' }, presets.length ? 'Preset' : 'No preset yet'),
+      presets.length
+        ? h(
+            'select',
+            {
+              'aria-label': 'Preset',
+              className: 'rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-1.5 py-1 text-xs text-(--ui-text-primary)',
+              disabled: busy,
+              key: 'select',
+              onChange: event => {
+                const preset = presets.find(p => p.name === event.target.value)
+                if (preset) applyPreset(preset)
+              },
+              title: 'Using a preset sets your main model (in Hermes) and every list at once',
+              value: active?.name ?? ''
+            },
+            active ? null : h('option', { key: '', value: '' }, 'Choose…'),
+            ...presets.map(p => h('option', { key: p.name, value: p.name }, p.active && p.modified ? `${p.name} (modified)` : p.name))
+          )
+        : null,
+      h('button', { 'aria-expanded': form, className: small, key: 'save-as', onClick: () => setForm(!form), type: 'button' }, 'Save as…')
+    ),
+    form
+      ? h(
+          'div',
+          { className: 'flex flex-wrap items-center justify-end gap-1.5', key: 'form' },
+          h('input', {
+            'aria-label': 'Preset name',
+            className: 'w-40 rounded-md border border-(--ui-stroke-tertiary) bg-transparent px-1.5 py-1 text-xs',
+            key: 'name',
+            maxLength: 60,
+            onChange: event => setName(event.target.value),
+            placeholder: 'new preset name',
+            value: name
+          }),
+          h(
+            'button',
+            {
+              className: small,
+              disabled: busy || !name.trim(),
+              key: 'save',
+              onClick: () => {
+                request('lanes', 'save_preset', { name: name.trim(), preset: currentPresetOf(snap) })
+                setName('')
+                setForm(false)
+              },
+              title: 'Save the setup in use (main model, its list, the background jobs’ lists) under this name',
+              type: 'button'
+            },
+            'Save new'
+          ),
+          active
+            ? [
+                h('button', { className: small, disabled: busy, key: 'upd', onClick: () => request('lanes', 'save_preset', { name: active.name, preset: currentPresetOf(snap) }), title: `Save the setup in use into “${active.name}”`, type: 'button' }, `Update “${active.name}”`),
+                h(
+                  'button',
+                  {
+                    className: small,
+                    disabled: busy || !name.trim(),
+                    key: 'ren',
+                    onClick: () => {
+                      request('lanes', 'save_preset', { name: name.trim(), old_name: active.name, preset: active })
+                      setName('')
+                    },
+                    title: `Rename “${active.name}” to the name typed here`,
+                    type: 'button'
+                  },
+                  'Rename'
+                ),
+                h('button', { className: small, disabled: busy, key: 'del', onClick: () => request('lanes', 'delete_preset', { name: active.name }), title: `Delete “${active.name}”`, type: 'button' }, 'Delete')
+              ]
+            : null
+        )
+      : null
+  )
+}
+
+/** 1.9.0.9 (owner points 93, 94, 100; mockup audit/2026-12-07-ui-review-mockups/hermes.png): the "Fallback models"
+ *  card. Its title row holds the Main model | Auxiliary models switch with counts and the main list's fallback switch;
+ *  the main lane is row 0 (marked, "Change") and 1..n with their keys; the auxiliary lane is one row per background job. */
+function LanesEditor() {
+  const snap = useValue($snapshot)
+  const pending = useValue($pending)
+  // 1.9.0.9 (owner point 93): one lane at a time, as Agent Zero's "Main model | Utility model"; Hermes' own name for
+  // the background roles' models is "Auxiliary models" (its Settings > Models)
+  const [lane, setLane] = useState('main')
+  const [open, setOpen] = useState('')
+  const lanes = snap?.lanes
+
+  if (!lanes || !Array.isArray(lanes.secondary)) return null
+
+  const busy = Boolean(pending) || !rest
+  const models = knownModels(snap)
+  const noFallback = new Set(lanes.no_fallback ?? [])
+  const head = mainModelOf(snap)
+  const headId = laneIdentity(head.replace(':', '/'))
+  const mainOff = Boolean(headId) && noFallback.has(headId)
+  const own = lanes.secondary.filter(task => !task.default)
+  const mainRows = lanes.main ?? []
+  const small = 'rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs hover:bg-(--chrome-action-hover) disabled:opacity-40'
+  const segment = (id, label, count) =>
+    h(
+      'button',
+      {
+        'aria-selected': lane === id,
+        className: cn(
+          'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs',
+          lane === id ? 'bg-(--chrome-action-hover) font-medium text-(--ui-text-primary)' : 'text-(--ui-text-secondary) hover:bg-(--chrome-action-hover)'
+        ),
+        key: id,
+        onClick: () => setLane(id),
+        role: 'tab',
+        type: 'button'
+      },
+      label,
+      h('span', { className: 'rounded-full bg-(--ui-bg-quinary) px-1.5 text-[0.625rem] tabular-nums text-(--ui-text-tertiary)', key: 'n' }, String(count))
+    )
+  const order = mainRows.length ? mainRows.map((_r, i) => String(i + 1)).join(' → ') : ''
+
+  return h(
+    'div',
+    { className: 'flex flex-col gap-3', key: 'lanes' },
+    h(
+      'div',
+      { className: 'flex flex-wrap items-center gap-3', key: 'title-row' },
+      h('h2', { className: 'text-xs font-medium tracking-wide text-(--ui-text-secondary) uppercase', key: 'h' }, 'Fallback models'),
+      h(
+        'div',
+        { className: 'flex w-fit overflow-hidden rounded-md border border-(--ui-stroke-tertiary)', key: 'lane-switch', role: 'tablist' },
+        segment('main', 'Main model', (head ? 1 : 0) + mainRows.length),
+        segment('auxiliary', 'Auxiliary models', own.length)
+      ),
+      lane === 'main' && headId
+        ? h(
+            'button',
+            {
+              'aria-checked': mainOff ? 'false' : 'true',
+              className: 'ml-auto inline-flex items-center gap-2 text-xs text-(--ui-text-secondary) disabled:opacity-40',
+              disabled: busy,
+              key: 'fb',
+              onClick: () => request('lanes', 'no_fallback', { model: headId, on: !mainOff }),
+              role: 'switch',
+              title: mainOff
+                ? 'Off: model 0 never moves to the list; it still rotates its own keys'
+                : 'On: when model 0 cannot answer, the list answers, in order',
+              type: 'button'
+            },
+            'Fallback for this list',
+            h(
+              'span',
+              { className: cn('relative inline-block h-4 w-7 rounded-full transition-colors', mainOff ? 'bg-(--ui-bg-quaternary)' : 'bg-emerald-500'), key: 'track' },
+              h('span', { className: cn('absolute size-3 rounded-full bg-white transition-all', mainOff ? 'left-0.5' : 'left-3.5'), key: 'knob', style: { top: '2px' } })
+            )
+          )
+        : null
+    ),
+    lane !== 'main'
+      ? null
+      : h(LaneRows, {
+          bare: true,
+          busy,
+          // 1.9.0.9 (owner point 90): your main model is row 0, changed here through Hermes' own `/model --global`
+          head: head ? { editable: Boolean(host), label: 'main model · Hermes', onSave: setMainModel, text: head.replace(':', '/') } : null,
+          id: 'kame-lane-main',
+          key: 'main',
+          models,
+          noFallback,
+          note: mainOff
+            ? 'Fallback is off for this list: model 0 never moves to another model; it still rotates its own keys.'
+            : `If 0 cannot answer${order ? `, ${order} answer in order` : ', it rotates its own keys (no list yet)'}. ${lanes.writable ? 'The same list as hermes fallback: change it here or there.' : 'Change it with hermes fallback add / remove (this Hermes has no config API to write through).'}`,
+          onSave: rows => request('lanes', 'main_list', { rows, seen: lanes.main ?? [] }),
+          readOnly: !lanes.writable,
+          saved: lanes.main
+        }),
+    lane !== 'auxiliary'
+      ? null
+      : h(
+          'p',
+          { className: 'text-xs text-(--ui-text-tertiary)', key: 'tasks-note' },
+          'Background jobs. A job that follows your main model uses the Main list; one with its own model gets its own list.'
+        ),
+    ...(lane !== 'auxiliary' ? [] : lanes.secondary).map(task => {
+      const ownModel = !task.default && Boolean(task.model)
+      const isOpen = open === task.task
+      const list = task.list ?? []
+
+      return h(
+        'div',
+        { className: 'flex flex-col gap-2 border-t border-(--ui-stroke-tertiary) pt-2', key: `task-${task.task}` },
+        h(
+          'div',
+          { className: 'flex flex-wrap items-center gap-3', key: 'row' },
+          h('span', { className: 'w-48 shrink-0 text-sm font-medium text-(--ui-text-primary)', key: 'l' }, taskLabel(task.task)),
+          ownModel
+            ? h(
+                'span',
+                { className: 'min-w-0 flex-1 truncate font-mono text-xs text-(--ui-text-primary)', key: 'c', title: [task.model, ...list.map(laneRowText)].join(' → ') },
+                modelOnly(task.model),
+                h('span', { className: 'text-(--ui-text-tertiary)', key: 'n' }, list.length ? ` → ${count(list.length, 'fallback', 'fallbacks')}` : ' (no list)')
+              )
+            : h('span', { className: 'min-w-0 flex-1 text-xs text-(--ui-text-tertiary)', key: 'c' }, 'follows your main model'),
+          h(
+            'button',
+            { 'aria-expanded': isOpen, className: small, key: 'b', onClick: () => setOpen(isOpen ? '' : task.task), type: 'button' },
+            ownModel ? (isOpen ? 'Edit list ▴' : 'Edit list ▾') : 'Own model…'
+          )
+        ),
+        !isOpen
+          ? null
+          : ownModel
+            ? h(LaneRows, {
+                busy,
+                extra: task.undo && !list.length
+                  ? [h('button', { className: small, key: 'undo', onClick: () => request('lanes', 'undo_secondary', { task: task.task }), type: 'button' }, 'Restore its previous list')]
+                  : [],
+                // row 0: the task's own model, chosen in Hermes' auxiliary models (shown, not edited here)
+                head: { editable: false, label: 'its own model · Hermes', switchable: false, text: task.model.replace(':', '/') },
+                id: `kame-lane-${task.task}`,
+                key: 'list',
+                models,
+                noFallback,
+                note: 'When model 0 cannot answer, these are asked, in order.',
+                onSave: rows => request('lanes', 'set_secondary', { rows, task: task.task }),
+                saved: list
+              })
+            : h(
+                'p',
+                { className: 'rounded-md bg-(--ui-bg-quinary) p-2 text-xs text-(--ui-text-secondary)', key: 'how' },
+                "Give it a model of its own in Hermes: Settings › Models › Auxiliary models. Its own list then shows here, and it never uses your main model's list.",
+                task.undo ? ' Its own list was cleared when it went back to auto; once it has a model of its own, "Restore its previous list" brings it back.' : ''
+              )
+      )
+    })
+  )
+}
+
+/** A chain as the owner reads it: `gemini-4-hydrogen -> 3.8 -> 3.7 +2` (models after the fourth folded to "+N"). */
+function chainText(identities, keep = 4) {
+  const names = identities.map(id => String(id).split(':').slice(1).join(':') || String(id))
+  const shown = names.slice(0, keep).map((name, index) => {
+    if (index === 0) return name
+    const shared = name.match(/^(gemini-)?(.*)$/)
+
+    return names[0].startsWith('gemini-') && shared && shared[1] ? shared[2].replace(/-flash$/, '') : name
+  })
+  const more = names.length - shown.length
+
+  return shown.join(' → ') + (more > 0 ? ` +${more}` : '')
 }
 
 function SettingsPage({ snap }) {
@@ -3418,6 +4321,43 @@ function SettingsPage({ snap }) {
   )
 }
 
+/** 1.9.0.9 (owner points 90, 92): the Fallback tab, as in Agent Zero - your model 0 and its list, each background
+ *  task's model 0 and list, the presets, and the settings that say what fallback does. */
+function FallbackPage({ snap }) {
+  const pending = useValue($pending)
+  const notice = useValue($notice)
+  const showAdvanced = useValue($advanced)
+
+  return h(
+    'div',
+    { className: 'flex flex-col gap-4' },
+    notice
+      ? h(
+          'p',
+          {
+            className: cn(
+              'rounded-md border p-3 text-sm',
+              notice.ok
+                ? 'border-(--ui-stroke-tertiary) text-(--ui-text-secondary)'
+                : 'border-destructive/40 bg-destructive/5 text-(--ui-text-secondary)'
+            ),
+            key: 'notice'
+          },
+          notice.detail || (notice.ok ? 'Done.' : 'That did not work.')
+        )
+      : null,
+    ...settingCards({
+      busy: Boolean(pending),
+      fallback: snap.fallback,
+      groups: snap.setting_groups ?? [],
+      only: 'fallback',
+      settings: snap.settings ?? [],
+      showAdvanced
+    }),
+    h(MadeBy, { key: 'made-by' })
+  )
+}
+
 // -- events -----------------------------------------------------------------
 
 /** How each kind of event is said, and how loudly. */
@@ -3558,7 +4498,13 @@ function modelOnly(identity) {
   const text = String(identity ?? '')
   const at = text.indexOf(':')
 
-  return at === -1 ? text : text.slice(at + 1)
+  return shownName(at === -1 ? text : text.slice(at + 1))
+}
+
+/** 1.9.0.9 (owner point 100 d): a model's name on screen, without Hermes' routing suffix `:global`
+ *  (`gemini-3.6-flash:global` -> `gemini-3.6-flash`); the full identity stays in the hover. */
+function shownName(text) {
+  return String(text ?? '').replace(/:global$/i, '')
 }
 
 /** "4m ago" — the form that is actually useful on a screen that updates itself. */
@@ -4356,7 +5302,8 @@ const GUIDE_STEPS = [
     title: '2 · Add your keys',
     lines: [
       'Where your provider key already is (the Hermes dashboard, or ~/.hermes/.env), put ALL your keys for that provider in that one field, separated by commas. Save and restart Hermes once.',
-      'From any chat (also the Android app): /kame-keys add gemini KEY1,KEY2,KEY3'
+      'From any chat (also the Android app): /kame-keys add gemini KEY1,KEY2,KEY3',
+      'Google: make each key in its own Google Cloud project (AI Studio → Get API key → Create API key in new project). Keys of one project share one quota, so a second key there adds nothing.'
     ],
     code: 'GOOGLE_API_KEY=AIza...key1,AIza...key2,AIza...key3\nOPENROUTER_API_KEY=sk-or-...key1,sk-or-...key2'
   },
@@ -4364,6 +5311,8 @@ const GUIDE_STEPS = [
     title: '3 · Add more models (optional)',
     lines: [
       'Your Hermes fallback list is API Rotation’s list of models, best first. Every reply starts on the model you picked; when it is busy, out of quota or slow, the next one answers - as many models as you like.',
+      'Edit it in the Fallback tab or with hermes fallback add / remove: both change the same list.',
+      'Background jobs never use it. A background task with a model of its own (Hermes’ auxiliary settings) gets its own list in the Fallback tab; a task on auto follows your chat model.',
       'The reply is never ended for it: when every key of every model rests, it waits until one is back and answers.'
     ],
     code: 'hermes fallback add'
@@ -4378,6 +5327,7 @@ const GUIDE_STEPS = [
     title: '5 · Choose how it behaves (optional)',
     lines: [
       'Overview → Quick controls: Speed (Saver · Balanced · Faster) and Fallback. Everything else is already tuned; it lives in Settings.',
+      'The chip beside the message box opens a small menu: each role with its chain, the fallback switch and your presets.',
       'Check it any time with /kame (what it is doing) and /kame doctor (is anything only you can fix?).',
       'Turn it off without uninstalling: the first switch in Settings, or KAME_ROTATION_DISABLED=1.'
     ]
@@ -4435,9 +5385,38 @@ function GuidePage() {
           REPO_URL.replace('https://', '')
         )
       )
+    ),
+    Card(
+      { key: 'questions', title: 'Common questions' },
+      h(
+        'dl',
+        { className: 'flex flex-col gap-3', key: 'q' },
+        ...GUIDE_QUESTIONS.map(([q, a]) =>
+          h(
+            'div',
+            { key: q },
+            h('dt', { className: 'text-sm font-medium text-(--ui-text-primary)', key: 'q' }, q),
+            h('dd', { className: 'text-xs text-(--ui-text-secondary)', key: 'a' }, a)
+          )
+        )
+      )
     )
   )
 }
+
+/** 1.9.0.9 (decisions/0009): what people asked in the issues, in the same words in both ports. */
+const GUIDE_QUESTIONS = [
+  ['A model I never added is the first row of the list.',
+    'That row is the model your chat is set to, read from Hermes’ own model settings. Change it there; API Rotation only adds the models after it.'],
+  ['Will my local model be used as a fallback?',
+    'Never, unless you put it in a list yourself. A model on your own machine or network is only used for the chats set to it.'],
+  ['The chip says a model’s keys are not known yet.',
+    'That model has not been called yet. Its keys show after its first reply.'],
+  ['What does "fallback off" do?',
+    'The model stays on its own keys: it rotates them, and waits for one when all rest, but never moves to the list.'],
+  ['Does a background job use my chat’s list?',
+    'No. Each role moves only along its own list. Two roles meet only on a model you put in both, and then they share what is known about its keys.']
+]
 
 function InfoTab({ active }) {
   return h(
@@ -4805,7 +5784,7 @@ function KamePage() {
       h(
         'div',
         { className: 'flex items-baseline gap-2', key: 'title' },
-        h('h1', { className: 'text-lg font-medium text-(--ui-text-primary)', key: 'name' }, PRODUCT),
+        h('h1', { className: 'text-lg font-medium text-(--ui-text-primary)', key: 'name' }, PAGE_TITLE),
         snap?.version &&
           h('span', { className: 'text-xs text-(--ui-text-quaternary)', key: 'version' }, `v${snap.version}`),
         // The build fingerprint, beside the version and deliberately not
@@ -4824,7 +5803,19 @@ function KamePage() {
               key: 'build'
             },
             snap.build.fingerprint
-          )
+          ),
+        // 1.9.0.9 (decisions/0009): small and quiet, inside this page only (never on Hermes' own screens), never nags
+        h(
+          'button',
+          {
+            className: 'text-xs text-(--ui-text-tertiary) hover:text-(--ui-text-primary)',
+            key: 'star',
+            onClick: () => openLink(REPO_URL),
+            title: REPO_URL,
+            type: 'button'
+          },
+          '⭐ Like it? Star it on GitHub'
+        )
       ),
       right
     )
@@ -4896,6 +5887,8 @@ function KamePage() {
       { className: 'flex gap-1', key: 'tabs' },
       h(Tab, { active: tab === 'overview', id: 'overview', key: 'overview', label: 'Overview' }),
       h(Tab, { active: tab === 'settings', id: 'settings', key: 'settings', label: 'Settings' }),
+      // 1.9.0.9 (owner point 92): the lists have their own tab, as in Agent Zero
+      h(Tab, { active: tab === 'fallback', id: 'fallback', key: 'fallback', label: 'Fallback models' }),
       h(Tab, {
         active: tab === 'events',
         id: 'events',
@@ -4953,6 +5946,8 @@ function KamePage() {
 
     tab === 'settings'
       ? h(SettingsPage, { key: 'body', snap })
+      : tab === 'fallback'
+      ? h(FallbackPage, { key: 'body', snap })
       : tab === 'events'
         ? h(EventsPage, { key: 'body', snap })
         : tab === 'secondary'
@@ -4970,6 +5965,9 @@ function KamePage() {
             h(NowStrip, { key: 'now-strip', snap }),
 
             h(ModelRings, { key: 'models', snap }),
+
+            // 1.9.0.9 (decisions/0009 item 6): the lanes that exist, each named with its chain, the model asked now marked
+            chipLanesModel(snap) ? Card({ key: 'lanes', title: 'Lanes' }, h(ChipLanes, { snap, titled: false })) : null,
 
             h(Moves, { key: 'moves', snap }),
 
@@ -5249,7 +6247,8 @@ function ordinal(n) {
 function replyLineText(reply) {
   if (!reply || typeof reply !== 'object') return ''
 
-  const model = reply.model ?? ''
+  reply = { ...reply, other: reply.other == null ? reply.other : shownName(reply.other) }
+  const model = shownName(reply.model ?? '')
   const took = reply.seconds == null ? '' : ` in ${Number(reply.seconds).toFixed(1)}s`
   const kind = String(reply.kind ?? '')
 
@@ -5286,11 +6285,28 @@ const SPEED_LABEL = { adaptive: 'Balanced', max: 'Faster', off: 'Saver' }
 const CHIP_MODELS_MAX = 6
 const CHIP_REPLIES_MAX = 5
 
+/** The keys the pool binding saw for a model's provider (`gemini:gemini-3.7-flash` -> `gemini`): `{ ready, total }`,
+ *  or null when none is known. Pure on the snapshot. */
+function providerKeysOf(snap, identity) {
+  const provider = String(identity ?? '').split(':')[0].toLowerCase()
+  const row = provider ? (snap?.credentials?.providers ?? []).find(p => String(p?.provider ?? '').toLowerCase() === provider) : null
+  const total = Number(row?.keys) || 0
+
+  return total > 0 ? { ready: Math.max(0, total - (Number(row?.benched) || 0)), total } : null
+}
+
 /** One model's status, on the right of its row: `{ text, tone }`. Words of PLAN_1.8.3.1 D3. */
 function chipRowStatus(model, snap, nowMs) {
   const { entry, pool } = model
 
-  if (!pool) return { text: 'not used yet', tone: 'quiet' }
+  if (!pool) {
+    // 1.9.0.9 (seen in his Hermes 2026-12-12): a model not called yet has no pool of its own, but its provider's keys
+    // are known (the binding's count, `credentials.providers`); the row says them, as the header does, instead of
+    // "not used yet" on every row after a restart. Only a provider with no key known says "not used yet".
+    const known = providerKeysOf(snap, model.identity)
+
+    return known ? { text: `${known.ready} of ${known.total} ready`, tone: known.ready === known.total ? 'good' : 'warn' } : { text: 'not used yet', tone: 'quiet' }
+  }
 
   const busy = untilEpoch(entry?.busy_until, nowMs)
 
@@ -5415,6 +6431,139 @@ function chipPopoverModel(snap, nowMs) {
 /** Whether the chip's popover is open. A module atom, like the open ring: it survives a re-render. */
 const $chipOpen = atom(false)
 
+/** 1.9.0.9 (owner point 100 a): where the chip that opened the menu is, so the menu opens just above it, inside the
+ *  window, never over the composer's chip or Hermes' model pill. `{ top, right }` in viewport pixels, or null. */
+const $chipAnchor = atom(null)
+
+/** The lane the mini menu shows: 'main' or 'aux' (owner point 94: one switch, as Agent Zero's Main | Utility). */
+const $chipLane = atom('main')
+
+function anchorFrom(event) {
+  try {
+    const rect = event?.currentTarget?.getBoundingClientRect?.()
+    const box = fixedBoxOf(event?.currentTarget?.closest?.('[data-kame-chip]'))
+
+    $chipAnchor.set(rect ? { boxBottom: box?.bottom, boxRight: box?.right, right: rect.right, top: rect.top } : null)
+  } catch {
+    $chipAnchor.set(null)
+  }
+}
+
+/** 1.9.0.9 (his Hermes 2026-12-12, a new chat's first screen): a `fixed` element is placed against the nearest
+ *  ancestor with a transform, not the window. Hermes centres the composer with `-translate-x-1/2`, so the menu's
+ *  window-based `bottom` was counted from the composer's bottom: in a chat (composer at the window's bottom) that is
+ *  nearly the same, on an empty chat (composer in the middle) the menu opened above the window's top. Returns that
+ *  ancestor's `{ bottom, right }` in viewport pixels, or null when the window is the box. */
+function fixedBoxOf(el) {
+  for (let node = el; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const s = getComputedStyle(node)
+
+    if (
+      (s.transform && s.transform !== 'none') || (s.filter && s.filter !== 'none') || (s.perspective && s.perspective !== 'none') ||
+      /paint|layout|strict|content/.test(s.contain || '') || /transform|filter|perspective/.test(s.willChange || '')
+    ) {
+      const r = node.getBoundingClientRect()
+
+      return { bottom: r.bottom, right: r.right }
+    }
+  }
+
+  return null
+}
+
+/** Where the menu goes for an anchor and a window size: right-aligned with the chip, its bottom 6 px above the
+ *  chip's top, never past the window's left or right edge, and never taller than the room above the chip
+ *  (it scrolls inside instead). Pure; the node check asks it. */
+const CHIP_MENU_REM = 23
+
+function chipMenuPlace(anchor, width, height) {
+  if (!anchor || !width || !height) return { bottom: 32, maxHeight: Math.max(200, (height || 800) - 48), right: 8 }
+  const right = Math.min(Math.max(8, width - anchor.right), Math.max(8, width - CHIP_MENU_REM * 16 - 8))
+  const bottom = Math.max(8, height - anchor.top + 6)
+  // 1.9.0.9: counted from the transformed ancestor the menu is placed against (fixedBoxOf), when there is one
+  const downBy = Number.isFinite(anchor.boxBottom) ? height - anchor.boxBottom : 0
+  const leftBy = Number.isFinite(anchor.boxRight) ? width - anchor.boxRight : 0
+
+  return { bottom: bottom - downBy, maxHeight: Math.max(160, anchor.top - 16), right: right - leftBy }
+}
+
+/** Everything the mini menu shows, in the approved order (owner points 94 and 100, mockup
+ *  audit/2026-12-07-ui-review-mockups/mini.png): the state, the keys line, the Main | Auxiliary switch with its counts,
+ *  the lane's rows numbered from 0 (main: the main model then its list; auxiliary: one row per background job), the
+ *  preset and the button. Pure: the node check calls it with fixtures. */
+function chipMenuModel(snap, nowMs, lane = 'main') {
+  const base = chipPopoverModel(snap, nowMs)
+  const lanes = chipLanesModel(snap)
+  const secondary = Array.isArray(snap?.lanes?.secondary) ? snap.lanes.secondary : []
+  const noFallback = new Set((snap?.lanes?.no_fallback ?? []).map(id => String(id).toLowerCase()))
+  const all = snap?.installed ? ringModels(snap).main : []
+  const last = (snap?.replies ?? [])[0]
+  const lastIndex = last ? all.findIndex(model => modelOnly(model.identity) === shownName(last.model ?? '')) : -1
+  const lastBits = last && !last.failed && last.total_s != null
+    ? [`last reply ${lastIndex >= 0 ? lastIndex : shownName(last.model ?? '')}`, `${Number(last.total_s).toFixed(1)} s`]
+    : []
+  const one = oneCount(snap, nowMs)
+  const keysLine = one.total
+    ? [`${one.ready} of ${one.total} keys ready`, ...lastBits].join(' · ')
+    : base.keysLine
+
+  const mainRows = all.map((model, index) => {
+    const status = chipRowStatus(model, snap, nowMs)
+    // "14 of 14 ready" -> "14 ready", "8 of 14 ready" -> "8 of 14"; the words come from chipRowStatus, pool or not
+    const ofReady = /^(\d+) of (\d+) ready$/.exec(status.text)
+    const short = ofReady ? (ofReady[1] === ofReady[2] ? `${ofReady[2]} ready` : `${ofReady[1]} of ${ofReady[2]}`) : status.text
+
+    return {
+      identity: model.identity,
+      index,
+      name: modelOnly(model.identity),
+      noFallback: noFallback.has(String(model.identity).toLowerCase()),
+      status: short,
+      title: status.text,
+      tone: status.tone
+    }
+  })
+
+  const auxRows = secondary.map(task => {
+    const list = Array.isArray(task.list) ? task.list : []
+    const own = String(task.model || '')
+
+    return {
+      identity: task.task,
+      index: null,
+      name: taskLabel(task.task),
+      status: task.default || !own
+        ? 'follows your main model'
+        : `${shownName(own.includes(':') ? own.slice(own.indexOf(':') + 1) : own)}${list.length ? ` → ${list.length}` : ''}`,
+      title: task.default || !own ? 'Uses the main model and its list' : [own, ...list.map(r => `${r.provider}:${r.model}`)].join(' → '),
+      // a job's own model is a name, not a state: plain text (green is for keys ready, seen in his Hermes 2026-12-11)
+      tone: task.default || !own ? 'quiet' : 'plain'
+    }
+  })
+
+  const head = lanes?.head || ''
+
+  return {
+    auxCount: auxRows.filter(row => row.tone !== 'quiet').length,
+    button: 'Open Fallback models',
+    fallbackOn: lane === 'main' ? !(lanes?.mainOff) : null,
+    gear: 'Open API Rotation (Overview)',
+    head,
+    keysLine,
+    lane,
+    mainCount: mainRows.length,
+    preset: lanes ? (lanes.presets.find(p => p.active) ?? {}).name ?? '' : '',
+    presets: lanes ? lanes.presets : [],
+    rows: lane === 'aux' ? auxRows : mainRows,
+    sentence: base.sentence.replace(/^Ready - next reply: /, 'Ready, next reply: '),
+    stale: base.stale,
+    title: 'API Rotation',
+    tone: base.tone,
+    version: snap?.version ? String(snap.version) : '',
+    retired: base.retired
+  }
+}
+
 /** A small ring for the popover: one arc per key, the page's colours. */
 function MiniRing({ segments }) {
   const arcs = segments.map((segment, index) => {
@@ -5445,15 +6594,146 @@ function MiniRing({ segments }) {
 
 const TONE_TEXT = {
   bad: 'text-destructive',
-  good: 'text-(--ui-text-secondary)',
+  // 1.9.0.9 (mockups of 2026-12-07): every key ready reads green, as in both ports' approved menus
+  good: 'text-emerald-500',
+  plain: 'text-(--ui-text-secondary)',
   quiet: 'text-(--ui-text-quaternary)',
   warn: 'text-amber-500'
 }
 
 /** The popover itself: opens on a click on the chip, closes on a click anywhere else or Escape. */
-function KameChipPopover({ snap }) {
+/** 1.9.0.9 (decisions/0009): each lane with its chain - the main model and its list, each background task with a
+ *  model of its own and its list - with the model being asked now marked; the main's fallback switch and the
+ *  presets. Pure on the snapshot: `chipLanesModel` is what the node check asks. */
+function chipLanesModel(snap) {
+  const lanes = snap?.lanes
+  if (!lanes || !Array.isArray(lanes.secondary)) return null
+  const head = mainModelOf(snap)
+  const asking = String(snap?.activity?.identity ?? '').toLowerCase()
+  const ids = rows => (rows ?? []).map(r => `${r.provider}:${r.model}`.toLowerCase())
+  const rows = [{ chain: [head, ...ids(lanes.main).filter(id => id !== head)].filter(Boolean), id: 'main', label: 'Main' }]
+
+  for (const task of lanes.secondary) {
+    if (task.default) continue
+    const own = String(task.model || '')
+    rows.push({ chain: [own, ...ids(task.list)].filter(Boolean), id: task.task, label: taskLabel(task.task) })
+  }
+
+  const noFallback = new Set(lanes.no_fallback ?? [])
+  const active = (lanes.presets ?? []).find(p => p.active)
+
+  return {
+    asking,
+    head,
+    mainOff: Boolean(head) && noFallback.has(head),
+    preset: active ? (active.modified ? `${active.name} (modified)` : active.name) : '',
+    presets: lanes.presets ?? [],
+    rows
+  }
+}
+
+function ChipLanes({ snap, titled = true }) {
+  const pending = useValue($pending)
+  const model = chipLanesModel(snap)
+  if (!model) return null
+  const small = 'rounded border border-(--ui-stroke-tertiary) px-1.5 py-0.5 hover:bg-(--chrome-action-hover) disabled:opacity-40'
+  const busy = Boolean(pending) || !rest
+
+  return h(
+    'div',
+    { className: titled ? 'mt-3' : '', key: 'lanes' },
+    // the overview's card has its own "Lanes" title (seen rendered twice, 2026-12-07); the chip's popover has none
+    titled ? h('h3', { className: 'text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' }, 'Lanes') : null,
+    ...model.rows.map(row =>
+      h(
+        'p',
+        { className: 'mt-1 flex flex-wrap items-baseline gap-1', key: row.id },
+        h('span', { className: 'shrink-0 text-(--ui-text-tertiary)', key: 'l' }, `${row.label}:`),
+        ...row.chain.map((id, index) =>
+          h(
+            'span',
+            {
+              className: cn('font-mono', model.asking && id === model.asking ? 'font-medium text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'),
+              key: `${index}-${id}`,
+              title: id
+            },
+            (index ? '→ ' : '') + (model.asking && id === model.asking ? '● ' : '') + (id.split(':').slice(1).join(':') || id)
+          )
+        ),
+        row.chain.length <= 1 ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'none' }, '(no list)') : null
+      )
+    ),
+    h(
+      'div',
+      { className: 'mt-2 flex flex-wrap items-center gap-2', key: 'controls' },
+      model.head
+        ? h(
+            'button',
+            {
+              'aria-pressed': model.mainOff ? 'false' : 'true',
+              className: cn(small, model.mainOff && 'text-amber-500'),
+              style: model.mainOff ? { borderColor: 'rgb(245, 158, 11)' } : undefined,
+              disabled: busy,
+              key: 'fb',
+              onClick: () => request('lanes', 'no_fallback', { model: model.head, on: !model.mainOff }),
+              title: 'Off: the chat stays on its model and still rotates its keys',
+              type: 'button'
+            },
+            model.mainOff ? 'Fallback: off' : 'Fallback: on'
+          )
+        : null,
+      model.presets.length
+        ? h(
+            'select',
+            {
+              'aria-label': 'Preset',
+              className: 'rounded border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-1 py-0.5',
+              disabled: busy,
+              key: 'preset',
+              onChange: event => {
+                const preset = model.presets.find(p => p.name === event.target.value)
+                if (preset) applyPreset(preset)
+              },
+              value: (model.presets.find(p => p.active) ?? {}).name ?? ''
+            },
+            h('option', { key: '', value: '' }, 'Preset…'),
+            ...model.presets.map(p => h('option', { key: p.name, value: p.name }, p.active && p.modified ? `${p.name} (modified)` : p.name))
+          )
+        : null
+    )
+  )
+}
+
+/** Use a preset: its main model and its lists, all through the backend (`lanes.apply_preset`). 2026-12-07: the
+ *  model went through `config.set`, which Hermes refuses for a model, so it never moved (1.9.0.9's own code). */
+async function applyPreset(preset) {
+  await request('lanes', 'apply_preset', { name: preset.name })
+}
+
+function KameChipPopover({ inPortal = false, snap }) {
   const now = useValue($now)
-  const view = chipPopoverModel(snap, now)
+  const lane = useValue($chipLane)
+  const anchor = useValue($chipAnchor)
+  const pending = useValue($pending)
+  const view = chipMenuModel(snap, now, lane)
+  const place = chipMenuPlace(anchor, globalThis.innerWidth, globalThis.innerHeight)
+  const busy = Boolean(pending) || !rest
+  const laneButton = (id, label, count) =>
+    h(
+      'button',
+      {
+        'aria-pressed': lane === id ? 'true' : 'false',
+        className: cn(
+          'inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5',
+          lane === id ? 'bg-(--ui-bg-quinary) font-medium text-(--ui-text-primary)' : 'text-(--ui-text-tertiary) hover:text-(--ui-text-primary)'
+        ),
+        key: id,
+        onClick: () => $chipLane.set(id),
+        type: 'button'
+      },
+      label,
+      h('span', { className: 'rounded-full bg-(--ui-bg-tertiary) px-1 text-[0.625rem] text-(--ui-text-tertiary)', key: 'n' }, String(count))
+    )
 
   useEffect(() => {
     const close = () => $chipOpen.set(false)
@@ -5480,69 +6760,154 @@ function KameChipPopover({ snap }) {
     {
       'aria-label': view.title,
       className: cn(
-        'fixed right-2 bottom-8 z-50 w-80 max-w-[calc(100vw-1rem)] rounded-lg border border-(--ui-stroke-tertiary)',
+        'kame-chip-menu overflow-y-auto rounded-lg border border-(--ui-stroke-tertiary)',
+        !inPortal && 'fixed z-50',
         'bg-(--ui-bg-primary) p-3 text-xs shadow-lg',
         view.stale && 'opacity-70'
       ),
       'data-kame-chip': '1',
-      role: 'dialog'
+      role: 'dialog',
+      // 1.9.0.9 (his real Hermes 1.0.0, 2026-12-11): 23rem holds "Main model 5 | Auxiliary models 4 | Fallback" on one
+      // line. The squeeze seen there (switch 4 px tall, last row under the button) came from the composer's negative
+      // margin on every button, undone in KAME_CSS (its last rule).
+      // In Hermes' Popover (inPortal) Radix places the box above the chip and keeps it inside the window.
+      style: inPortal
+        ? { display: 'block', maxHeight: `${place.maxHeight}px`, maxWidth: 'calc(100vw - 1rem)', width: `${CHIP_MENU_REM}rem` }
+        : {
+            bottom: `${place.bottom}px`,
+            display: 'block',
+            maxHeight: `${place.maxHeight}px`,
+            maxWidth: 'calc(100vw - 1rem)',
+            right: `${place.right}px`,
+            width: `${CHIP_MENU_REM}rem`
+          }
     },
     h(
       'div',
-      { className: 'flex items-baseline justify-between gap-2', key: 'head' },
+      { className: 'flex items-center justify-between gap-2', key: 'head' },
       h('span', { className: 'text-sm font-medium text-(--ui-text-primary)', key: 'title' }, view.title),
-      h('span', { className: 'text-(--ui-text-quaternary)', key: 'version' }, view.version)
+      h(
+        'span',
+        { className: 'flex items-center gap-2', key: 'right' },
+        view.version ? h('span', { className: 'font-mono text-[0.625rem] text-(--ui-text-quaternary)', key: 'version' }, view.version) : null,
+        // 1.9.0.9 (owner, 2026-12-12): a small gear opens KAME's own page on its first tab, Overview
+        h(
+          'button',
+          {
+            'aria-label': view.gear,
+            className: 'kame-gear inline-flex size-6 items-center justify-center rounded-md text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground',
+            key: 'gear',
+            onClick: () => {
+              $chipOpen.set(false)
+              $tab.set('overview')
+              host.navigate(ROUTE)
+            },
+            title: view.gear,
+            type: 'button'
+          },
+          h(GearIcon, null)
+        )
+      )
     ),
     h(
       'p',
       { className: 'mt-2 flex items-start gap-1.5 text-(--ui-text-primary)', key: 'sentence' },
       h(StatusDot, { key: 'dot', tone: view.tone }),
-      h('span', { key: 'text' }, view.sentence)
+      h('span', { className: 'min-w-0', key: 'text' }, view.sentence)
     ),
     h('p', { className: 'mt-0.5 pl-4 text-(--ui-text-tertiary)', key: 'keys' }, view.keysLine),
-    view.models.length
-      ? h(
-          'div',
-          { className: 'mt-3', key: 'models' },
-          h('h3', { className: 'text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' }, 'Your models'),
-          ...view.models.map(model =>
+    view.retired ? h('p', { className: 'mt-2 text-destructive', key: 'retired' }, view.retired) : null,
+    h(
+      'div',
+      { className: 'mt-3 flex items-center justify-between gap-2 border-t border-(--ui-stroke-tertiary) pt-3', key: 'lanes' },
+      h(
+        'div',
+        { className: 'inline-flex overflow-hidden rounded-md border border-(--ui-stroke-tertiary)', key: 'switch', role: 'group' },
+        laneButton('main', 'Main model', view.mainCount),
+        laneButton('aux', 'Auxiliary models', view.auxCount)
+      ),
+      view.fallbackOn != null && view.head
+        ? h(
+            'button',
+            {
+              'aria-checked': view.fallbackOn ? 'true' : 'false',
+              className: 'inline-flex shrink-0 items-center gap-1.5 text-(--ui-text-secondary) disabled:opacity-40',
+              disabled: busy,
+              key: 'fb',
+              onClick: () => request('lanes', 'no_fallback', { model: view.head, on: view.fallbackOn }),
+              role: 'switch',
+              title: 'Off: the chat stays on its model and still rotates its keys',
+              type: 'button'
+            },
+            'Fallback',
+            h(
+              'span',
+              {
+                className: cn('relative inline-block h-4 w-7 rounded-full transition-colors', view.fallbackOn ? 'bg-emerald-500' : 'bg-(--ui-bg-quaternary)'),
+                key: 'track'
+              },
+              h('span', {
+                className: cn('absolute size-3 rounded-full bg-white transition-all', view.fallbackOn ? 'left-3.5' : 'left-0.5'),
+                key: 'knob',
+                style: { top: '2px' }
+              })
+            )
+          )
+        : null
+    ),
+    h(
+      'div',
+      { className: 'mt-2', key: 'rows' },
+      ...(view.rows.length
+        ? view.rows.map(row =>
             h(
               'div',
-              { className: 'mt-1 flex items-center gap-2', key: model.identity },
-              h(MiniRing, { key: 'ring', segments: model.segments }),
-              h('span', { className: 'min-w-0 flex-1 truncate font-mono text-(--ui-text-primary)', key: 'name', title: model.identity }, model.name),
-              ...model.tags.map(tag =>
-                h('span', { className: 'shrink-0 rounded bg-(--ui-bg-quinary) px-1 text-[0.625rem] text-(--ui-text-tertiary)', key: `tag-${tag}` }, tag)
+              { className: 'mt-1 flex items-center gap-2', key: row.identity, title: row.title },
+              row.index != null
+                ? h('span', { className: cn('w-3 shrink-0 text-right tabular-nums', row.index === 0 ? 'text-amber-500' : 'text-(--ui-text-quaternary)'), key: 'n' }, String(row.index))
+                : null,
+              h(
+                'span',
+                { className: cn('flex-1 truncate', row.index != null ? 'font-mono text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'), key: 'name', style: { minWidth: '7rem' } },
+                row.name
               ),
-              h('span', { className: cn('shrink-0 tabular-nums', TONE_TEXT[model.tone] ?? TONE_TEXT.good), key: 'status' }, model.status)
+              row.noFallback ? h('span', { className: 'shrink-0 text-amber-500', key: 'nofb', title: 'No fallback: this model only rotates its own keys' }, '⊘') : null,
+              h('span', { className: cn('min-w-0 shrink truncate text-right tabular-nums', TONE_TEXT[row.tone] ?? TONE_TEXT.good), key: 'status' }, row.status)
             )
-          ),
-          view.more > 0 ? h('p', { className: 'mt-1 text-(--ui-text-quaternary)', key: 'more' }, `+${view.more} more`) : null
+          )
+        : [h('p', { className: 'text-(--ui-text-quaternary)', key: 'none' }, view.lane === 'aux' ? 'No background job found.' : 'No model yet.')])
+    ),
+    view.presets.length
+      ? h(
+          'div',
+          { className: 'mt-3 flex items-center justify-between gap-2 border-t border-(--ui-stroke-tertiary) pt-3', key: 'preset' },
+          h('span', { className: 'text-(--ui-text-tertiary)', key: 'l' }, 'Preset'),
+          h(
+            'select',
+            {
+              'aria-label': 'Preset',
+              className: 'rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-1.5 py-0.5 text-(--ui-text-primary)',
+              disabled: busy,
+              key: 's',
+              onChange: event => {
+                const preset = view.presets.find(p => p.name === event.target.value)
+                if (preset) applyPreset(preset)
+              },
+              value: view.preset
+            },
+            h('option', { key: '', value: '' }, 'Choose…'),
+            ...view.presets.map(p => h('option', { key: p.name, value: p.name }, p.active && p.modified ? `${p.name} (modified)` : p.name))
+          )
         )
       : null,
     h(
-      'div',
-      { className: 'mt-3', key: 'replies' },
-      h('h3', { className: 'text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' }, 'Last replies'),
-      ...(view.replies.length
-        ? view.replies.map((reply, index) =>
-            h(
-              'p',
-              { className: 'mt-1 flex gap-2 text-(--ui-text-secondary)', key: `r${index}` },
-              h('span', { className: 'shrink-0 tabular-nums text-(--ui-text-quaternary)', key: 'time' }, reply.time),
-              h('span', { key: 'line' }, reply.line)
-            )
-          )
-        : [h('p', { className: 'mt-1 text-(--ui-text-quaternary)', key: 'none' }, view.emptyReplies)])
-    ),
-    view.retired ? h('p', { className: 'mt-3 text-destructive', key: 'retired' }, view.retired) : null,
-    h(
       'button',
       {
-        className: 'mt-3 w-full rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-(--ui-text-primary) hover:bg-(--chrome-action-hover)',
+        className: 'mt-3 w-full rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 font-medium text-(--ui-text-primary) hover:bg-(--chrome-action-hover)',
         key: 'open',
         onClick: () => {
           $chipOpen.set(false)
+          $tab.set('fallback')
           host.navigate(ROUTE)
         },
         type: 'button'
@@ -5592,6 +6957,11 @@ export default {
     }
 
     const composerTop = sdk.COMPOSER_AREAS?.top
+    // 1.9.0.9 (decisions/0009): KAME's chip beside the composer, the chain on Hermes' own model pill and a badge on
+    // the models KAME has a list for. SDK slots only, each registered only on a Desktop that has it.
+    const composerActions = sdk.COMPOSER_AREAS?.actions
+    const pillArea = sdk.COMPOSER_AREAS?.modelPill
+    const menuRowArea = sdk.MODEL_MENU_ROW_AREA
 
     ctx.registerMany([
       ...(composerTop
@@ -5604,6 +6974,9 @@ export default {
             }
           ]
         : []),
+      ...(composerActions ? [{ id: 'composer-chip', area: composerActions, order: 90, render: () => h(KameComposerChip, null) }] : []),
+      ...(pillArea ? [{ id: 'model-pill', area: pillArea, data: { label: ctx => pillLabel($snapshot.get(), ctx?.model) } }] : []),
+      ...(menuRowArea ? [{ id: 'model-menu-row', area: menuRowArea, data: { decorate: row => menuBadge($snapshot.get(), row) } }] : []),
       {
         id: 'chip',
         area: STATUSBAR_AREAS.right,
@@ -5640,7 +7013,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { activityOf, blockingOf, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

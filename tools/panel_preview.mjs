@@ -244,7 +244,14 @@ function atom(initial) {
 
 const jsx = (type, props, key) => ({ key: key === undefined ? null : key, props, type })
 const jsxs = jsx
-const useState = initial => [typeof initial === 'function' ? initial() : initial, () => {}]
+// 1.9.0.9: `--force-state '{"main":"auxiliary"}'` draws a state a static page cannot click to (a component whose
+// `useState` starts at "main" starts at "auxiliary" instead), so every view of a component can be looked at.
+const FORCED = JSON.parse(argOf('--force-state') ?? '{}')
+const useState = initial => {
+  const value = typeof initial === 'function' ? initial() : initial
+
+  return [typeof value === 'string' && Object.hasOwn(FORCED, value) ? FORCED[value] : value, () => {}]
+}
 const useEffect = () => {}
 
 /** The host's own components, as the plain elements they draw.
@@ -633,12 +640,42 @@ async function main() {
     blocks.push(`<div class="preview-label">${escape(tab)}</div>`, html(page.render()))
   }
 
+  // 1.9.0.9: `--chip-open` clicks the chip, so its mini menu is drawn too (it was only ever seen in the real app)
+  if (args.includes('--chip-open')) {
+    let clicked = false
+    const click = node => {
+      if (clicked || !node || typeof node !== 'object') return
+      if (Array.isArray(node)) return node.forEach(click)
+      if (typeof node.type === 'function') return click(node.type(node.props ?? {}))
+      if (node.props?.onClick) {
+        node.props.onClick({ currentTarget: null })
+        clicked = true
+
+        return
+      }
+      click(node.props?.children)
+    }
+    click(chip.render())
+  }
+
+  // note: the composer's own rules (Hermes 1.0.0's portal shell) need the app's size variables, so a menu squeezed by
+  // them shows only in the app (2026-12-11: a negative margin on every button; KAME_CSS undoes it)
   blocks.push('<div class="preview-label">status bar chip</div>', html(chip.render()))
+
+  // 1.9.0.9 (his real Hermes 1.0.0, 2026-12-11): `--host-css <dir>` draws with the installed Desktop's own stylesheet
+  // instead of a full Tailwind, so a class Hermes lacks shows here as it does in the app (hermes/tools/host_css.py)
+  const HOST_CSS = argOf('--host-css')
+  const styles = HOST_CSS
+    ? fs.readdirSync(HOST_CSS).filter(name => name.endsWith('.css'))
+        .map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(HOST_CSS, name)).href}">`).join('\n') +
+      // KAME_CSS, as `ensureKameCss()` puts it in the real page (there is no document here)
+      `\n<style>${(/const KAME_CSS = `([^`]*)`/.exec(fs.readFileSync(SOURCE, 'utf8'))?.[1] ?? '').replaceAll('\\\\', '\\')}</style>`
+    : '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>'
 
   const out = `<!doctype html>
 <meta charset="utf-8">
 <title>KAME panel preview</title>
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+${styles}
 <style>${THEME}</style>
 <div class="preview-shell"${WIDTH ? ` style="max-width:${Number(WIDTH)}px"` : ''}>${blocks.join('\n')}</div>
 `

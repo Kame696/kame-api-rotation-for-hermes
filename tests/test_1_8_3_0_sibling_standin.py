@@ -60,6 +60,9 @@ def fresh(monkeypatch, tmp_path):
 @pytest.fixture()
 def notices(monkeypatch):
     said = []
+    # Written when the notice was on by default; 1.9.0.9 (owner point 95) made "never" the default, so the
+    # tests that read the notice's words turn it on, as a user who wants it does.
+    monkeypatch.setenv("KAME_REPLY_NOTICE", "always")
     monkeypatch.setattr(transport, "_turn_notice", lambda text, *a, **k: said.append(text))
     return said
 

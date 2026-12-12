@@ -241,6 +241,16 @@ def _outside_pool() -> Dict[str, List[str]]:
     return found if isinstance(found, dict) else {}
 
 
+def _lanes_view() -> Dict[str, Any]:
+    try:
+        from . import lanes
+
+        return lanes.view()
+    except Exception:
+        logger.debug("kame: could not read the lanes", exc_info=True)
+        return {}
+
+
 def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str, Any]:
     """Hermes' fallback chain as the panel shows it (1.8.2.7, read-only).
 
@@ -549,6 +559,7 @@ def _reply_rows(binding: Any) -> List[Dict[str, Any]]:
 def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The whole document. Pure — builds, never writes."""
     rows = _pool_rows()
+    credentials = _credential_rows()
     counters = {
         "calls": int(getattr(binding, "calls", 0) or 0),
         # 1.6.0.2. When the last of those calls went out, as wall clock, or 0.
@@ -659,11 +670,14 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         # from — and neither was anywhere on screen.
         #
         # Counts and origins only. Never a key, never a prefix of one.
-        "credentials": _credential_rows(),
+        "credentials": credentials,
         "settings": _settings_rows(),
         # 1.8.2.7. Hermes' own fallback chain, read-only, and whether KAME will
         # hand a call over to it.
         "fallback": _fallback_view(rows, binding),
+        # 1.9.0.9 (decisions/0009): one lane per role - the main list (Hermes' own), each background task's own model
+        # and list, the per-model "no fallback", KAME's presets. No key, only model names.
+        "lanes": _lanes_view(),
         # 1.8.2.9 (decisions/0031 J5): what the speed mode has really cost, and where Faster is
         # stepped back. Counters and epoch deadlines: they change only when a call does.
         "speed": _speed_view(binding),
@@ -708,7 +722,9 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         "control": _control_state(),
         # True when there is nothing to rotate yet. The panel shows a short
         # "how to start" page instead of a wall of zeroes.
-        "first_run": not rows,
+        # 1.9.0.9: not after a restart either. The pool binding has seen the keys before any call (his Hermes 1.0.0
+        # after its update, 2026-12-11: 14 keys seen, no pool row yet, and the page asked him to paste keys).
+        "first_run": not rows and not any(p.get("keys") for p in credentials.get("providers", [])),
     }
 
 

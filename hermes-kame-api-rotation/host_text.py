@@ -74,6 +74,19 @@ _resolved = False
 _source = ""
 
 
+def _home_plugin_sources() -> Tuple[Tuple[str, str], ...]:
+    """Hermes 1.0.0 ships Gemini as a catalog plugin in ``$HERMES_HOME/plugins/google``, imported under a per-home
+    name (``_hermes_user_provider_<digest>_google...``, providers/__init__.py ``_user_module_name``); its adapter
+    is that package's ``native_adapter``. Only modules Hermes already loaded are read: nothing is imported here."""
+    import sys
+
+    found = []
+    for name in list(sys.modules):
+        if name.endswith("google.native_adapter") or (name.endswith(".native_adapter") and "_google" in name):
+            found.extend(((name, "_FREE_TIER_GUIDANCE"), (name, "_STANDARD_KEY_GUIDANCE")))
+    return tuple(found)
+
+
 def _load() -> Tuple[List[str], str]:
     """Import the host's guidance blocks, falling back to the literals.
 
@@ -83,14 +96,14 @@ def _load() -> Tuple[List[str], str]:
     """
     blocks: List[str] = []
     imported = 0
-    for module_name, attribute in _HOST_BLOCK_SOURCES:
+    for module_name, attribute in _HOST_BLOCK_SOURCES + _home_plugin_sources():
         try:
             from importlib import import_module
 
             value = getattr(import_module(module_name), attribute, None)
         except Exception:
             value = None
-        if isinstance(value, str) and value.strip():
+        if isinstance(value, str) and value.strip() and value not in blocks:
             blocks.append(value)
             imported += 1
 

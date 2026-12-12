@@ -112,6 +112,14 @@ def run(host):
         # (its `.long_decode` resolves, and KAME's host_text finds it where it does at run time).
         import types
         google = Path(host) / "plugins" / "model-providers" / "google"
+        if not google.is_dir():
+            # Hermes 1.0.0 (2e0157dd): the catalog plugin `google` in the home carries it, same file name. The home
+            # is the one given before main() swapped HERMES_HOME for a scratch one (host_watch puts the installed
+            # plugin beside the exported source), else his real one.
+            homes = [Path(host).parent, Path(_GIVEN_HOME) if _GIVEN_HOME else None,
+                     Path.home() / "AppData" / "Local" / "hermes"]
+            google = next((h / "plugins" / "google" for h in homes
+                           if h is not None and (h / "plugins" / "google" / "native_adapter.py").is_file()), google)
         for name, where in (("plugins.model_providers", google.parent), ("plugins.model_providers.google", google)):
             package = types.ModuleType(name)
             package.__path__ = [str(where)]
@@ -147,6 +155,10 @@ def run(host):
             "mutation_detected": {name: not row["passed"] for name, row in broken.items()},
             "passed": all(r["passed"] for r in results.values()) and
                       all(not r["passed"] for r in broken.values())}
+
+
+#: HERMES_HOME as given to this process, before main() replaces it with a scratch home.
+_GIVEN_HOME = os.environ.get("HERMES_HOME", "")
 
 
 def main():

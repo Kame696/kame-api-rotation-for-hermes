@@ -2629,12 +2629,12 @@ class KameTransport:
             raise KameAuxStopped(aux_budget.never_message(_never_task, model_label(identity)))
         if aux is not None and time.time() < self._aux_memo.get((identity, aux.klass), 0.0):
             raise aux_stop("it was stopped a moment ago")      # 1.8.2.9 A3: Hermes' own retry costs nothing
-        if aux is not None and self._aux_off_lane(call, identity, aux):
+        _off_why = self._lane_stop_reason(call, identity, aux)
+        if _off_why:
             _lane_task = str(getattr(call, "task", "") or "")
             self._aux_stopped[_lane_task or "?"] = self._aux_stopped.get(_lane_task or "?", 0) + 1
             _emit(call, "gave_up", identity=identity,
-                  reason=f"background job {_lane_task or 'unnamed'} not sent to {model_label(identity)}: "
-                         "its keys are kept for your chat")
+                  reason=f"background job {_lane_task or 'unnamed'} not sent to {model_label(identity)}: {_off_why}")
             _publish(self, None)
             raise KameAuxStopped(aux_budget.lane_message(_lane_task, model_label(identity)))
         if aux is not None:
@@ -2870,6 +2870,10 @@ class KameTransport:
                         unasked = True      # 1.9.0.6 (C17): one key - asked once more
                     self.stream_drops += 1
                     rested = _rest_unless_it_is_the_only_one(self.engine, identity, keys, key, DROP_REST_S, "timeout")
+                    # 1.9.0.9 (owner point 101): this attempt's calls.jsonl row, as every failure has one (without it
+                    # his 51 s stalled tool call read as time with no request open)
+                    self._failure_row(call, identity, key, attempt, ("rotate", "tool_call_cut", None), _call_started,
+                                      progress, len(seen), call_id)
                     if first_time and unasked:
                         replay_tool_request = True
                         self.tool_call_retries += 1
@@ -3176,6 +3180,10 @@ class KameTransport:
             if not task:
                 return False
             ident = str(identity or "").strip().lower()
+            from . import lanes
+
+            if lanes.lane_of(task) and any(fallback_chain._same(ident, e) for e in lanes.secondary_list(task)):
+                return False        # 1.9.0.9: the user wrote this model in the job's own list
             ldg = self.ledger_store.ledger()
             if ldg.bucket_of(ident) not in self._chat_buckets(ldg):
                 return False
@@ -3183,12 +3191,34 @@ class KameTransport:
             if pin is None:
                 return False
             if pin:
-                provider, _, model = ident.partition(":")
-                return pin.strip().lower() not in (model, ident, provider)
+                return not lanes.is_pin(ident, pin)      # 1.9.0.9: the pin names a model, the identity adds a region
             earlier = self._aux_recent.get(task)
             if not earlier or time.monotonic() - earlier[1] >= _AUX_HOP_WINDOW_S:
                 return False
             return not fallback_chain._same(ident, earlier[0])
+        except Exception:
+            return False
+
+    def _lane_stop_reason(self, call: "Call", identity: str, aux: Any) -> str:
+        """Why a background call must not be sent to ``identity`` ("" = it may): H10's chat buckets (1.9.0.7), or
+        1.9.0.9 (RULES P17) a task with a model of its own that Hermes' own auxiliary fallback moved outside its lane
+        (the main model, the main list) - stopped before any request, for any job."""
+        if aux is not None and self._aux_off_lane(call, identity, aux):
+            return "its keys are kept for your chat"
+        if getattr(call, "channel", "main") != "main" and self._off_own_lane(call, identity):
+            return "it is not in this job's own fallback list"
+        return ""
+
+    def _off_own_lane(self, call: "Call", identity: str) -> bool:
+        """1.9.0.9 (RULES P17): a background task that has a model of its own (``auxiliary.<task>``) asked on a model
+        that is neither that model nor in its own list. False whenever anything is unknown (fail open)."""
+        try:
+            from . import lanes
+
+            task = str(getattr(call, "task", "") or "").strip()
+            if not task or not lanes.lane_of(task):
+                return False
+            return not lanes.in_lane(task, identity)
         except Exception:
             return False
 
@@ -3429,7 +3459,27 @@ class KameTransport:
         """``ladder(origin)``: the models this reply may use, in order (``fallback_chain.ladder``)."""
         from .core import fallback_chain
 
-        return fallback_chain.ladder(self._origin_of(call, identity))
+        return fallback_chain.ladder(self._origin_of(call, identity), lane=self._lane(call))
+
+    def _lane(self, call: "Call") -> str:
+        """1.9.0.9 (RULES P17): the call's lane - ``""`` for the chat (and a background task left on "auto", which
+        follows it), else the background task that has a model of its own. Read once per call."""
+        cached = getattr(call, "_kame_lane", None)
+        if isinstance(cached, str):
+            return cached
+        lane = ""
+        try:
+            if getattr(call, "channel", "main") != "main":
+                from . import lanes
+
+                lane = lanes.lane_of(str(getattr(call, "task", "") or ""))
+        except Exception:  # pragma: no cover
+            lane = ""
+        try:
+            setattr(call, "_kame_lane", lane)
+        except Exception:  # pragma: no cover - a test double without attributes
+            pass
+        return lane
 
     def _later(self, call: "Call", identity: str = "", *, local: bool = False) -> List[str]:
         """The ladder entries after the CURRENT position (1.8.3.1, decisions/0034 D1).
@@ -3441,7 +3491,7 @@ class KameTransport:
         from .core import fallback_chain
 
         position = (identity if local else (getattr(call, "identity", "") or identity))
-        return fallback_chain.after(self._origin_of(call, identity), position)
+        return fallback_chain.after(self._origin_of(call, identity), position, lane=self._lane(call))
 
     def _hermes_later(self, call: "Call", identity: str = "") -> List[str]:
         """What HERMES can be handed after the current position (1.8.3.1, review R2).
@@ -3485,7 +3535,9 @@ class KameTransport:
         try:
             from .core import fallback_chain
 
-            return (settings.switching_off()
+            from . import lanes
+
+            return ((settings.switching_off() or lanes.pinned(identity))      # 1.9.0.9: the per-model switch too
                     and bool(fallback_chain.ladder(identity)[1:]))      # 1.8.3.1: Hermes walks its list from any model
         except Exception:
             return False
@@ -3655,7 +3707,7 @@ class KameTransport:
             return None
 
     def _siblings(self, identity: str, *, include_self: bool = False,
-                  origin: Optional[str] = None) -> Optional[List[Tuple[str, str, str]]]:
+                  origin: Optional[str] = None, lane: str = "") -> Optional[List[Tuple[str, str, str]]]:
         """``[(entry, model as written, suffix), ...]``: the models of the user's list this
         call could be asked on - same provider, same endpoint (only the model name
         changes), in the list's own order, best first; the model in use too when
@@ -3675,7 +3727,7 @@ class KameTransport:
             from .core import fallback_chain
 
             primary, chain = fallback_chain.read()
-            order = fallback_chain.ladder(origin)   # 1.9.0.6: a local main model is never a stand-in
+            order = fallback_chain.ladder(origin, lane=lane)   # 1.9.0.6: a local main model is never a stand-in
             mine = next((e for e in order if fallback_chain._same(identity, e)), None)
             if mine is None or len(order) < 2:
                 return None

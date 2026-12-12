@@ -125,13 +125,23 @@ MOVED = {
 }
 
 
+#: Hermes 1.0.0 (2e0157dd): Gemini left the source tree for the catalog plugin ``google``, installed in the home.
+#: The value is an absolute path, so ``AGENT / resolved(...)`` reads it as is.
+HOME_MOVED = {
+    "agent/gemini_native_adapter.py": str(HERMES_HOME / "plugins" / "google" / "native_adapter.py"),
+}
+
+
 def resolved(relative: str) -> str:
-    """Where a host file is on this host: its old place, or where Hermes moved it (MOVED). The facts read from it are
-    the same checks either way; 2026-12-02 they were re-run at the moved place and recorded (hermes/STATE)."""
+    """Where a host file is on this host: its old place, where Hermes moved it in its tree (MOVED), or the home
+    plugin that now carries it (HOME_MOVED). The facts read from it are the same checks either way."""
     if (AGENT / relative).is_file():
         return relative
     moved = MOVED.get(relative)
-    return moved if moved and (AGENT / moved).is_file() else relative
+    if moved and (AGENT / moved).is_file():
+        return moved
+    home = HOME_MOVED.get(relative)
+    return home if home and Path(home).is_file() else relative
 
 
 def missing_source(relative: str) -> str:
@@ -141,6 +151,8 @@ def missing_source(relative: str) -> str:
     moved = MOVED.get(relative)
     if moved and (AGENT / moved).is_file():
         return f"{relative} is not on this host; it moved to {moved}: re-check this fact there"
+    if Path(resolved(relative)).is_absolute():
+        return ""  # Hermes 1.0.0: the file now lives in a home plugin (HOME_MOVED), read there
     return f"{relative} is not on this host"
 
 
@@ -1122,6 +1134,17 @@ def a_home_provider_plugin_replaces_the_bundled_one(text=None):
                 and "kind: model-provider" in joined), True
 
 
+def a_registration_lands_in_the_home_layer_the_target_names(text=None):
+    """``provider_profiles._register_in_home``: ``_home_layer()`` gives the bound home's layer, and
+    ``register_provider`` writes into the layer ``_REGISTRATION_TARGET`` holds, read before the process-wide one."""
+    joined = _text_of(text)
+    return bool("def _home_layer(" in joined
+                and "_REGISTRATION_TARGET: ContextVar" in joined
+                and "layer = _REGISTRATION_TARGET.get()" in joined
+                and "layer.registry[profile.name] = profile" in joined
+                and "return layer.registry.get(canonical) or _REGISTRY.get(canonical)" in joined), True
+
+
 def the_success_hook_still_carries_the_two_counts_1819(text=None):
     """``post_api_request`` still says how much text and how many tool calls came back."""
     joined = _text_of(text)
@@ -1321,6 +1344,8 @@ CHECKS = (
     ("agent/agent_runtime_helpers.py", "Hermes asks the provider profile for the main client first", hermes_asks_the_profile_for_the_main_client_first),
     ("agent/auxiliary_client.py", "Hermes asks the provider profile for the auxiliary client first, and uses it unwrapped", hermes_asks_the_profile_for_the_aux_client_unwrapped),
     ("providers/__init__.py", "a home provider plugin replaces the bundled profile in that home", a_home_provider_plugin_replaces_the_bundled_one),
+    # 1.9.0.9 (Hermes 1.0.0): Gemini is a home plugin; KAME puts its copy in that home's layer the way Hermes' own scan does.
+    ("providers/__init__.py", "a registration lands in the home layer the target names", a_registration_lands_in_the_home_layer_the_target_names),
     ("agent/turn_response_intake.py", "the success hook still carries the two counts (1.8.1.9)", the_success_hook_still_carries_the_two_counts_1819),
     # 1.8.2.9. A stopped background job: its error shape and its budget.
     ("agent/auxiliary_client.py", "a stopped background job still moves down the user's list", a_stopped_background_job_still_moves_down_the_users_list),

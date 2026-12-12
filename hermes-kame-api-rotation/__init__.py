@@ -431,6 +431,14 @@ def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
         switch_budget.turn_started("")
     except Exception:  # pragma: no cover - bookkeeping must never touch a turn
         logger.debug("%s: could not reset the switch count", PLUGIN_NAME, exc_info=True)
+    try:
+        # 1.9.0.9 (Hermes 1.0.0): a home provider plugin Hermes re-imported (an update of the google plugin) put
+        # its own profile back over KAME's; take it again before this turn builds a client.
+        from . import provider_profiles
+
+        provider_profiles.ensure()
+    except Exception:  # pragma: no cover - never touches a turn
+        logger.debug("%s: could not re-check the home provider profiles", PLUGIN_NAME, exc_info=True)
     return None
 
 

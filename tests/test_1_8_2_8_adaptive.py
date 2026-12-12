@@ -287,6 +287,8 @@ def test_keys_resting_for_a_503_are_not_429_pressure(fresh):
 def test_each_reply_is_named_with_its_model_and_time(fresh, monkeypatch):
     said = []
     monkeypatch.setattr(transport, "_turn_notice", lambda text: said.append(text) or True)
+    # 1.9.0.9 (owner point 95): the notice is off by default now; this test is about its words, so it asks for it
+    monkeypatch.setenv("KAME_REPLY_NOTICE", "always")
     plan = Plan({KEYS[0]: ["ok"]})
     fresh.complete(FakeCall(plan))
     assert said and said[0].startswith("gemini-3.8-flash answered")
@@ -493,7 +495,8 @@ def test_a_value_outside_the_choices_is_the_default(fresh, monkeypatch):
     monkeypatch.setenv("KAME_MODEL_SWITCH", "off")
     assert settings.model_switch_mode() == "auto"
     monkeypatch.setenv("KAME_REPLY_NOTICE", "off")
-    assert settings.reply_notice_mode() == "always"
+    # 1.9.0.9 (owner point 95): the default is "never"; the rule tested (an unknown value is the default) is unchanged
+    assert settings.reply_notice_mode() == settings.ALL_STRINGS[settings.REPLY_NOTICE] == "never"
 
 
 def test_an_empty_answer_is_not_named_and_does_not_end_the_busy_state(fresh, monkeypatch):

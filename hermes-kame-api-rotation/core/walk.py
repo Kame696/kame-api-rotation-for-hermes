@@ -135,6 +135,42 @@ def _never_switch() -> bool:
         return False
 
 
+def _pinned(identity: str) -> bool:
+    """1.9.0.9: the user marked this model "no fallback": its reply stays on it (its keys still rotate)."""
+    try:
+        from .. import lanes
+
+        return bool(lanes.pinned(identity))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _stays(identity: str) -> bool:
+    """"Never switch" for every model, or (1.9.0.9) the per-model "no fallback" for this one."""
+    return _never_switch() or _pinned(identity)
+
+
+def _lane_of(transport: Any, call: Any) -> str:
+    """1.9.0.9 (RULES P17): the call's lane ("" = the chat's) as the transport reads it."""
+    try:
+        return str(transport._lane(call) or "") if hasattr(transport, "_lane") else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _siblings_of(transport: Any, identity: str, origin: str, lane: str) -> Any:
+    """The transport's siblings of ``identity`` on ``lane`` (a double from before 1.9.0.9 takes no lane)."""
+    try:
+        return transport._siblings(identity, include_self=True, origin=origin, lane=lane)
+    except TypeError:
+        try:
+            return transport._siblings(identity, include_self=True, origin=origin)
+        except Exception:  # noqa: BLE001
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _moves_key(verdict: str, kind: str) -> int:
     """1 when a refusal moves the reply off its key (a rotation), else 0: a refusal read as the request's fault, or
     the user's stop, moves to no key (test_serial_release_1818: a cancel was counted as a rotation)."""
@@ -265,20 +301,17 @@ class Walk:
             except Exception:  # noqa: BLE001
                 return False
 
-        siblings = None
+        lane = _lane_of(self.t, call)       # 1.9.0.9 (RULES P17): a task with a model of its own walks its own lane
+        siblings = _siblings_of(self.t, identity, origin, lane)
         try:
-            siblings = self.t._siblings(identity, include_self=True, origin=origin)
-        except Exception:  # noqa: BLE001
-            siblings = None
-        try:
-            ladder = list(fallback_chain.ladder(origin)) if siblings else []
+            ladder = list(fallback_chain.ladder(origin, lane=lane)) if siblings else []
         except Exception:  # noqa: BLE001
             ladder = []
-        if not siblings and aux_filter is not None:
+        if not siblings and (aux_filter is not None or lane):
             # H10: a background job on a model outside the user's list (a pinned lite model) may still move down
-            # the list - its filter decides which entries (off the chat's buckets, or with spare).
+            # its lane's list - its filter decides which entries (off the chat's buckets, or with spare).
             try:
-                order = list(fallback_chain.ladder(origin))
+                order = list(fallback_chain.ladder(origin, lane=lane))
                 if len(order) >= 2 and fallback_chain._same(identity.lower(), order[0]):
                     mine_url = home_base.rstrip("/")
                     siblings = [(order[0], home_model_of(kwargs, identity), "")]
@@ -328,7 +361,7 @@ class Walk:
                                   False, ok, is_reasoning(written), fallback_chain._same(origin, entry), wire))
             if not any(e.main for e in out) and out:
                 out[0].main = True
-        if len(out) > 1 and _never_switch():
+        if len(out) > 1 and _stays(identity):
             # "Never switch": no other model is a candidate, a leg or a move - only the model the reply runs on
             mine = [e for e in out if fallback_chain._same(identity.lower(), e.entry)] or out[:1]
             out = mine[:1]

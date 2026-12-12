@@ -212,6 +212,12 @@ def test_a_vision_call_during_a_chat_storm_leaves_the_chats_buckets_alone_while_
 
 
 def test_a_vision_call_may_use_a_chat_bucket_with_half_its_day_left(fake, monkeypatch):
+    # 1.9.0.9 (RULES P17, the owner's order of 2026-12-07: "that behavior is removed"): a background job no longer
+    # walks the chat's list; it walks its own. This test keeps H10's sharing rule where the user put the chat's models
+    # in vision's own list too (tests/test_1_9_0_9_lanes.py holds the new rule itself).
+    lanes = importlib.import_module(f"{R.PACKAGE}.lanes")
+    lanes.forget()
+    lanes.set_secondary("vision", [f"gemini/{m}" for m in sorted(CHAT)])
     t, clock = fake
     _spare(t, monkeypatch, 0.6)
     call = Job(LITE, "vision", lambda model, n: ("503",) if model == LITE else ("fast", 0.0), clock)

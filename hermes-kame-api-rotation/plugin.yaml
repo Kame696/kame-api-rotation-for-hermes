@@ -1,8 +1,10 @@
 name: hermes-kame-api-rotation
-version: "1.9.0.8"
+version: "1.9.0.9"
 # 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): the Hermes versions this build was checked on, an upper bound
-# included; the catalog entry says the same.
-requires_hermes: ">=0.21.6,<0.27.0"
+# included; the catalog entry says the same. 1.9.0.9: checked on Hermes 1.0.0 (2e0157dd, 2026-12-11), where the
+# old bound <0.27.0 made Hermes skip the whole plugin from 2026-12-09, silently. The bound is the next major: a
+# minor Hermes update must never switch KAME off; a seam it breaks is reported by KAME and the host checks.
+requires_hermes: ">=0.21.6,<2.0.0"
 # Declared v2 in 1.0.9 for the marketplace metadata, and put back to 1 in
 # 1.1.2 because older Hermes installers refused anything above 1. Current
 # Hermes now shares one v2-capable constant between loader and installer:
@@ -210,9 +212,9 @@ config_schema:
     description: "How long a key may stay silent before KAME gives up on it. auto never cuts a silent request on a timer: a second request races it instead (your next model first, at about twice your model's usual first word), and a request still silent after 600 s at least is ended as a dead connection (never for a local model). timed uses stream_silence_timeout_seconds; off leaves Hermes' own read timeout. Same as KAME_FIRST_TOKEN_WAIT."
   reply_notice:
     type: str
-    default: "always"
+    default: "never"
     choices: ["always", "switches", "never"]
-    description: "1.8.2.8. A short notice on the Desktop after a reply: the model that wrote it and how long it took (always), only when a model from your fallback list answered (switches), or never. Same as KAME_REPLY_NOTICE."
+    description: "1.8.2.8. A short notice on the Desktop after a reply: the model that wrote it and how long it took (always), only when a model from your fallback list answered (switches), or never (the default since 1.9.0.9: the Overview, Events and the mini menu already show it). Same as KAME_REPLY_NOTICE."
   hedge_mode:
     type: str
     default: "adaptive"

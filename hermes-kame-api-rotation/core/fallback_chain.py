@@ -238,6 +238,7 @@ def entry_source(entry: str, home: Optional[Path] = None) -> Optional[Tuple[str,
             for name in ("fallback_providers", "fallback_model"):
                 value = config.get(name)
                 rows.extend(value if isinstance(value, list) else [value] if isinstance(value, dict) else [])
+            rows.extend(_aux_rows(config))     # 1.9.0.9: a background task's own model heads its lane
         table = {}
         for row in rows:
             if not isinstance(row, dict):
@@ -247,7 +248,54 @@ def entry_source(entry: str, home: Optional[Path] = None) -> Optional[Tuple[str,
             if ident and ident not in table:
                 table[ident] = (written, str(row.get("base_url") or "").strip().rstrip("/"))
         memo["sources"] = table
-    return table.get(entry)
+    found = table.get(entry)
+    return found if found is not None else _lane_source(entry)
+
+
+def _aux_rows(config: dict) -> List[dict]:
+    """1.9.0.9: the ``auxiliary.<task>`` sections that pin a real provider and model (not "auto"/"main")."""
+    block = config.get("auxiliary")
+    rows = []
+    for section in (block.values() if isinstance(block, dict) else ()):
+        if not isinstance(section, dict):
+            continue
+        provider = str(section.get("provider") or "").strip().lower()
+        model = str(section.get("model") or "").strip().lower()
+        if provider not in ("", "auto", "main") and model not in ("", "auto"):
+            rows.append(section)
+    return rows
+
+
+def _lane_source(entry: str) -> Optional[Tuple[str, str]]:
+    """1.9.0.9: where an entry of a secondary's own list (KAME's lanes.json) is served."""
+    try:
+        from .. import lanes
+
+        return lanes.secondary_source(entry)
+    except Exception:
+        return None
+
+
+def _lane_ladder(origin: str, lane: str) -> List[str]:
+    """1.9.0.9 (RULES P17): a secondary with a model of its own walks [its model] + its own list, kept in KAME
+    (``lanes.py``); never the main model or the main list unless the user wrote them there."""
+    chain_l = _lane_chain(lane)
+    origin = str(origin or "").strip().lower()
+    if not chain_l:
+        return [origin] if origin else []
+    if not origin:
+        return chain_l
+    first = next((entry for entry in chain_l if _same(origin, entry)), origin)
+    return [first] + [entry for entry in chain_l if entry != first]
+
+
+def _lane_chain(lane: str) -> List[str]:
+    try:
+        from .. import lanes
+
+        return list(lanes.secondary_list(lane))
+    except Exception:
+        return []
 
 
 def forget() -> None:
@@ -311,7 +359,7 @@ def primary_identity(home: Optional[Path] = None) -> Optional[str]:
     return read(home)[0]
 
 
-def ladder(origin: str, home: Optional[Path] = None, started_on: str = "") -> List[str]:
+def ladder(origin: str, home: Optional[Path] = None, started_on: str = "", lane: str = "") -> List[str]:
     """The models KAME may use for a reply that STARTS on ``origin``, in order. (1.8.3.1, decisions/0034 D1)
 
     ``ladder(X) = [X] + ([main] + list, in the user's order, X removed)``. For X = the main model this is
@@ -321,6 +369,8 @@ def ladder(origin: str, home: Optional[Path] = None, started_on: str = "") -> Li
     to. With no list known (no list, no config, a config that cannot be read) the ladder is ``[X]``: no
     list means no switch, as before. An empty origin is not a model: the user's order alone.
     """
+    if lane:
+        return _lane_ladder(origin, lane)      # 1.9.0.9 (RULES P17): a secondary's own lane
     home = home if home is not None else _home()
     primary, chain = read(home)
     # 1.9.0.6 (Agent Zero issue #1): a LOCAL main model joins only a reply that started on it; KAME never moves or
@@ -356,17 +406,17 @@ def _primary_is_local(home: Optional[Path]) -> bool:
         return False
 
 
-def after(origin: str, position: str, home: Optional[Path] = None) -> List[str]:
-    """What follows ``position`` in ``ladder(origin)``.
+def after(origin: str, position: str, home: Optional[Path] = None, lane: str = "") -> List[str]:
+    """What follows ``position`` in ``ladder(origin)`` (of the call's ``lane``, 1.9.0.9).
 
     ``[]`` at the last entry. A position the ladder does not hold (a model Hermes landed on by itself)
     starts a ladder of its own: ``ladder(position)[1:]``."""
-    steps = ladder(origin, home)
+    steps = ladder(origin, home, lane=lane)
     position = str(position or "").strip().lower()
     for index, entry in enumerate(steps):
         if position and _same(position, entry):
             return steps[index + 1:]
-    return ladder(position, home, started_on=origin)[1:] if position else steps[1:]
+    return ladder(position, home, started_on=origin, lane=lane)[1:] if position else steps[1:]
 
 
 #: Hermes' own default for ``agent.api_max_retries`` (``hermes_cli/config_defaults.py``).

@@ -54,17 +54,20 @@ HOST_ISOLATION_NOTICE = ("API Rotation needs `plugins.isolation: in_process`; in
                          "own single-key client")
 
 #: What ``/kame``, the panel and the chat line read.
-_STATUS: Dict[str, Any] = {"installed": [], "host_isolation": False}
+_STATUS: Dict[str, Any] = {"installed": [], "host_isolation": False, "home": [], "not_rotated": []}
 
 
 def reset_status() -> None:
     _STATUS["installed"] = []
     _STATUS["host_isolation"] = False
+    _STATUS["home"] = []
+    _STATUS["not_rotated"] = []
 
 
 def status() -> Dict[str, Any]:
     """A copy of what ``register_profiles`` did: names installed, and whether host isolation blocked it."""
-    return {"installed": list(_STATUS["installed"]), "host_isolation": bool(_STATUS["host_isolation"])}
+    return {"installed": list(_STATUS["installed"]), "host_isolation": bool(_STATUS["host_isolation"]),
+            "home": list(_STATUS["home"]), "not_rotated": list(_STATUS["not_rotated"])}
 
 
 # --- finding the facade ------------------------------------------------------------------------------
@@ -156,8 +159,33 @@ def _copy_as(profile: Any, cls: type) -> Any:
 # --- installing --------------------------------------------------------------------------------------
 
 
+def _register_in_home(providers: Any, profile: Any) -> bool:
+    """Register ``profile`` in the bound home's layer. False when this Hermes has no such layer.
+
+    Hermes 1.0.0 (providers/__init__.py, read at 2e0157dd) ships Gemini as a catalog plugin in
+    ``$HERMES_HOME/plugins/google``: its profile lives in the home's own layer, which ``get_provider_profile``
+    reads before the process-wide registry, so a copy registered process-wide is never asked. Hermes puts a
+    registration in that layer while ``_REGISTRATION_TARGET`` holds it (what its own home scan does). Two private
+    names, so ``tools/host_assumptions.py`` checks both on every host update.
+    """
+    layer_of = getattr(providers, "_home_layer", None)
+    target = getattr(providers, "_REGISTRATION_TARGET", None)
+    if not callable(layer_of) or target is None or not hasattr(target, "set"):
+        return False
+    layer = layer_of()
+    if layer is None:
+        return False
+    token = target.set(layer)
+    try:
+        providers.register_provider(profile)
+    finally:
+        target.reset(token)
+    return True
+
+
 def install() -> List[str]:
-    """Register KAME's copy of every bundled rotatable profile. Returns the names registered. Never raises."""
+    """Register KAME's copy of every rotatable profile Hermes resolves (bundled ones process-wide, a home
+    plugin's in that home's layer). Returns the names registered. Never raises."""
     try:
         import providers
 
@@ -175,7 +203,8 @@ def install() -> List[str]:
             # Already a KAME class, from this home's package, a second home's, or the old provider package.
             if type(profile).__name__.startswith("Kame"):
                 continue
-            if providers.provider_source(name) != "bundled":
+            source = providers.provider_source(name)
+            if source not in ("bundled", "user"):
                 continue
             if getattr(profile, "auth_type", "") not in _ROTATABLE_AUTH:
                 continue
@@ -183,15 +212,50 @@ def install() -> List[str]:
                 continue
             if not dataclasses.is_dataclass(profile):
                 continue
-            providers.register_provider(_copy_as(profile, _kame_profile_class(type(profile))))
+            copy = _copy_as(profile, _kame_profile_class(type(profile)))
+            if source == "user":
+                if not _register_in_home(providers, copy):
+                    if name not in _STATUS["not_rotated"]:
+                        _STATUS["not_rotated"].append(name)
+                    logger.warning("kame: %s comes from a plugin in this Hermes home and this Hermes offers no way "
+                                   "to take it over: its keys are not rotated", name)
+                    continue
+                if name not in _STATUS["home"]:
+                    _STATUS["home"].append(name)
+            else:
+                providers.register_provider(copy)
             done.append(name)
         except Exception:
             logger.debug("kame: left %s with Hermes' own profile", name or "?", exc_info=True)
     for name in done:
         if name not in _STATUS["installed"]:
             _STATUS["installed"].append(name)
+        if name in _STATUS["not_rotated"]:
+            _STATUS["not_rotated"].remove(name)
     logger.debug("kame: %d provider profile(s) now ask KAME for a client", len(done))
     return done
+
+
+def ensure() -> List[str]:
+    """Take a home plugin's profile again when Hermes re-imported that plugin (an update of the google plugin
+    rescans the home layer and puts its own profile back). Called at each turn's start: one lookup per name
+    KAME took from the home. Returns the names taken again. Never raises."""
+    names = list(_STATUS["home"])
+    if not names:
+        return []
+    try:
+        import providers
+
+        lost = [n for n in names
+                if not type(providers.get_provider_profile(n)).__name__.startswith("Kame")]
+    except Exception:
+        return []
+    if not lost:
+        return []
+    again = [n for n in install() if n in lost]
+    if again:
+        logger.info("kame: %s was re-imported by Hermes; API Rotation took it again", ", ".join(again))
+    return again
 
 
 def register_profiles() -> List[str]:
@@ -224,9 +288,18 @@ def isolation_notice() -> str:
     return HOST_ISOLATION_NOTICE if _STATUS["host_isolation"] else ""
 
 
+def not_rotated_notice() -> str:
+    """Providers whose profile comes from a plugin in this home that this Hermes gives no way to take over."""
+    names = _STATUS["not_rotated"]
+    if not names:
+        return ""
+    return (f"{', '.join(names)} comes from a plugin in this Hermes home and this Hermes gives API Rotation no way "
+            "to take it over: its keys are NOT rotated (update API Rotation)")
+
+
 def problems() -> List[str]:
     """The notices that mean something does not work (shown as a problem, not a tip)."""
-    return [text for text in (isolation_notice(), old_provider_notice()) if text]
+    return [text for text in (isolation_notice(), old_provider_notice(), not_rotated_notice()) if text]
 
 
 def notices() -> List[str]:

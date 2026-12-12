@@ -46,7 +46,11 @@ SCHEMA = 1
 
 #: Every action this module will carry out. Anything else is reported back as
 #: unknown — including, deliberately, anything to do with keys.
-ACTIONS = ("set", "reset", "reset_all", "clear_pool", "clear_events", "refresh", "forget_busy", "undo_setup")
+ACTIONS = ("set", "reset", "reset_all", "clear_pool", "clear_events", "refresh", "forget_busy", "undo_setup", "lanes")
+
+#: 1.9.0.9 (decisions/0009): what the "lanes" action does, by ``key``. No key (credential) is ever named here.
+LANE_OPS = ("set_secondary", "clear_secondary", "undo_secondary", "no_fallback", "main_list", "main_model", "save_preset",
+            "delete_preset", "apply_preset")
 
 #: The request most recently applied, kept so the panel can tell "saved" from
 #: "still waiting" without polling anything else.
@@ -330,22 +334,8 @@ def _apply(action: str, key: str, value: Any) -> "tuple[bool, str]":
     if action not in ACTIONS:
         return False, f"{action or 'a request with no action'} is not something API Rotation does"
 
-    if action == "forget_busy":
-        # 1.8.2.9 (decisions/0031 2.7): the panel's 'Try this model now'. Applied on the heartbeat,
-        # never on a call; drops one model's busy / slow window and its probe stamp.
-        name = str(key or "").strip()
-        if not name:
-            return False, "forget_busy needs the model it is for"
-        try:
-            from . import facade
-
-            dropped = facade.TRANSPORT.forget_busy(name)
-        except Exception:
-            logger.debug("kame: could not forget a busy window", exc_info=True)
-            return False, "could not clear that model's busy window - see the log"
-        if not dropped:
-            return False, f"{name} is not known busy or slow right now"
-        return True, f"{name} will be asked first on the next reply"
+    if action in ("forget_busy", "lanes"):
+        return _forget_busy(key) if action == "forget_busy" else _lanes(key, value)
 
     if action == "undo_setup":
         # 1.9.0.5 (D1): "Remove API Rotation's keys". Takes back what the plugin put in the pool; for a key
@@ -501,6 +491,52 @@ def _apply(action: str, key: str, value: Any) -> "tuple[bool, str]":
     if not written:
         return True, f"in force now, but not saved: {detail}"
     return True, f"in force now and saved ({detail})"
+
+
+def _forget_busy(key: str) -> "tuple[bool, str]":
+    """1.8.2.9 (decisions/0031 2.7): the panel's 'Try this model now'. Applied on the heartbeat, never on a call;
+    drops one model's busy / slow window and its probe stamp."""
+    name = str(key or "").strip()
+    if not name:
+        return False, "forget_busy needs the model it is for"
+    try:
+        from . import facade
+
+        dropped = facade.TRANSPORT.forget_busy(name)
+    except Exception:
+        logger.debug("kame: could not forget a busy window", exc_info=True)
+        return False, "could not clear that model's busy window - see the log"
+    if not dropped:
+        return False, f"{name} is not known busy or slow right now"
+    return True, f"{name} will be asked first on the next reply"
+
+
+def _lanes(op: str, value: Any) -> "tuple[bool, str]":
+    """1.9.0.9 (decisions/0009, RULES P17): the Fallback tab's edits - a secondary's own list, the per-model "no
+    fallback", the main list (written in Hermes' own ``fallback_providers``, never over a list Hermes changed since
+    the page opened), and KAME's presets. The page reads the result and the new lists from the next snapshot."""
+    from . import lanes
+
+    v = value if isinstance(value, dict) else {}
+    op = str(op or "").strip()
+    if op not in LANE_OPS:
+        return False, f"{op or 'nothing'} is not a fallback-list change API Rotation makes"
+    if op == "main_list":
+        ok, detail, _now = lanes.set_main_list(v.get("rows") or [], v.get("seen"))
+        return ok, detail
+    if op == "main_model":
+        return lanes.set_main_model(v.get("model"), v.get("provider"))
+    if op == "no_fallback":
+        return lanes.set_no_fallback(str(v.get("model") or ""), bool(v.get("on")))
+    if op in ("set_secondary", "clear_secondary", "undo_secondary"):
+        task = str(v.get("task") or "").strip()
+        if op == "set_secondary":
+            return lanes.set_secondary(task, v.get("rows") or [])
+        return lanes.clear_secondary(task) if op == "clear_secondary" else lanes.undo_secondary(task)
+    name = str(v.get("name") or "").strip()
+    if op == "save_preset":
+        return lanes.save_preset(name, v.get("preset"), str(v.get("old_name") or ""))
+    return lanes.delete_preset(name) if op == "delete_preset" else lanes.apply_preset(name)
 
 
 def _forget_one(key: str) -> "tuple[bool, str]":

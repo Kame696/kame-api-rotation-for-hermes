@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.8-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.9-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -591,7 +591,14 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.8</b></summary>
+<summary><b>📣 What's new in 1.9.0.9</b></summary>
+
+**1.9.0.9 — one list per role, and a chip beside the message box.** A background task never moves to your chat's
+fallback list any more: a task with a model of its own gets its own list in the Fallback tab, a task on auto follows
+your chat model. The Fallback tab edits Hermes' own fallback list (the same one `hermes fallback add` edits), a model
+can have fallback off, and presets save your setup. A chip beside the message box shows the live dot and opens each
+role's chain, the fallback switch and your presets; the model pill shows the chain's length. The overview shows which
+model is being called and which just answered. Released with Agent Zero 1.9.0.9.
 
 **1.9.0.8 — one closing row per call.** Two threads ending the same call at once could both write its closing row
 in `calls.jsonl`; now one does. Released with Agent Zero 1.9.0.8 so both versions carry one number; the decision
@@ -956,6 +963,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.0.9** | One list per role | A background task with its own model has its own list (never your chat's); the main list edited here and in Hermes is one list; fallback off per model; presets; a chip beside the message box; calling and answered shown on the rings; help and common questions |
 | **1.9.0.8** | One closing row per call | Two threads ending one call at once write one closing row in `calls.jsonl`; released with Agent Zero 1.9.0.8, so both versions carry one number |
 | **1.9.0.7** | Your whole list, inside API Rotation | One decision for every refusal, shared with the Agent Zero version: a 503 hands the reply to the next model at once (on a model's first 503, one other key of it beside) and the busy one is asked again beside it later; a silent reply is asked again, up to three times; Google's identical-request lock holds one conversation on one provider for 40 s while other providers answer; a spent day moves to the next key at once, that key resting on that model only; the whole list, other providers included, is walked inside API Rotation, so Hermes never spends a switch or shows "Model fallback", and no part of Hermes is replaced; background jobs keep off the chat's quota; the panel says what blocks a waiting reply; the live line says why the reply moved; the transcription language from your messages |
 | **1.9.0.6** | A reply is never ended on you | No "try again": API Rotation never spends Hermes' last model switch and answers with your other models or waits for a key, as long as it takes; calls without streaming wait too; many chats and sub-agents each with their own count and line; a refused request tries your other models; a mistyped model is named once; the live line shows the running time and a pulsing dot; ⓘ How to install or configure in the panel |

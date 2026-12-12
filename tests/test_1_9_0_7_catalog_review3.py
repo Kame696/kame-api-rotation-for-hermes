@@ -59,8 +59,10 @@ def _requires(text):
 
 
 def test_the_manifest_bounds_the_hermes_versions():
+    # 1.9.0.9: the request it answers, an upper bound at all, is unchanged; the bound is the next major. <0.27.0 made
+    # Hermes 1.0.0 skip the plugin silently for two days (owner, 2026-12-11: "updates must not destroy my plugin")
     spec = _requires((PACKAGE / "plugin.yaml").read_text(encoding="utf-8"))
-    assert spec == ">=0.21.6,<0.27.0", spec
+    assert spec == ">=0.21.6,<2.0.0", spec
 
 
 def test_the_catalog_entry_says_the_same_bounds():
