@@ -7,7 +7,28 @@ current 1.8.1.x public releases.
 
 ---
 
-## [1.9.0.9] - 2026-12-07 - one list per role, the chip beside the message box, help and the star
+## [1.9.1.0] - 2026-12-13 - the main model comes back, a menu that stays open, true counts
+
+Released together with Agent Zero 1.9.1.0. Five defects of 1.9.0.9, found in the owner's own Hermes.
+
+- **The main model comes back after a busy spell.** After a night of "model overloaded" answers KAME kept the main
+  model off for hours: asking it again beside a reply needed a spare request in the day's budget, and a budget
+  learned too low said there was none. The main model is asked again beside the reply on its normal clock (one
+  request, the reply never waits for it).
+- **The chip's menu stays open while the mouse moves.** Hermes moves the focus to the message box when the mouse
+  moves over it, and the menu closed at the first move, before anything could be clicked. The menu now holds the
+  focus while it is open.
+- **"Next reply" names the model the reply really goes to.** The menu named the first model of the list whose wait
+  was over, while KAME still treated it as busy; it now shows KAME's own choice, and a model KAME holds busy says so.
+  "Nothing has been asked yet" is said only when nothing was.
+- **Every model counts every key of its provider** ("14 of 14 ready", not "11 of 11" when three keys had not been
+  used on that model yet).
+- **No false "plugin off" notice** after the panel sat in the background: a hidden Hermes window still reads the
+  state now and then.
+- **The sidebar button says "API Rotation".** The page it opens keeps the full name, Key-Aware Management Engine -
+  API Rotation.
+
+## [1.9.0.9] - 2026-12-12 - one list per role, the chip beside the message box, help and the star
 
 Released together with Agent Zero 1.9.0.9. The decision core is 1.9.0.7's, unchanged.
 
@@ -38,7 +59,17 @@ Released together with Agent Zero 1.9.0.9. The decision core is 1.9.0.7's, uncha
 - **How to install:** one key per Google project (keys of one project share one quota), the lists per role, and the
   common questions from the issues. A small "⭐ Like it? Star it on GitHub" in this page's header (never on Hermes'
   own screens).
-- Tests: `tests/test_1_9_0_9_lanes.py`, `tests/test_1_9_0_9_ui_lanes.py` (+ `ui_lanes_1909.mjs`).
+- **Runs on Hermes 1.0.0.** The plugin said `requires_hermes <0.27.0`, so Hermes 1.0.0 skipped it; the bound is
+  now the next major (`>=0.21.6,<2.0.0`). Gemini is registered through Hermes' plugin home layer, and the page
+  brings the few style classes the Desktop no longer ships, so an update of Hermes does not change how it looks.
+- **Your keys are counted after a restart.** The header and every row read "0 of 0 keys" or "not used yet" until
+  a model was called; they now show the keys Hermes holds for its provider ("14 of 14 keys ready", "14 ready").
+- **The chip's menu opens on a new chat's first screen too.** Hermes centres the message box there, and the menu
+  opened above the window; it now opens through Hermes' own popover, as Hermes' radio plugin does.
+- **A small gear in the menu** opens this page on its first tab, Overview, and the page's heading spells the name
+  out: Key-Aware Management Engine - API Rotation.
+- Tests: `tests/test_1_9_0_9_lanes.py`, `tests/test_1_9_0_9_ui_lanes.py` (+ `ui_lanes_1909.mjs`),
+  `test_1_9_0_9_keys_after_restart.py`, `test_1_9_0_9_title_gear.py`, `ui_mini_menu_1909.mjs`.
 
 ## [1.9.0.8] - 2026-12-07 - one closing row per call
 

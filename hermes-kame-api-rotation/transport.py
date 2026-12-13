@@ -3896,6 +3896,26 @@ class KameTransport:
 
         return {"hour": pack(hour), "since_start": pack(list(self._speed_total))}
 
+    def note_chat_cands(self, cands: Any, stats: Any, ledger: Any) -> None:
+        """1.9.1.0 defect E: a chat call's candidates, kept for ``next_model_view``."""
+        self._chat_cands = (list(cands), stats, ledger)
+
+    def next_model_view(self) -> Optional[str]:
+        """1.9.1.0 defect E: the entry the decision core would start the next chat reply on (``decide.next_lead`` over
+        the last chat call's candidates); ``None`` before the first chat call or when no model is usable. Never
+        raises."""
+        try:
+            held = getattr(self, "_chat_cands", None)
+            if not held:
+                return None
+            from .core import decide
+
+            cands, stats, ldg = held
+            return decide.next_lead(cands, ldg, stats, ldg.clock())
+        except Exception:
+            logger.debug("kame: could not read the next model", exc_info=True)
+            return None
+
     def busy_view(self, entry: str) -> Dict[str, Any]:
         """What the panel says about one chain entry's busy state (1.8.2.9, decisions/0031 2.6).
 
@@ -3911,8 +3931,10 @@ class KameTransport:
                 return {"busy_until": None, "busy_kind": None, "probe_at": None}
             until = max(u for _k, u in mine)
             busy = [u for k, u in mine if k == "busy"]
+            # 1.9.1.0 defect E: ``marked`` while the core still holds the model busy, its probe due or not (a due
+            # probe's window ends at the publish time, and the panel then read the model as ready)
             return {"busy_until": until, "busy_kind": ("slow" if any(k == "slow" for k, _u in mine) else "busy"),
-                    "probe_at": (min(busy) if busy else None)}
+                    "probe_at": (min(busy) if busy else None), "marked": bool(busy)}
         except Exception:
             return {"busy_until": None, "busy_kind": None, "probe_at": None}
 

@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.9-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.0-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -591,7 +591,12 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.9</b></summary>
+<summary><b>📣 What's new in 1.9.1.0</b></summary>
+
+**1.9.1.0 — the main model comes back, a menu that stays open.** After a busy night the main model is asked again
+beside your replies, so it comes back as soon as it answers. The chip's menu stays open while the mouse moves, its
+"next reply" names the model KAME will really use, every model counts all your keys, and a Hermes window left in the
+background no longer shows a false "plugin off" notice. Released with Agent Zero 1.9.1.0.
 
 **1.9.0.9 — one list per role, and a chip beside the message box.** A background task never moves to your chat's
 fallback list any more: a task with a model of its own gets its own list in the Fallback tab, a task on auto follows
@@ -963,6 +968,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open while the mouse moves; "next reply" is KAME's own choice; every model counts all its provider's keys; no false "plugin off" notice |
 | **1.9.0.9** | One list per role | A background task with its own model has its own list (never your chat's); the main list edited here and in Hermes is one list; fallback off per model; presets; a chip beside the message box; calling and answered shown on the rings; help and common questions |
 | **1.9.0.8** | One closing row per call | Two threads ending one call at once write one closing row in `calls.jsonl`; released with Agent Zero 1.9.0.8, so both versions carry one number |
 | **1.9.0.7** | Your whole list, inside API Rotation | One decision for every refusal, shared with the Agent Zero version: a 503 hands the reply to the next model at once (on a model's first 503, one other key of it beside) and the busy one is asked again beside it later; a silent reply is asked again, up to three times; Google's identical-request lock holds one conversation on one provider for 40 s while other providers answer; a spent day moves to the next key at once, that key resting on that model only; the whole list, other providers included, is walked inside API Rotation, so Hermes never spends a switch or shows "Model fallback", and no part of Hermes is replaced; background jobs keep off the chat's quota; the panel says what blocks a waiting reply; the live line says why the reply moved; the transcription language from your messages |

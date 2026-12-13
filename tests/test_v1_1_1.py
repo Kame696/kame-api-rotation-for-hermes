@@ -1019,8 +1019,10 @@ class TestTheReleaseIsConsistent:
         assert re.search(rf"const SCHEMA = {state.SCHEMA}\b", UI)
 
     def test_the_sidebar_says_the_whole_product_name(self):
+        # 1.9.1.0 (owner point 114): the menu button says only "API Rotation"; the product name stays for the
+        # plugin list and the settings page.
         assert "const PRODUCT = 'KAME API Rotation'" in UI
-        assert "label: PRODUCT" in UI
+        assert "label: NAME, path: ROUTE" in UI
 
     def test_the_panel_imports_nothing_the_loader_would_refuse(self):
         specifiers = set(re.findall(r"""from\s+['"]([^'"]+)['"]""", UI))

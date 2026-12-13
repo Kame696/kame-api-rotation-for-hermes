@@ -240,6 +240,13 @@ class Walk:
             tokens = 0
         self.cs = decide.CallState(conv=decide.conversation_fp(messages), started_at=self.clock(), stream=stream,
                                    aux=aux, max_wait_s=max_wait_s, tokens=tokens)
+        if aux is None:     # 1.9.1.0 defect E: the chat lane's candidates, for the panel's "next reply"
+            note = getattr(transport, "note_chat_cands", None)
+            if callable(note):
+                try:
+                    note(self.cands, self.stats, self.ledger)
+                except Exception:  # noqa: BLE001
+                    pass
         self.first_refusal: Optional[Tuple[BaseException, str, str, Any]] = None
         #: the first refusal of a key or an account in this call (what goes back when no wait can fix it)
         self.first_key_refusal: Optional[Tuple[BaseException, str, str, Any]] = None

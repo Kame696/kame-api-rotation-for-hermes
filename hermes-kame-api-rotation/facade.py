@@ -154,6 +154,16 @@ def _pool_keys(provider: str, base_url: str = "") -> Tuple[List[str], Dict[str, 
 SEEN_POOLS: Dict[str, Dict[str, Any]] = {}
 
 
+def _fingerprints(keys: List[str]) -> List[str]:
+    """The keys' fingerprints (``core.carousel.fingerprint``: six hex of a hash, never key material), sorted."""
+    try:
+        from .core.carousel import fingerprint
+
+        return sorted({fingerprint(k) for k in keys if k})
+    except Exception:  # pragma: no cover - a readout
+        return []
+
+
 def _note_shape(provider: str, rows: List[Any], keys: List[str]) -> None:
     try:
         if not rows and not keys:
@@ -171,6 +181,8 @@ def _note_shape(provider: str, rows: List[Any], keys: List[str]) -> None:
             "origin": ", ".join(origins),
             "split": len(keys) > len(rows),
             "at": time.time(),
+            # 1.9.1.0 defect D: the keys' fingerprints (never a key), so every model's pool counts all of them
+            "fps": _fingerprints(keys),
         }
         if len(SEEN_POOLS) > 32:  # pragma: no cover — bounded, never hit
             oldest = min(SEEN_POOLS, key=lambda name: SEEN_POOLS[name]["at"])

@@ -78,7 +78,8 @@ const ROUTE = '/kame'
 const PRODUCT = 'KAME API Rotation'
 /** 1.9.0.3 (C4): what the sentences on screen call the product; PRODUCT stays the title of the page and the plugin. */
 const NAME = 'API Rotation'
-/** 1.9.0.9 (owner, 2026-12-12): the heading of KAME's page spells the name out; the sidebar keeps PRODUCT. */
+/** 1.9.0.9 (owner, 2026-12-12): the heading of KAME's page spells the name out. 1.9.1.0 (owner point 114): the
+ *  sidebar's menu button says NAME. */
 const PAGE_TITLE = 'Key-Aware Management Engine - API Rotation'
 
 /** A small gear (14 px, the line icons' stroke), for the mini menu's way to KAME's page. */
@@ -776,6 +777,16 @@ async function request(action, key = '', value = null) {
 /** The one live timer, so a second `register()` cannot add a second reader. */
 let activeTimer = null
 
+/** 1.9.1.0 defect C (owner point 112): a hidden window still reads now and then. Each read tells the backend that the
+ *  Desktop plugin is on; with none for `DESKTOP_READ_FRESH_S` (600 s, chat_line.py) the backend posts "Turn on API
+ *  Rotation in Capabilities -> Plugins", which his window showed while KAME was on, after it had been hidden. */
+const HIDDEN_READ_MS = 120000
+
+/** Whether this tick reads: always when the window is shown, every HIDDEN_READ_MS when it is hidden. */
+function readsNow(visible, lastReadAt, now) {
+  return visible || !lastReadAt || now - lastReadAt >= HIDDEN_READ_MS
+}
+
 /** Start the tick. Returns a disposer, so a reload of this plugin leaves no
  *  timer behind. */
 function startReading() {
@@ -796,10 +807,11 @@ function startReading() {
 
     $now.set(Date.now())
 
-    // A hidden window has nothing to render, and the reading is worthless the
-    // moment it comes back anyway — but the clock keeps running so the first
-    // frame after a focus is already correct.
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    // A hidden window has nothing to render, but the clock keeps running so the
+    // first frame after a focus is already correct, and a slow read goes on so
+    // the backend knows the panel is on (readsNow, defect C).
+    const visible = typeof document === 'undefined' || document.visibilityState === 'visible'
+    if (!readsNow(visible, lastReadAt, Date.now())) {
       return
     }
 
@@ -812,6 +824,7 @@ function startReading() {
     }
 
     reading = true
+    lastReadAt = Date.now()
 
     // Returned so a caller that wants to wait for this read can.
     return readSnapshot().finally(() => {
@@ -820,6 +833,7 @@ function startReading() {
   }
 
   let reading = false
+  let lastReadAt = 0
 
   tick()
 
@@ -1116,6 +1130,15 @@ function useChipId(kind) {
   return id
 }
 
+/** 1.9.1.0 (owner point 112): the menu takes the focus when it opens, on its own box (not its first button, so no
+ *  focus ring shows). Hermes 1.0.0 gives the composer's text box the focus on every mouse move over the composer
+ *  unless the focus is inside a dialog or popper; with the focus left on the chip, the first real mouse move closed
+ *  the menu (tests/ui_menu_focus_1910.mjs). */
+function menuOpenFocus(event) {
+  event.preventDefault()
+  event.currentTarget?.focus?.({ preventScroll: true })
+}
+
 /** The chip's button with its tooltip, and the menu: `[tooltip+button, menu]` for the chip's span. */
 function chipWithMenu(id, open, snap, label, button) {
   if (!HOST_POPOVER) {
@@ -1133,7 +1156,7 @@ function chipWithMenu(id, open, snap, label, button) {
             {
               align: 'end',
               className: 'w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none',
-              onOpenAutoFocus: event => event.preventDefault(),
+              onOpenAutoFocus: menuOpenFocus,
               side: 'top',
               sideOffset: 6,
               variant: 'menu'
@@ -1604,6 +1627,7 @@ const PANEL_READS = [
   'fallback.entries[].busy_kind',
   'fallback.entries[].busy_until',
   'fallback.entries[].identity',
+  'fallback.entries[].marked',
   'fallback.entries[].probe_at',
   'fallback.missing',
   'fallback.state',
@@ -1612,6 +1636,7 @@ const PANEL_READS = [
   'lifetime.replies',
   'lifetime.saved',
   'lifetime.since',
+  'next_model',
   'pools[].daily_limit',
   'pools[].daily_scope',
   'pools[].healthy',
@@ -1702,6 +1727,23 @@ function untilEpoch(epoch, nowMs) {
 }
 
 /** The pool a list entry (or an activity identity) belongs to: KAME suffixes some identities. */
+/** 1.9.1.0 defect E (owner point 112): the model the next chat reply starts on. The backend's `next_model` is the
+ *  decision core's own rank; an older backend has none, and the first pooled model that reads good is taken (a model
+ *  the core still holds busy reads busy: `modelState`, `marked`). `undefined` when no model is usable. */
+function nextReplyOf(snap, models, nowMs) {
+  const named = String(snap?.next_model || '').toLowerCase()
+
+  if (named) {
+    // the core names a chain entry in lower case (core/walk.py); KAME may add a region to an identity
+    const same = id => id === named || id.startsWith(`${named}:`) || named.startsWith(`${id}:`)
+    const hit = models.find(m => same(String(m.identity || '').toLowerCase()))
+
+    if (hit) return hit
+  }
+
+  return models.find(model => model.pool && modelState(model, snap, nowMs).tone === 'good')
+}
+
 function poolOf(snap, identity) {
   return (snap?.pools ?? []).find(
     pool => pool.identity === identity || pool.identity.startsWith(`${identity}:`) || identity?.startsWith(`${pool.identity}:`)
@@ -1813,12 +1855,12 @@ function keyCounts(pool) {
 function oneCount(snap, nowMs) {
   const totals = snap?.totals ?? {}
   const models = snap?.installed ? ringModels(snap).main : []
-  const usable = models.find(model => model.pool && modelState(model, snap, nowMs).tone === 'good')
+  const usable = nextReplyOf(snap, models, nowMs)
 
-  if (usable) {
-    const counts = keyCounts(usable.pool)
+  if (usable?.pool) {
+    const { ready, total } = poolKeyCount(usable.pool, snap, usable.identity)
 
-    return { model: usable.identity, ready: counts.r + counts.f, total: usable.pool.keys ?? 0 }
+    return { model: usable.identity, ready, total }
   }
 
   // 1.9.0.9: no pool row yet (just restarted, nothing asked) but the binding already saw the keys: count those, less
@@ -1875,6 +1917,12 @@ function modelState(model, snap, nowMs) {
             ? `overloaded (the provider said so) — asked again in ${duration(again)}`
             : 'overloaded (the provider said so) — asked again soon'
         }
+  }
+
+  if (entry?.marked) {
+    // 1.9.1.0 defect E: the core still holds it busy (its wait is over, it is not asked until a probe or a leg
+    // asks it). Not a warning: a list model may stay so for days, until a reply needs it.
+    return { tone: 'quiet', word: 'busy earlier — asked again before it is used' }
   }
 
   const counts = keyCounts(pool)
@@ -1935,7 +1983,8 @@ function nowSentences(snap, nowMs) {
   const activity = snap?.activity
   const entries = snap?.fallback?.entries ?? []
   const models = ringModels(snap).main
-  const usable = models.find(model => model.pool && modelState(model, snap, nowMs).tone === 'good')
+  const usable = nextReplyOf(snap, models, nowMs)
+  const usableKeys = usable?.pool ? poolKeyCount(usable.pool, snap, usable.identity) : null
   const first = models[0]
 
   // -- line 1: what is happening --------------------------------------------------------
@@ -1943,7 +1992,8 @@ function nowSentences(snap, nowMs) {
   // Nothing has been asked yet (first run): not a fault, so it must not read like one.
   const untouched = models.every(model => !model.pool)
   let line1 = usable
-    ? `Ready — your next reply goes to ${modelOnly(usable.identity)} (${keyCounts(usable.pool).r + keyCounts(usable.pool).f} of ${usable.pool.keys} keys ready).`
+    ? `Ready — your next reply goes to ${modelOnly(usable.identity)}` +
+      (usableKeys ? ` (${usableKeys.ready} of ${usableKeys.total} keys ready).` : '.')
     : untouched
       ? `Ready — nothing has been asked yet.${first ? ` Your first reply goes to ${modelOnly(first.identity)}.` : ''}`
       : 'Nothing is ready right now — see the models below.'
@@ -2018,7 +2068,7 @@ function nowSentences(snap, nowMs) {
     line2 = 'API Rotation is loaded but not rotating — see the note below.'
     tone = 'warn'
   } else if (models.length && !usable && !untouched) {
-    const everyoneBusy = models.every(model => model.pool && untilEpoch(model.entry?.busy_until, nowMs))
+    const everyoneBusy = models.every(model => model.pool && (untilEpoch(model.entry?.busy_until, nowMs) || model.entry?.marked))
 
     line2 = everyoneBusy
       ? 'Every model is busy — API Rotation keeps asking, your best first, until one answers.'
@@ -6295,6 +6345,19 @@ function providerKeysOf(snap, identity) {
   return total > 0 ? { ready: Math.max(0, total - (Number(row?.benched) || 0)), total } : null
 }
 
+/** 1.9.1.0 defect D (owner point 112): a model's keys, ready and total. Its pool lists only the keys KAME has used on
+ *  it (his hydrogen: 11 of his 14), so a provider key it has not used yet counts as ready (`credentials.providers`;
+ *  tests/ui_key_count_1910.mjs). With no provider count known, the pool alone, as before. */
+function poolKeyCount(pool, snap, identity) {
+  const counts = keyCounts(pool)
+  const poolTotal = pool?.keys ?? 0
+  const known = providerKeysOf(snap, identity)
+  const unseen = known ? Math.max(0, known.total - poolTotal) : 0
+  const unseenReady = known ? Math.max(0, unseen - (known.total - known.ready)) : 0
+
+  return { counts, ready: counts.r + counts.f + unseenReady, total: poolTotal + unseen }
+}
+
 /** One model's status, on the right of its row: `{ text, tone }`. Words of PLAN_1.8.3.1 D3. */
 function chipRowStatus(model, snap, nowMs) {
   const { entry, pool } = model
@@ -6323,9 +6386,11 @@ function chipRowStatus(model, snap, nowMs) {
         }
   }
 
-  const counts = keyCounts(pool)
-  const ready = counts.r + counts.f
-  const total = pool.keys ?? 0
+  if (entry?.marked) {
+    return { text: 'busy earlier · asked again before it is used', tone: 'quiet' }   // 1.9.1.0 defect E
+  }
+
+  const { counts, ready, total } = poolKeyCount(pool, snap, model.identity)
   const refused = counts.x + counts.o
 
   if (!ready && total) {
@@ -6362,7 +6427,8 @@ function chipPopoverModel(snap, nowMs) {
   const said = nowSentences(snap, nowMs)
   const all = snap?.installed ? ringModels(snap).main : []
   const hasList = (snap?.fallback?.entries ?? []).length > 0
-  const usable = all.find(model => model.pool && modelState(model, snap, nowMs).tone === 'good')
+  const usable = nextReplyOf(snap, all, nowMs)
+  const untouched = all.every(model => !model.pool)
   const inUse = activity?.identity ? poolOf(snap, activity.identity)?.identity : null
   const stale = ageSeconds(snap, nowMs) > STALE_AFTER_S
   let sentence
@@ -6377,8 +6443,10 @@ function chipPopoverModel(snap, nowMs) {
     sentence = liveLineText(activity, activity.kind === 'waiting' ? untilEpoch((snap.updated_at ?? 0) + (activity.eta_s ?? 0), nowMs) : null, elapsedOf(activity, nowMs))
   } else if (usable) {
     sentence = `Ready - next reply: ${modelOnly(usable.identity)}`
-  } else {
+  } else if (untouched) {
     sentence = 'Ready - nothing has been asked yet'
+  } else {
+    sentence = 'Every model is busy or resting - see the list below'
   }
 
   const speed = SPEED_LABEL[snap?.speed?.mode]
@@ -6994,7 +7062,8 @@ export default {
         id: 'nav',
         area: SIDEBAR_NAV_AREA,
         order: 60,
-        data: { codicon: 'sync', label: PRODUCT, path: ROUTE }
+        // 1.9.1.0 (owner point 114): the menu button says only API Rotation; inside, the page spells the name out.
+        data: { codicon: 'sync', label: NAME, path: ROUTE }
       },
       {
         id: 'open',
@@ -7013,7 +7082,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { menuOpenFocus, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

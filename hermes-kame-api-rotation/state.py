@@ -278,6 +278,7 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
                 "busy_until": busy.get("busy_until"),
                 "busy_kind": busy.get("busy_kind"),
                 "probe_at": busy.get("probe_at"),
+                "marked": bool(busy.get("marked")),
                 "keys": row["keys"] if row else None,
                 "healthy": row["healthy"] if row else None,
                 "soonest_s": row["soonest_s"] if row else None,
@@ -365,6 +366,16 @@ def _speed_view(binding: Any = None) -> Dict[str, Any]:
     except Exception:
         logger.debug("kame: could not build the speed view", exc_info=True)
         return {"mode": "adaptive", "cap_pct": 10, "paused_until": {}}
+
+
+def _next_model(binding: Any = None) -> Optional[str]:
+    """1.9.1.0 defect E: the transport's ``next_model_view`` (the core's rank), or None. Never raises."""
+    try:
+        view = getattr(binding, "next_model_view", None)
+        return view() if callable(view) else None
+    except Exception:
+        logger.debug("kame: could not read the next model", exc_info=True)
+        return None
 
 
 def _quota_use_view(binding: Any = None) -> Dict[str, Any]:
@@ -477,6 +488,42 @@ def _pool_rows() -> List[Dict[str, Any]]:
     return rows
 
 
+def _with_unused_keys(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """1.9.1.0 defect D (owner point 112): a model's pool lists only the keys KAME has used on it (his hydrogen: 11 of
+    his 14 Gemini keys), and every screen reads the pools. The provider's other keys (their fingerprints, from the
+    credential pool Hermes last handed over: ``facade.SEEN_POOLS``) join each of its models' rows as ready. A key
+    counts once in ``_totals`` (by fingerprint). Never raises; rows of a provider never seen stay as they are."""
+    try:
+        from . import facade
+
+        seen = {str(p).lower(): list(v.get("fps") or []) for p, v in dict(facade.SEEN_POOLS).items()}
+    except Exception:
+        return rows
+    # Gemini's quota is per model and per key (RULES F1, F2, F6): a key's day and minute on a model it has not used are
+    # untouched, so it is ready there; a key refused as a credential (x) or out of rotation (o) is so for every model
+    wide = {s[0]: list(s) for row in rows for s in (row.get("key_states") or []) if len(s) > 1 and s[1] in ("x", "o")}
+    for row in rows:
+        try:
+            _add_keys(row, seen.get(str(row.get("identity", "")).split(":", 1)[0].lower()) or [], wide)
+        except Exception:
+            logger.debug("kame: could not add a pool's unused keys", exc_info=True)
+    return rows
+
+
+def _add_keys(row: Dict[str, Any], fps: List[str], wide: Dict[str, List[Any]]) -> None:
+    """One pool row of ``_with_unused_keys``: the provider's keys it does not hold join it, ready unless the key is
+    refused or out of rotation everywhere (``wide``)."""
+    held = {s[0] for s in row.get("key_states") or []}
+    extra = [wide.get(fp) or [fp, "r", None, ""] for fp in fps if fp not in held]
+    if not extra:
+        return
+    ready = sum(1 for s in extra if s[1] == "r")
+    row["key_states"] = sorted(list(row.get("key_states") or []) + extra, key=lambda s: s[0])
+    row["keys"] = int(row.get("keys", 0)) + len(extra)
+    row["healthy"] = int(row.get("healthy", 0)) + ready
+    row["resting"] = int(row.get("resting", 0)) + len(extra) - ready
+
+
 def _totals(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """One pair of numbers for the status bar, across every pool.
 
@@ -558,7 +605,7 @@ def _reply_rows(binding: Any) -> List[Dict[str, Any]]:
 
 def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The whole document. Pure — builds, never writes."""
-    rows = _pool_rows()
+    rows = _with_unused_keys(_pool_rows())     # 1.9.1.0 defect D
     credentials = _credential_rows()
     counters = {
         "calls": int(getattr(binding, "calls", 0) or 0),
@@ -681,6 +728,8 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         # 1.8.2.9 (decisions/0031 J5): what the speed mode has really cost, and where Faster is
         # stepped back. Counters and epoch deadlines: they change only when a call does.
         "speed": _speed_view(binding),
+        # 1.9.1.0 defect E: the model the decision core would start the next chat reply on (None: not known yet)
+        "next_model": _next_model(binding),
         # 1.8.2.9 (decisions/0032 A7): requests per model over the last day, chat vs background jobs.
         "quota_use": _quota_use_view(binding),
         # 1.2.0. The shelves the rows above are sorted onto, titled and

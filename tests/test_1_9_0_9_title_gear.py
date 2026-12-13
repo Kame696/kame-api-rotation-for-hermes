@@ -8,8 +8,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "hermes-kame-api-rotation" / "de
 def test_the_page_heading_is_the_full_name():
     assert "const PAGE_TITLE = 'Key-Aware Management Engine - API Rotation'" in SOURCE
     assert "key: 'name' }, PAGE_TITLE)" in SOURCE
-    # the sidebar and the plugin list keep the short name
-    assert "label: PRODUCT, path: ROUTE" in SOURCE
+    # the plugin list keeps the short name (the sidebar button: test_1_9_1_0_menu_name.py, owner point 114)
     assert "const PRODUCT = 'KAME API Rotation'" in SOURCE
 
 

@@ -1,5 +1,5 @@
 name: hermes-kame-api-rotation
-version: "1.9.0.9"
+version: "1.9.1.0"
 # 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): the Hermes versions this build was checked on, an upper bound
 # included; the catalog entry says the same. 1.9.0.9: checked on Hermes 1.0.0 (2e0157dd, 2026-12-11), where the
 # old bound <0.27.0 made Hermes skip the whole plugin from 2026-12-09, silently. The bound is the next major: a
