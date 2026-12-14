@@ -7,6 +7,13 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.2] - 2026-12-14 - Agent Zero's mini menu says what the Overview says
+
+Released together with Agent Zero 1.9.1.2. No change in this port: the same number in both (Hermes' menu already
+showed a model held busy as "busy earlier").
+
+---
+
 ## [1.9.1.1] - 2026-12-13 - an empty answer moves on, speed remembered, a clearer menu
 
 Released together with Agent Zero 1.9.1.1.

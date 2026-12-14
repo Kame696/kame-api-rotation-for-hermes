@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.2-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -591,7 +591,9 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.1</b></summary>
+<summary><b>📣 What's new in 1.9.1.2</b></summary>
+
+**1.9.1.2** carries Agent Zero's mini menu fix under the same number; nothing changes in this port.
 
 **1.9.1.1 — an empty answer moves on, speed remembered, a clearer menu.** A model that answers with nothing is
 passed over at once for the next model of your list, and waits behind in that conversation for a while. A model's
@@ -974,6 +976,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.2** | Same number as Agent Zero | No change in this port (Agent Zero's mini menu fix). |
 | **1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; Speed is one switch, "Save requests" |
 | **1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open while the mouse moves; "next reply" is KAME's own choice; every model counts all its provider's keys; no false "plugin off" notice |
 | **1.9.0.9** | One list per role | A background task with its own model has its own list (never your chat's); the main list edited here and in Hermes is one list; fallback off per model; presets; a chip beside the message box; calling and answered shown on the rings; help and common questions |
