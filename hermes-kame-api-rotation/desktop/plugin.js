@@ -2084,7 +2084,7 @@ function nowSentences(snap, nowMs) {
     line2 = `${count(counts.today, 'key is', 'keys are')} out of quota for today — the others carry on.`
     tone = 'warn'
   } else if (paused) {
-    line2 = `Faster is paused on ${modelOnly(paused[0])} for ${duration(paused[1] - nowSec)} — a key hit a rate limit.`
+    line2 = `Backup requests are paused on ${modelOnly(paused[0])} for ${duration(paused[1] - nowSec)} — a key hit a rate limit.`
     tone = 'warn'
   }
 
@@ -2236,18 +2236,18 @@ function sideJobsLine(share, identity) {
 }
 
 /** One model as a ring: one segment per key. The SVG is decoration; the button carries the words. */
-function PoolRing({ model, snap, open, onToggle }) {
-  const now = useValue($now)
-  const sideLine = sideJobsLine(quotaShare(useValue($snapshot), now), model.identity)
+/** 1.9.1.1 (owner point 121): one model's ring as the Overview draws it - a segment per key, the halo while it is
+ *  asked (pulsing), green just after it answered, dashed while busy - for the Overview and the mini menu alike.
+ *  `size` is the svg's size class. Returns { svg, answering, answered }. */
+function ringArt(model, snap, now, size) {
+  const small = !model.rank
   const segments = ringSegments(model.pool?.key_states ?? [])
   const counts = keyCounts(model.pool)
-  const state = modelState(model, snap, now)
   const answering =
     Boolean(snap?.activity?.identity) && poolOf(snap, snap.activity.identity)?.identity === model.pool?.identity
   const entry = model.entry
   const busy = untilEpoch(entry?.busy_until, now)
   const total = model.pool?.keys ?? 0
-  const small = !model.rank
   const marks = []
 
   const arcs = segments.map((segment, index) => {
@@ -2315,25 +2315,11 @@ function PoolRing({ model, snap, open, onToggle }) {
         })
       : null
 
-  return h(
-    'button',
-    {
-      'aria-expanded': open,
-      'aria-label': ringAria(model, snap, now),
-      className: cn(
-        'flex flex-col items-center gap-1 rounded-lg border p-2 text-center transition-colors',
-        small ? 'w-28' : 'w-40',
-        open ? 'border-(--ui-stroke-secondary) bg-(--ui-bg-quinary)' : 'border-transparent hover:bg-(--ui-bg-quinary)/50'
-      ),
-      key: model.identity,
-      onClick: onToggle,
-      type: 'button'
-    },
-    h(
+  const svg = h(
       'svg',
       {
         'aria-hidden': 'true',
-        className: cn('text-(--ui-text-primary)', small ? 'size-20' : 'size-28', !model.pool && 'opacity-50'),
+        className: cn('text-(--ui-text-primary)', size ?? (small ? 'size-20' : 'size-28'), !model.pool && 'opacity-50'),
         key: 'ring',
         viewBox: '0 0 100 100'
       },
@@ -2351,7 +2337,33 @@ function PoolRing({ model, snap, open, onToggle }) {
       model.pool
         ? h('text', { fill: 'currentColor', fontSize: 9, key: 'total', opacity: 0.6, textAnchor: 'middle', x: 50, y: 69 }, `/${total}`)
         : null
-    ),
+    )
+
+  return { answered, answering, svg }
+}
+
+function PoolRing({ model, snap, open, onToggle }) {
+  const now = useValue($now)
+  const sideLine = sideJobsLine(quotaShare(useValue($snapshot), now), model.identity)
+  const state = modelState(model, snap, now)
+  const small = !model.rank
+  const { answered, answering, svg } = ringArt(model, snap, now)
+
+  return h(
+    'button',
+    {
+      'aria-expanded': open,
+      'aria-label': ringAria(model, snap, now),
+      className: cn(
+        'flex flex-col items-center gap-1 rounded-lg border p-2 text-center transition-colors',
+        small ? 'w-28' : 'w-40',
+        open ? 'border-(--ui-stroke-secondary) bg-(--ui-bg-quinary)' : 'border-transparent hover:bg-(--ui-bg-quinary)/50'
+      ),
+      key: model.identity,
+      onClick: onToggle,
+      type: 'button'
+    },
+    svg,
     h(
       'span',
       { className: 'text-xs font-medium break-all text-(--ui-text-primary)', key: 'name', title: model.identity },
@@ -2705,8 +2717,8 @@ const MOVE_ICON = { gave_up: '■', handover: '→', surfaced: '!', switch: '↻
  * none. Pure; exported for the node checks.
  */
 function speedCostParts(speed) {
-  // Saver by its label: the page spells no stored value of its own (test_v1_2_0, the shelf ids)
-  if (!speed || SPEED_LABEL[speed.mode] === 'Saver' || !speed.hour) return null
+  // "Save requests" on, by its label: the page spells no stored value of its own (test_v1_2_0, the shelf ids)
+  if (!speed || SPEED_LABEL[speed.mode] === 'Saving requests' || !speed.hour) return null
 
   const hour = speed.hour
   const sinceStart = speed.since_start
@@ -3305,6 +3317,32 @@ function StringSetting({ setting, busy, quick, row }) {
           },
           'Reset'
         )
+
+  // 1.9.1.1 (owner points 124, 125; mockup audit/2026-12-13-1.9.1.1-mockups): a choice the plugin shows as one switch
+  // (`settings.SWITCH`: [value when on, value when off]) - Speed became "Save requests (one at a time)", off by default
+  if (Array.isArray(setting.switch) && setting.switch.length === 2) {
+    const [onValue, offValue] = setting.switch
+    const on = draft === onValue
+
+    return h(SettingShell, {
+      control: [
+        h(Switch, {
+          'aria-label': setting.title,
+          checked: on,
+          disabled: busy,
+          key: 'switch',
+          onCheckedChange: next => send(next ? onValue : offValue)
+        }),
+        reset
+      ],
+      error,
+      quick,
+      row,
+      footnote: !on && setting.choice_footnote ? setting.choice_footnote : '',
+      note: setting.choice_help?.[draft] ?? '',
+      setting
+    })
+  }
 
   if (Array.isArray(setting.choices) && setting.choices.length) {
     return h(SettingShell, {
@@ -5376,7 +5414,7 @@ const GUIDE_STEPS = [
   {
     title: '5 · Choose how it behaves (optional)',
     lines: [
-      'Overview → Quick controls: Speed (Saver · Balanced · Faster) and Fallback. Everything else is already tuned; it lives in Settings.',
+      'Overview → Quick controls: Save requests (one at a time) and Fallback. Everything else is already tuned; it lives in Settings.',
       'The chip beside the message box opens a small menu: each role with its chain, the fallback switch and your presets.',
       'Check it any time with /kame (what it is doing) and /kame doctor (is anything only you can fix?).',
       'Turn it off without uninstalling: the first switch in Settings, or KAME_ROTATION_DISABLED=1.'
@@ -6329,7 +6367,8 @@ function replyFromRow(row) {
   return { kind: 'answered', model, seconds }
 }
 
-const SPEED_LABEL = { adaptive: 'Balanced', max: 'Faster', off: 'Saver' }
+// 1.9.1.1 (owner points 124, 125): Speed is one switch, "Save requests"; only that mode is named on the keys line
+const SPEED_LABEL = { off: 'Saving requests' }
 
 /** How many models and replies the popover lists. */
 const CHIP_MODELS_MAX = 6
@@ -6452,7 +6491,7 @@ function chipPopoverModel(snap, nowMs) {
   const speed = SPEED_LABEL[snap?.speed?.mode]
   const one = oneCount(snap, nowMs)
   const keysLine = one.total
-    ? `${one.ready} of ${one.total} keys ready${speed ? ` · Speed: ${speed}` : ''}`
+    ? `${one.ready} of ${one.total} keys ready${speed ? ` · ${speed}` : ''}`
     : 'No pooled key has been used yet'
 
   const models = all.slice(0, CHIP_MODELS_MAX).map(model => {
@@ -6584,6 +6623,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     return {
       identity: model.identity,
       index,
+      model,                 // 1.9.1.1 (owner point 121): the render draws the Overview's ring of it (ringArt)
       name: modelOnly(model.identity),
       noFallback: noFallback.has(String(model.identity).toLowerCase()),
       status: short,
@@ -6622,6 +6662,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     mainCount: mainRows.length,
     preset: lanes ? (lanes.presets.find(p => p.active) ?? {}).name ?? '' : '',
     presets: lanes ? lanes.presets : [],
+    replies: menuReplies(snap),
     rows: lane === 'aux' ? auxRows : mainRows,
     sentence: base.sentence.replace(/^Ready - next reply: /, 'Ready, next reply: '),
     stale: base.stale,
@@ -6630,6 +6671,29 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     version: snap?.version ? String(snap.version) : '',
     retired: base.retired
   }
+}
+
+/** 1.9.1.1 (owner point 119): the menu's "Last replies" - the clock, the model, the model it answered for, the first
+ *  word and the total (or why there was no answer). The newest first, up to MENU_REPLIES_MAX. Pure. */
+const MENU_REPLIES_MAX = 4
+
+function menuReplies(snap) {
+  const secs = v => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))
+
+  return (snap?.replies ?? []).slice(0, MENU_REPLIES_MAX).map(row => {
+    const first = secs(row.first_s)
+    const total = secs(row.total_s)
+
+    return {
+      failed: Boolean(row.failed),
+      forName: row.for ? shownName(String(row.for)) : '',
+      model: shownName(String(row.model ?? '')),
+      time: typeof row.at === 'number' ? clockTime(row.at) : '',
+      times: row.failed
+        ? String(row.reason || 'no answer')
+        : [first === null ? '' : first.toFixed(1), total === null ? '' : `${total.toFixed(1)} s`].filter(Boolean).join(' / ')
+    }
+  })
 }
 
 /** A small ring for the popover: one arc per key, the page's colours. */
@@ -6934,6 +6998,7 @@ function KameChipPopover({ inPortal = false, snap }) {
               row.index != null
                 ? h('span', { className: cn('w-3 shrink-0 text-right tabular-nums', row.index === 0 ? 'text-amber-500' : 'text-(--ui-text-quaternary)'), key: 'n' }, String(row.index))
                 : null,
+              row.model ? ringArt(row.model, snap, now, 'size-7 shrink-0').svg : null,
               h(
                 'span',
                 { className: cn('flex-1 truncate', row.index != null ? 'font-mono text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'), key: 'name', style: { minWidth: '7rem' } },
@@ -6945,6 +7010,32 @@ function KameChipPopover({ inPortal = false, snap }) {
           )
         : [h('p', { className: 'text-(--ui-text-quaternary)', key: 'none' }, view.lane === 'aux' ? 'No background job found.' : 'No model yet.')])
     ),
+    view.replies.length
+      ? h(
+          'div',
+          { className: 'mt-3 border-t border-(--ui-stroke-tertiary) pt-3', key: 'replies' },
+          h(
+            'p',
+            { className: 'text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' },
+            'Last replies ',
+            h('span', { className: 'normal-case tracking-normal font-normal', key: 'n' }, '· first word / total')
+          ),
+          ...view.replies.map((r, index) =>
+            h(
+              'div',
+              { className: 'mt-1 flex items-baseline gap-2', key: index },
+              h('span', { className: 'shrink-0 font-mono text-(--ui-text-quaternary)', key: 't' }, r.time),
+              h(
+                'span',
+                { className: 'min-w-0 flex-1 truncate font-mono text-(--ui-text-primary)', key: 'm' },
+                r.model,
+                r.forName ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'f' }, ` ↩ ${r.forName}`) : null
+              ),
+              h('span', { className: cn('shrink-0 tabular-nums', r.failed ? 'text-destructive' : 'text-(--ui-text-secondary)'), key: 's' }, r.times)
+            )
+          )
+        )
+      : null,
     view.presets.length
       ? h(
           'div',
@@ -7082,7 +7173,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { menuOpenFocus, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { menuOpenFocus, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

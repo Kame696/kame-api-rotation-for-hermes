@@ -785,6 +785,24 @@ class Walk:
             self._health_bad(e)
         return r
 
+    def empty(self, e: Optional[_Entry], key: str) -> None:
+        """1.9.1.1 K1 (owner point 117): the winner ended with nothing at all. The core learns it as Agent Zero's walk
+        already told it: the call moves to the next usable model at once and the model waits behind in this
+        conversation (``decide.Ledger.empty``). With no other key the walk may use, the key stays allowed (the port's
+        empty budget bounds it): never a wait with nothing to ask. Never raises."""
+        if e is None:
+            return
+        try:
+            from .carousel import fingerprint
+            fp = fingerprint(key)
+            self.cs.refused(decide.Refusal(decide.EMPTY, e.entry, fp, self.clock()))
+            self._note_call_bad()
+            if not self._any_free():
+                self.cs.bad_keys.discard((e.entry, fp))
+                self._call_bad.discard((e.entry, fp))
+        except Exception:  # noqa: BLE001
+            logger.debug("kame: could not note an empty answer", exc_info=True)
+
     def _health_bad(self, e: _Entry) -> None:
         """A busy or dead sign in the model's record (the panel's and the next calls' order). Never raises."""
         try:

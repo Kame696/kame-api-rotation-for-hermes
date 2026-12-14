@@ -57,7 +57,7 @@ import json
 import logging
 import os
 import time
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +117,56 @@ def _ms(seconds: Optional[float]) -> Optional[int]:
     return int(round(value * 1000.0))
 
 
+#: 1.9.1.1 K4: the usage fields a row may carry (``usage_fields`` reads them off a chunk or an answer).
+USAGE_FIELDS = ("tokens_in", "tokens_cached", "tokens_thought", "tokens_out", "finish")
+
+
+def _field(obj: Any, name: str) -> Any:
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
+
+
+def _count(value: Any) -> Optional[int]:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _put_usage(row: Dict[str, Any], usage: Optional[Dict[str, Any]]) -> None:
+    """K4: the known usage fields into ``row``; anything else (never text) is left out."""
+    for name, value in (usage or {}).items():
+        if name in USAGE_FIELDS and value is not None:
+            row[name] = value
+
+
+def usage_fields(payload: Any) -> Dict[str, Any]:
+    """1.9.1.1 K4: the usage an OpenAI-shaped chunk or answer carries (``usage.prompt_tokens``, its
+    ``prompt_tokens_details.cached_tokens``, ``completion_tokens_details.reasoning_tokens``, ``completion_tokens``)
+    and its first choice's ``finish_reason``; only the fields it has. Object or dict; never raises."""
+    out: Dict[str, Any] = {}
+    try:
+        usage = _field(payload, "usage")
+        if usage is not None:
+            for name, value in (
+                    ("tokens_in", _field(usage, "prompt_tokens")),
+                    ("tokens_cached", _field(_field(usage, "prompt_tokens_details"), "cached_tokens")),
+                    ("tokens_thought", _field(_field(usage, "completion_tokens_details"), "reasoning_tokens")),
+                    ("tokens_out", _field(usage, "completion_tokens"))):
+                n = _count(value)
+                if n is not None:
+                    out[name] = n
+        reason = _field(payload, "finish_reason")
+        if not reason:
+            choices = _field(payload, "choices") or []
+            reason = _field(choices[0], "finish_reason") if choices else None
+        if isinstance(reason, str) and reason:
+            out["finish"] = reason[:24]
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def record(
     *,
     identity: str = "",
@@ -147,6 +197,7 @@ def record(
     bucket: str = "",
     leg_outcome: str = "",
     first_audio_s: Optional[float] = None,
+    usage: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Write one attempt down. Fails silently, always.
 
@@ -214,6 +265,10 @@ def record(
         # 1.9.0.7 (H12 V2a): a speech request's time to its first audio, only on those rows.
         if first_audio_s is not None or channel == "voice":
             row["ms_to_first_audio"] = _ms(first_audio_s)
+        # 1.9.1.1 K4: what the provider said the request was (prompt, cached, thought, output tokens; finish
+        # reason), only when it said it: why a first word was fast (a cache hit) or an answer empty (its tokens
+        # all thought, a length or safety finish) is read from it, never guessed. No text, no key.
+        _put_usage(row, usage)
         if role or entry or leg_outcome:
             row["role"] = str(role or "")[:12]
             row["entry"] = str(entry or "")[:120]

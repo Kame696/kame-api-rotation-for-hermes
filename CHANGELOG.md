@@ -7,6 +7,24 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.1] - 2026-12-13 - an empty answer moves on, speed remembered, a clearer menu
+
+Released together with Agent Zero 1.9.1.1.
+
+- **An empty answer goes to the next model at once.** A model that answers with nothing is put after every other
+  model of your list for that call, and waits behind in that conversation for 10 minutes (doubling while it repeats,
+  up to an hour); an answer of it there ends the wait. Alone, it is still asked on its next key: never a stop.
+- **Speed is remembered for a week.** A model that has not answered in the last hours keeps its place by the first
+  words it gave this week, so a fast model is not put behind a slow one after a quiet night.
+- **Each request's row says what the provider counted:** prompt, cached, thinking and output tokens, and why the
+  answer ended, when the provider gives them. Never text, never a key.
+- **The mini menu:** every model with the Overview's ring, live (it pulses while it is asked, green when it just
+  answered), and "Last replies" again: the time, the model, the model it answered for, first word and total.
+- **Speed is one switch:** "Save requests (one at a time)", off by default. Saver / Balanced / Faster are gone:
+  Faster did what Balanced does, and Balanced is how API Rotation works. A saved "Faster" loads as the switch off.
+
+---
+
 ## [1.9.1.0] - 2026-12-13 - the main model comes back, a menu that stays open, true counts
 
 Released together with Agent Zero 1.9.1.0. Five defects of 1.9.0.9, found in the owner's own Hermes.

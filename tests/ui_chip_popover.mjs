@@ -77,7 +77,9 @@ assert.equal(v.sentence, 'Ready - next reply: main-model')
 // 1.8.4.0 (U1): ONE count on the screen - the keys of the model the next reply goes to. This line used
 // to say '7 of 7' (the sum over three models, one physical key counted once per model); the strip above
 // it says '3 of 3 keys ready' for main-model, and the two now agree.
-assert.equal(v.keysLine, '3 of 3 keys ready · Speed: Balanced')
+// 1.9.1.1 (owner points 124, 125): Speed became one switch, "Save requests"; the keys line names only that mode,
+// so the default (switch off, this snapshot's "balanced") adds nothing (was '3 of 3 keys ready · Speed: Balanced')
+assert.equal(v.keysLine, '3 of 3 keys ready')
 assert.deepEqual(v.models.map(m => m.name), ['main-model', 'second', 'third'])
 assert.deepEqual(v.models[0].tags, ['main'])
 assert.equal(v.models[0].status, '3 of 3 ready')
@@ -100,8 +102,10 @@ assert.equal(v.sentence, '1 key to replace — the provider refused it as creden
 assert.ok(v.retired.startsWith('1 key is out of rotation'), v.retired)
 
 // speed labels
-assert.match(view(snapshot({ speed: { mode: 'max' } })).keysLine, /Speed: Faster$/)
-assert.match(view(snapshot({ speed: { mode: 'off' } })).keysLine, /Speed: Saver$/)
+// 1.9.1.1 (owner points 124, 125): only "Save requests" on (mode 'off') is named; the others add nothing
+// (were /Speed: Faster$/ and /Speed: Saver$/)
+assert.equal(view(snapshot({ speed: { mode: 'max' } })).keysLine, '3 of 3 keys ready')
+assert.match(view(snapshot({ speed: { mode: 'off' } })).keysLine, / · Saving requests$/)
 
 // the live state is the sentence, in the live line's words
 v = view(snapshot({ activity: { kind: 'calling', model: 'main-model', healthy: 3, keys: 3, attempt: 1 } }))

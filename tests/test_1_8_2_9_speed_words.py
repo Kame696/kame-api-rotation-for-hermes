@@ -49,7 +49,10 @@ def test_the_numbers_follow_the_live_budget(env):
 
 def test_the_stored_values_and_their_order_are_unchanged(env):
     row = settings.describe(settings.HEDGE_MODE)
-    assert row["choice_order"] == ["off", "adaptive", "max"]
+    # 1.9.1.1 (owner points 124, 125): Speed is one switch, "Save requests" - its order is off-then-on; the stored
+    # values are unchanged and "max" still loads (shown as the switch off)
+    assert row["choice_order"] == ["adaptive", "off"]
+    assert row["switch"] == ["off", "adaptive"]
     assert row["choices"] == ["adaptive", "max", "off"]
     assert row["default"] == "adaptive"
 

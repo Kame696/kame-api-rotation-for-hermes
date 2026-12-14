@@ -224,7 +224,16 @@ def test_an_empty_answer_takes_the_next_key_at_once():
     clk.advance(2.0)
     refuse(cs, ldg, leg, D.EMPTY)
     b = D.next_action(cs, cands, ldg, S, clk())
-    assert (b.do, b.entry) == ("send", H) and leg.key not in b.keys
+    # 1.9.1.1 K1 (owner point 117, decisions/0010): with a list, an empty answer moves to the next MODEL at once (his
+    # Agent Zero 12-13: 46 empty answers of hydrogen on key after key); the next key of the same model only alone
+    assert (b.do, b.entry) == ("send", M38)
+    alone = [c for c in cands if c.entry == H]
+    cs2 = call(conv="alone", at=clk())
+    a2, leg2 = _first(cs2, ldg, alone)
+    clk.advance(2.0)
+    refuse(cs2, ldg, leg2, D.EMPTY)
+    b2 = D.next_action(cs2, alone, ldg, S, clk())
+    assert (b2.do, b2.entry) == ("send", H) and leg2.key not in b2.keys
 
 
 def test_the_users_stop_raises_at_once():

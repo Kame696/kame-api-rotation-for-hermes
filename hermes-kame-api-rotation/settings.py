@@ -346,10 +346,15 @@ _STRING_VALID: Dict[str, frozenset] = {
     REPLY_NOTICE: frozenset({"always", "switches", "never"}),
 }
 
+#: 1.9.1.1 (owner points 124, 125; mockup audit/2026-12-13-1.9.1.1-mockups): a choice shown as one switch - the
+#: stored value when on, and when off. Speed was Saver / Balanced / Faster; Faster did what Balanced does since 1.9.0.7
+#: and Balanced is how API Rotation works, so one switch remains: "Save requests (one at a time)", off by default.
+SWITCH: Dict[str, Tuple[str, str]] = {HEDGE_MODE: ("off", "adaptive")}
+
 #: 1.8.2.8. What each choice is called on screen, in the order it is shown
 #: (least to most). The stored values never change; only the words do.
 CHOICE_LABELS: Dict[str, Tuple[Tuple[str, str], ...]] = {
-    HEDGE_MODE: (("off", "Saver"), ("adaptive", "Balanced"), ("max", "Faster")),
+    HEDGE_MODE: (("adaptive", "Off"), ("off", "On")),         # 1.9.1.1: one switch; "max" still loads as "Off"
     MODEL_SWITCH: (("auto", "Automatic"), ("timed", "Set time"), ("never", "Never")),
     FIRST_TOKEN_WAIT: (("auto", "Automatic"), ("timed", "Set time"), ("off", "Off")),
     REPLY_NOTICE: (("always", "Every reply"), ("switches", "Only another model"), ("never", "Never")),
@@ -1420,15 +1425,11 @@ META = {
     # 1.8.2.3 — the new settings all carry a recommendation, the third
     # element, so the panel can show it in italics under the description.
     HEDGE_MODE: (
-        "Backup requests when slow",
-        # 1.9.0.7: one decision core times every leg; nothing reads "max" apart from "off" (core/walk.py _legs_cap).
-        "When a reply is late, ask your next model beside it (another key of "
-        "the same model when no other model can answer) and use whichever "
-        "answers first. Balanced learns each model's usual first word and "
-        "races only the late replies. Since 1.9.0.7 Faster does the same as "
-        "Balanced: one decision sets when, for both. Saver sends one request "
-        "at a time.",
-        "Leave on Balanced.",
+        'Save requests (one at a time)',
+        'When a reply is late, API Rotation asks your next model beside it (another key of the same model '
+        "when no other model can answer) and uses whichever answers first; it learns each model's usual "
+        'first word, so only a late reply gets a second request. On: one request at a time.',
+        'Leave off. Turn on only if every extra request costs you money.',
     ),
     HEDGE_MAX_LEGS: (
         "Most parallel requests per call",
@@ -1609,9 +1610,9 @@ _PLAIN: Dict[str, Tuple[Optional[str], str]] = {
         "both give up with an error after that long; 0 makes neither give up.",
     ),
     HEDGE_MODE: (
-        "Speed",
-        "Whether API Rotation races a late reply with your next model. The line under the "
-        "buttons says what the chosen mode does.",
+        'Save requests (one at a time)',
+        'Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows '
+        'the first answer. On: one request at a time, never more.',
     ),
     STREAM_SILENCE_TIMEOUT: (
         "First-token wait (seconds)",
@@ -1760,7 +1761,7 @@ def choice_labels_now(key: str) -> Dict[str, str]:
     (``walk._legs_cap``)."""
     labels = dict(CHOICE_LABELS.get(key, ()))
     if key == HEDGE_MODE:
-        labels = {"off": "Saver · 1x", "adaptive": "Balanced", "max": "Faster = Balanced"}
+        labels = {"off": "On", "adaptive": "Off", "max": "Off"}
     return labels
 
 
@@ -1769,19 +1770,20 @@ def choice_help_now(key: str) -> Dict[str, str]:
     if key != HEDGE_MODE:
         return {}
     return {
-        "off": "One request at a time, never more: the cheapest, and a slow reply simply waits.",
-        "adaptive": ("A reply that is late is raced on your next model and the first to answer is shown; "
-                     "the counter below shows what was really spent."),
-        "max": "Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both.",
+        "off": 'One request at a time, never more: the cheapest, and a slow reply simply waits.',
+        "adaptive": ('When a model is slow, API Rotation asks a second key or model beside it and shows '
+                      'the first answer; the line below shows what was really spent.'),
+        "max": ('When a model is slow, API Rotation asks a second key or model beside it and shows the '
+                 'first answer; the line below shows what was really spent.'),
     }
 
 
 #: 1.8.2.9. One line under the speed buttons (not for Saver): what the sentence above leaves out (1.9.0.7: the
 #: decision core's speed leg, C3, and its stall leg, S1).
 CHOICE_FOOTNOTE: Dict[str, str] = {
-    HEDGE_MODE: ("Balanced and Faster may also ask a model of your list that is usually much faster at its own "
-                 "usual time, and a reply whose every request stays silent far past its usual time up to three "
-                 "more times, one at a time - the counter below shows what was really spent."),
+    HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
+                 'and a reply whose every request stays silent far past its usual time up to three more '
+                 'times, one at a time - the line below shows what was really spent.'),
 }
 
 
@@ -1809,6 +1811,7 @@ def describe(key: str) -> Dict[str, object]:
         "consequential": key in CONSEQUENTIAL,
         "choices": sorted(_STRING_VALID[key]) if (is_string and key in _STRING_VALID) else None,
         "choice_order": [value for value, _label in CHOICE_LABELS[key]] if key in CHOICE_LABELS else None,
+        "switch": list(SWITCH[key]) if key in SWITCH else None,      # 1.9.1.1: [value when on, value when off]
         # 1.8.2.8: the words each choice is shown with, and the choice a number
         # belongs to (the panel shows the number only under that answer).
         "choice_labels": choice_labels_now(key),
@@ -1878,7 +1881,7 @@ IMPACT: Dict[str, str] = {
 #: 1.8.2.7. One plain sentence per setting: *when* to change it. The help text
 #: says what a setting does; this says whether you are the person who needs it.
 _WHEN: Dict[str, str] = {
-    HEDGE_MODE: "Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced since 1.9.0.7.",
+    HEDGE_MODE: 'Leave off. Turn on only if every extra request costs you money.',
     MODEL_SWITCH: "Leave on Automatic. Never if you would rather always wait for the model you picked.",
     FIRST_TOKEN_WAIT: "Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.",
     REPLY_NOTICE: "Only another model, if a notice after every reply is too much.",

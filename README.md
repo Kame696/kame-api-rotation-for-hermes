@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.1-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -405,8 +405,8 @@ Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ K
 | `stream_resume_limit` | `-1` (automatic) | Continue while new answer content arrives; `0` disables recovery, `1`–`10` set an explicit ceiling |
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model; `timed` uses the number below; `off` |
 | `stream_silence_timeout_seconds` | `0` | With `first_token_wait: timed`: seconds a key may stay silent |
-| `hedging_disabled` | off | Stop every request beside a reply, everywhere (chat and background calls): one request at a time, as Speed Saver |
-| `hedge_mode` | `adaptive` | Speed — Saver · 1x (`off`) one request at a time; Balanced (`adaptive`) races a late reply on your next model (another key of the same model when no other model can answer); Faster (`max`) is the same as Balanced since 1.9.0.7. A good reply sends one request; the panel's counter shows the extra requests really sent |
+| `hedging_disabled` | off | Stop every request beside a reply, everywhere (chat and background calls): one request at a time, as "Save requests" |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)" — off (`adaptive`, the default): a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on (`off`): one request at a time. A saved `max` reads as off. A good reply sends one request; the panel's counter shows the extra requests really sent |
 | `hedge_budget_pct` | `10` | Not read since 1.9.0.7 (when a reply is late is learned from each model's own first words); kept so an older configuration still loads |
 | `hedge_max_legs` | `3` | 1 = no request beside a reply, 2 = one, 3 = a reply still silent may ask a third (your next models first) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst |
@@ -591,7 +591,13 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.0</b></summary>
+<summary><b>📣 What's new in 1.9.1.1</b></summary>
+
+**1.9.1.1 — an empty answer moves on, speed remembered, a clearer menu.** A model that answers with nothing is
+passed over at once for the next model of your list, and waits behind in that conversation for a while. A model's
+speed is remembered for a week, so a fast model is not put behind a slow one after a quiet night. The chip's menu shows
+each model with the Overview's live ring and the last replies again, and Speed is one switch: "Save requests (one at a
+time)", off by default. Released with Agent Zero 1.9.1.1.
 
 **1.9.1.0 — the main model comes back, a menu that stays open.** After a busy night the main model is asked again
 beside your replies, so it comes back as soon as it answers. The chip's menu stays open while the mouse moves, its
@@ -968,6 +974,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; Speed is one switch, "Save requests" |
 | **1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open while the mouse moves; "next reply" is KAME's own choice; every model counts all its provider's keys; no false "plugin off" notice |
 | **1.9.0.9** | One list per role | A background task with its own model has its own list (never your chat's); the main list edited here and in Hermes is one list; fallback off per model; presets; a chip beside the message box; calling and answered shown on the rings; help and common questions |
 | **1.9.0.8** | One closing row per call | Two threads ending one call at once write one closing row in `calls.jsonl`; released with Agent Zero 1.9.0.8, so both versions carry one number |

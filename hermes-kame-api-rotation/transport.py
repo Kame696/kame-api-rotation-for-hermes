@@ -471,7 +471,7 @@ class _Progress:
     """
 
     __slots__ = (
-        "any", "last_activity", "completed", "first_sign_at", "first_text_at",
+        "any", "last_activity", "completed", "first_sign_at", "first_text_at", "usage",
     )
 
     def __init__(self) -> None:
@@ -486,6 +486,16 @@ class _Progress:
         #: reasoning model look instant.
         self.first_sign_at: Optional[float] = None
         self.first_text_at: Optional[float] = None
+        #: 1.9.1.1 K4: what the provider said the request was (prompt, cached, thought and output tokens, finish
+        #: reason), for the calls.jsonl row only (``timings.usage_fields``). Never text, never a key.
+        self.usage: Dict[str, Any] = {}
+
+    def meter(self, payload: Any) -> None:
+        """Note the usage and finish reason a chunk or a whole answer carries (K4). Never raises."""
+        try:
+            self.usage.update(timings.usage_fields(payload))
+        except Exception:  # noqa: BLE001
+            pass
 
     def touch(self) -> None:
         """Part of the answer reached the user. A retry would now duplicate it."""
@@ -2742,6 +2752,7 @@ class KameTransport:
                 if not stream:
                     result, key, _call_started, won = self._walk_once(call, walk, request, attempt,
                                                                       hand_over=hand_over, before_send=before_send)
+                    progress.meter(result)                        # 1.9.1.1 K4
                     if won.ident != identity:
                         identity = label = won.ident
                         call.kwargs = dict(call.kwargs, model=won.model)
@@ -2759,6 +2770,7 @@ class KameTransport:
                                     self.mid_stream_cuts += 1
                                 raise call.cancel_error()
                             choices = getattr(chunk, "choices", None) or []
+                            progress.meter(chunk)                 # 1.9.1.1 K4
                             if not choices:
                                 progress.stir()
                                 yield chunk
@@ -2951,8 +2963,9 @@ class KameTransport:
                         empty_counts[key] = empty_counts.get(key, 0) + 1
                         if empty_counts[key] >= 2:
                             self.engine.mark(identity, key, False, EMPTY_REST_S, "other")
-                        logger.info("kame: %s %s ended the stream with nothing (%d) — next key",
+                        logger.info("kame: %s %s ended the stream with nothing (%d) — next model",
                                     label, fingerprint(key), empty_counts[key])
+                        walk.empty(walk.won, key)          # 1.9.1.1 K1: the next model, this one held behind
                         self.rotations += 1
                         continue
                     self.engine.mark(identity, key, True)
@@ -3000,6 +3013,7 @@ class KameTransport:
                 empty_counts[key] = empty_counts.get(key, 0) + 1
                 if empty_counts[key] >= 2:
                     self.engine.mark(identity, key, False, EMPTY_REST_S, "other")
+                walk.empty(walk.won, key)                  # 1.9.1.1 K1
                 self.rotations += 1
                 continue
             if stream and not answered_with_text and not saw_tools and not shown and empty_budget > 0 and not seen:
@@ -3007,6 +3021,7 @@ class KameTransport:
                 empty_counts[key] = empty_counts.get(key, 0) + 1
                 if empty_counts[key] >= 2:
                     self.engine.mark(identity, key, False, EMPTY_REST_S, "other")
+                walk.empty(walk.won, key)                  # 1.9.1.1 K1
                 self.rotations += 1
                 continue
 
@@ -3020,7 +3035,7 @@ class KameTransport:
                 first_text_at=progress.first_text_at, waited_before_s=_call_started - started,
                 pool_waited_before_s=0.0, call_id=call_id, chars_seen=len(seen) + len(shown),
                 channel=getattr(call, "channel", "main"), task=str(getattr(call, "task", "") or ""),
-                **walk.won_row_fields(fingerprint(key)))
+                usage=progress.usage, **walk.won_row_fields(fingerprint(key)))
             try:
                 with _CLOSE_ROW_LOCK:
                     setattr(call, "_kame_closed", True)

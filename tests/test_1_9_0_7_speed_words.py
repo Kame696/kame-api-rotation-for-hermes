@@ -60,7 +60,8 @@ def _texts(key):
 # -- the words -------------------------------------------------------------------------------------------------------
 
 def test_the_speed_labels_promise_no_multiplier_whatever_the_old_budget_says(env):
-    want = {"off": "Saver · 1x", "adaptive": "Balanced", "max": "Faster = Balanced"}
+    # 1.9.1.1 (owner points 124, 125): one switch, "Save requests (one at a time)"; "max" reads as the switch off
+    want = {"off": "On", "adaptive": "Off", "max": "Off"}
     assert settings.describe(settings.HEDGE_MODE)["choice_labels"] == want
     _set(env, settings.HEDGE_BUDGET_PCT, 40)            # nothing reads the budget since 1.9.0.7
     assert settings.describe(settings.HEDGE_MODE)["choice_labels"] == want
@@ -77,11 +78,14 @@ def test_no_speed_text_promises_a_budget_a_third_key_or_a_sooner_faster(env):
 
 
 def test_faster_says_it_is_balanced(env):
+    # 1.9.1.1 (owner points 124, 125): Faster is gone from the screen; a stored "max" is the switch off, said in the
+    # same words as Balanced, and nothing names three modes any more
     row = settings.describe(settings.HEDGE_MODE)
-    assert row["choice_labels"]["max"] == "Faster = Balanced"
-    assert "same as Balanced" in row["choice_help"]["max"]
-    assert "Faster does the same as Balanced" in row["detail"]
-    assert "Faster is the same as Balanced" in row["when"]
+    assert row["choice_labels"]["max"] == row["choice_labels"]["adaptive"] == "Off"
+    assert row["choice_help"]["max"] == row["choice_help"]["adaptive"]
+    assert row["title"] == "Save requests (one at a time)"
+    for text in (row["detail"], row["when"], row["help"], row["choice_footnote"]):
+        assert "Faster" not in text and "Balanced" not in text and "Saver" not in text, text
 
 
 def test_the_three_timing_settings_say_nothing_reads_them(env):
