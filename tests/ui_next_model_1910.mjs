@@ -40,9 +40,10 @@ const at = NOW * 1000
 let v = chipPopoverModel(base, at)
 assert.equal(v.sentence, 'Ready - next reply: gemini-3.6-flash')
 const row = i => chipRowStatus({ entry: base.fallback.entries[i], identity: ids[i], pool: base.pools[i] }, base, at)
-assert.equal(row(0).text, 'busy earlier · asked again before it is used')
-assert.equal(row(0).tone, 'quiet')                    // not a warning: a list model may stay so for days
-assert.equal(row(1).text, 'busy earlier · asked again before it is used')
+// 1.9.1.3: "overloaded" in yellow, in both ports; the page's line stays "Nothing wrong." (it may stay so for days)
+assert.equal(row(0).text, 'overloaded earlier · asked again before it is used')
+assert.equal(row(0).tone, 'warn')
+assert.equal(row(1).text, 'overloaded earlier · asked again before it is used')
 assert.equal(row(2).text, '14 of 14 ready')
 assert.equal(nowSentences(base, at).line2, 'Nothing wrong.')
 // nothing held busy: the core's own choice wins when the backend publishes it (e.g. a slow main yields to 3.6, R1a)

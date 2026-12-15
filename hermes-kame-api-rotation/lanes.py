@@ -73,6 +73,11 @@ def clean_row(row: Any) -> Optional[Dict[str, str]]:
         base = str(row.get("base_url") or row.get("api_base") or "").strip().rstrip("/")
         if not provider or not model or not _PROVIDER_RE.fullmatch(provider) or re.search(r"[\n\r]", model + base):
             return None
+        # 1.9.1.3: ``:global`` is KAME's routing suffix on a pool's name, never part of a model's own name; a row
+        # saved as ``gemini-3.5-flash-lite:global`` got 404 from Google. Saving the list writes the model's own name.
+        model = re.sub(r":global$", "", model, flags=re.I)
+        if not model:
+            return None
         out = {"provider": provider, "model": model}
         if base:
             out["base_url"] = base

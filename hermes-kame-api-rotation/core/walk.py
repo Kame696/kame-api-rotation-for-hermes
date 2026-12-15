@@ -262,6 +262,7 @@ class Walk:
         self._held: Dict[Tuple[str, str], float] = {}       # keys a pick could not use, held for a moment
         self._carousel_wake = 0.0
         self._last_entry: Optional[str] = None
+        self._activity: Optional[Dict[str, Any]] = None     # 1.9.1.3: the last live line, re-sent at the win
         #: what the core said to wait for, noted just before ``hand_over`` is asked (H10 judges a job's wait)
         self.wait_until: Optional[float] = None
         self.wait_why = ""
@@ -652,13 +653,30 @@ class Walk:
                 "kind": "calling", "identity": e.ident, "model": label, "attempt": self.requests,
                 "healthy": self.t.engine.healthy_count(e.ident, e.keys), "keys": len(e.keys),
                 "started_at": time.time() - (self.clock() - self.cs.started_at), "key": fp,
-                "role": role, "legs": len(self.cs.legs),
+                "role": role, "legs": len(self.cs.legs), "asking": self._asking(e),
             }
             activity.update(self._why_moved(role, e, prev, lead_label, label))
+            self._activity = activity
             T._publish(self.t, activity)
             self.t._say_attempt(call, e.ident, e.keys, self.requests)       # Hermes' status row, 1.8.1.8's words
         except Exception:  # noqa: BLE001
             pass
+
+    def _asking(self, e: Optional["_Entry"] = None) -> List[str]:
+        """1.9.1.3 (owner point 138): the models asked right now - the open requests of this reply, the one just sent
+        included - for the rings' "answering" halo. ``identity`` is only the request sent LAST (a probe, or a model
+        asked beside the lead while the lead still answers). Never raises."""
+        out: List[str] = []
+        try:
+            for leg in self.cs.legs:
+                ent = self.entries.get(leg.entry)
+                if ent is not None and ent.ident not in out:
+                    out.append(ent.ident)
+            if e is not None and e.ident not in out:
+                out.append(e.ident)
+        except Exception:  # noqa: BLE001
+            pass
+        return out
 
     def _why_moved(self, role: str, e: "_Entry", prev: Optional[str], lead_label: str, label: str) -> Dict[str, Any]:
         """1.9.0.7 (H13): the live line's state when the reply is not simply asking its own model - another model
@@ -998,11 +1016,17 @@ class Walk:
                              started=started, word_at=word_at, now=now, role=fields.get("role") or decide.PROBE)
                 return
             verdict = decide.HEARD_SILENT if seen is None else (decide.HEARD_OK if seen[0] == "ok" else None)
-            decide.note_heard(self.ledger, e.entry, fp, verdict, self.cs.conv, e.domain, at=now)
+            # 1.9.1.3: its first working chunk, so a main back but slower than the winner does not lead again
+            faster = decide.note_heard(self.ledger, e.entry, fp, verdict, self.cs.conv, e.domain, at=now,
+                                       first_at=word_at)
             if verdict is not None:
                 T.HEALTH.note(e.ident, verdict == decide.HEARD_OK,
                               call_id=getattr(self.call, "_kame_call_id", None))
-            if verdict == decide.HEARD_OK:
+            if verdict == decide.HEARD_OK and faster:
+                other = T.model_label(self.entries[faster].ident if faster in self.entries else faster)
+                logger.info("kame: %s answered again beside the last reply, but slower than %s - the next replies "
+                            "start on %s for a while", T.model_label(e.ident), other, other)
+            elif verdict == decide.HEARD_OK:
                 logger.info("kame: %s answered again beside the last reply - the next reply starts on it",
                             T.model_label(e.ident))
             self.store.changed()
@@ -1282,6 +1306,13 @@ class Walk:
         call = self.call
         self.won = e
         self._last_entry = e.entry
+        try:
+            # 1.9.1.3 (owner point 138): the losers are closed; only the winner is asked now
+            if self._activity:
+                T = _t()
+                T._publish(self.t, dict(self._activity, asking=[e.ident]))
+        except Exception:  # noqa: BLE001
+            pass
         try:
             if e.ident != self.home_ident:
                 setattr(call, "_kame_answered_by", e.ident)

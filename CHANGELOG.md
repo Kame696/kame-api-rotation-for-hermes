@@ -7,6 +7,34 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.3] - 2026-12-15 - the main model leads again only when it is as fast
+
+Released together with Agent Zero 1.9.1.3.
+
+- **A main model that comes back slow does not take the lead back.** Since 1.9.1.0 the main model, once it answered
+  again beside a reply after a busy spell, led the next reply at once, even when it now took several times longer
+  than the model that had been answering. Now the answer it gives beside the reply is timed: within twice the other
+  model's first word, it leads again at once, as before; slower, the next replies start on the faster model for a
+  while (30 s, then 1, 2, 4 and at most 5 minutes) and the main is tried first again after that. Nothing waits for
+  this: the times are the ones the request already gave.
+  When that window is over and the main leads again, its own first word is timed the same way against the faster
+  model's usual one: still twice as slow or more, the window starts again, one step longer, instead of ending (until
+  now any answer of the main ended it, so a main back slow led reply after reply at its slow pace).
+- **Model names are saved without `:global`.** The add-model suggestions offered `gemini/<model>:global` (KAME's own
+  name for a pool), and a list saved that way got "not found" (404) from Google. The suggestions name the model, a
+  list saved from the page drops the suffix, and a 404 of such a name says to remove `:global`.
+- **The mini menu:** each row says its state in a word or two ("14 ready", "8 of 14", "overloaded") and the whole
+  sentence in its hover, so a long state no longer cuts the model's name; "Events ›" beside "Last replies" opens the
+  Events tab.
+- **"Overloaded" stays "overloaded".** Once its wait was over, a model the provider had called overloaded read "busy
+  earlier" in grey while it was still held back; both ports now say "overloaded earlier" in yellow, on the menu's row
+  and on the Overview (the page's line still says "Nothing wrong.": a list model may stay so for days).
+- **The ring that pulses is the model being asked.** It followed the request sent last, so a model asked beside the
+  main lit up while the main kept answering. It now marks every model asked at that moment, and only the one
+  answering once a reply started.
+
+---
+
 ## [1.9.1.2] - 2026-12-14 - Agent Zero's mini menu says what the Overview says
 
 Released together with Agent Zero 1.9.1.2. No change in this port: the same number in both (Hermes' menu already

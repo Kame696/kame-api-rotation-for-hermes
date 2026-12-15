@@ -1750,6 +1750,27 @@ function poolOf(snap, identity) {
   )
 }
 
+/** 1.9.1.3 (owner point 138): the models being asked right now. The backend lists them in `activity.asking` (the
+ *  open requests; only the winner once one answered); `activity.identity` is the request sent LAST, which is a probe
+ *  or a model asked beside the lead while the lead still answers. An older backend has no list: its identity. */
+function askingNow(snap) {
+  const activity = snap?.activity
+
+  if (!activity) return []
+  if (Array.isArray(activity.asking)) return activity.asking.map(id => String(id || '')).filter(Boolean)
+
+  return activity.identity ? [String(activity.identity)] : []
+}
+
+/** 1.9.1.3: whether a ring's model is one being asked now (its pool, or its name when it has no pool yet). */
+function isAsked(snap, model) {
+  const plain = id => String(id || '').toLowerCase().replace(/:global$/, '')
+
+  return askingNow(snap).some(id =>
+    model?.pool ? poolOf(snap, id)?.identity === model.pool.identity : Boolean(model?.identity) && plain(id) === plain(model.identity)
+  )
+}
+
 /** The arcs of one ring: one per key (in the stable order the backend gives), or - past 40 keys,
  *  where a ring of slivers is noise - one proportional arc per state. Angles are degrees from
  *  12 o'clock, clockwise. Pure; exported for the node checks. */
@@ -1921,8 +1942,8 @@ function modelState(model, snap, nowMs) {
 
   if (entry?.marked) {
     // 1.9.1.0 defect E: the core still holds it busy (its wait is over, it is not asked until a probe or a leg
-    // asks it). Not a warning: a list model may stay so for days, until a reply needs it.
-    return { tone: 'quiet', word: 'busy earlier — asked again before it is used' }
+    // asks it). 1.9.1.3: it says "overloaded" in yellow, as while its wait ran, in both ports alike.
+    return { tone: 'warn', word: 'overloaded earlier — asked again before it is used' }
   }
 
   const counts = keyCounts(pool)
@@ -1968,7 +1989,7 @@ function ringAria(model, snap, nowMs) {
     counts.d ? `${counts.d} out for today` : '',
     counts.x + counts.o ? `${counts.x + counts.o} to replace` : '',
     state.word,
-    snap?.activity?.identity && poolOf(snap, snap.activity.identity)?.identity === model.pool?.identity
+    isAsked(snap, model)
       ? 'Answering now'
       : ''
   ]
@@ -2053,7 +2074,12 @@ function nowSentences(snap, nowMs) {
     },
     { replace: 0, today: 0 }
   )
-  const busyModel = models.find(model => modelState(model, snap, nowMs).word.startsWith('overloaded') || modelState(model, snap, nowMs).word.startsWith('slow'))
+  // 1.9.1.3: "overloaded earlier" (the wait is over) is the row's word, not a line of its own: it may stay for days
+  const busyModel = models.find(model => {
+    const word = modelState(model, snap, nowMs).word
+
+    return (word.startsWith('overloaded') && !word.startsWith('overloaded earlier')) || word.startsWith('slow')
+  })
   const paused = Object.entries(snap?.speed?.paused_until ?? {}).find(([, until]) => until > nowSec)
   let line2 = 'Nothing wrong.'
   let tone = 'good'
@@ -2243,8 +2269,7 @@ function ringArt(model, snap, now, size) {
   const small = !model.rank
   const segments = ringSegments(model.pool?.key_states ?? [])
   const counts = keyCounts(model.pool)
-  const answering =
-    Boolean(snap?.activity?.identity) && poolOf(snap, snap.activity.identity)?.identity === model.pool?.identity
+  const answering = isAsked(snap, model)
   const entry = model.entry
   const busy = untilEpoch(entry?.busy_until, now)
   const total = model.pool?.keys ?? 0
@@ -3681,11 +3706,13 @@ function laneIdentity(text) {
   return `${plainText.slice(0, cut)}:${plainText.slice(cut + 1)}`.toLowerCase()
 }
 
-/** Every model this Hermes has seen, as `provider/model`, for the rows' model search (a datalist). */
+/** Every model this Hermes has seen, as `provider/model`, for the rows' model search (a datalist).
+ *  1.9.1.3: a pool's identity ends in KAME's routing suffix (`gemini:gemini-3.5-flash-lite:global`); the suggestion
+ *  is the model's own name, never `gemini/gemini-3.5-flash-lite:global` (Google does not know that name: 404). */
 function knownModels(snap) {
   const out = new Set()
   const add = identity => {
-    const text = String(identity || '')
+    const text = String(identity || '').replace(/:global$/i, '')
     const cut = text.indexOf(':')
 
     if (cut > 0) out.add(`${text.slice(0, cut)}/${text.slice(cut + 1)}`)
@@ -6426,7 +6453,7 @@ function chipRowStatus(model, snap, nowMs) {
   }
 
   if (entry?.marked) {
-    return { text: 'busy earlier · asked again before it is used', tone: 'quiet' }   // 1.9.1.0 defect E
+    return { text: 'overloaded earlier · asked again before it is used', tone: 'warn' }   // 1.9.1.0 defect E; 1.9.1.3 its word
   }
 
   const { counts, ready, total } = poolKeyCount(pool, snap, model.identity)
@@ -6468,7 +6495,6 @@ function chipPopoverModel(snap, nowMs) {
   const hasList = (snap?.fallback?.entries ?? []).length > 0
   const usable = nextReplyOf(snap, all, nowMs)
   const untouched = all.every(model => !model.pool)
-  const inUse = activity?.identity ? poolOf(snap, activity.identity)?.identity : null
   const stale = ageSeconds(snap, nowMs) > STALE_AFTER_S
   let sentence
 
@@ -6497,7 +6523,7 @@ function chipPopoverModel(snap, nowMs) {
   const models = all.slice(0, CHIP_MODELS_MAX).map(model => {
     const status = chipRowStatus(model, snap, nowMs)
     const isMain = hasList && model.rank === 1
-    const answering = Boolean(inUse) && model.pool?.identity === inUse
+    const answering = isAsked(snap, model)
 
     return {
       identity: model.identity,
@@ -6616,9 +6642,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
 
   const mainRows = all.map((model, index) => {
     const status = chipRowStatus(model, snap, nowMs)
-    // "14 of 14 ready" -> "14 ready", "8 of 14 ready" -> "8 of 14"; the words come from chipRowStatus, pool or not
-    const ofReady = /^(\d+) of (\d+) ready$/.exec(status.text)
-    const short = ofReady ? (ofReady[1] === ofReady[2] ? `${ofReady[2]} ready` : `${ofReady[1]} of ${ofReady[2]}`) : status.text
+    const short = chipRowWord(status.text)
 
     return {
       identity: model.identity,
@@ -6655,6 +6679,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     auxCount: auxRows.filter(row => row.tone !== 'quiet').length,
     button: 'Open Fallback models',
     fallbackOn: lane === 'main' ? !(lanes?.mainOff) : null,
+    events: 'Open API Rotation (Events)',
     gear: 'Open API Rotation (Overview)',
     head,
     keysLine,
@@ -6671,6 +6696,22 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     version: snap?.version ? String(snap.version) : '',
     retired: base.retired
   }
+}
+
+/** 1.9.1.3 (owner point 137): the short word a menu row shows on the right of its model; the whole status is its
+ *  tooltip. A long status took the row's width ("overloaded (the provider said so) · asked again in 30 s" was cut).
+ *  "14 of 14 ready" reads "14 ready", "8 of 14 ready" reads "8 of 14". Pure. */
+function chipRowWord(text) {
+  const t = String(text || '')
+  const all = /^(\d+) of (\d+) ready$/.exec(t)
+
+  if (all) return all[1] === all[2] ? `${all[2]} ready` : `${all[1]} of ${all[2]}`
+
+  const refused = /^(\d+) keys? refused\b/.exec(t)
+
+  if (refused) return `${refused[1]} refused`
+
+  return t.split(' · ')[0].replace(/\s*\(.*\)\s*$/, '').trim()
 }
 
 /** 1.9.1.1 (owner point 119): the menu's "Last replies" - the clock, the model, the model it answered for, the first
@@ -6742,6 +6783,8 @@ function chipLanesModel(snap) {
   if (!lanes || !Array.isArray(lanes.secondary)) return null
   const head = mainModelOf(snap)
   const asking = String(snap?.activity?.identity ?? '').toLowerCase()
+  // 1.9.1.3: every model asked now, without KAME's `:global`, as the rows name them (`gemini:gemini-3.6-flash`)
+  const asked = askingNow(snap).map(id => id.toLowerCase().replace(/:global$/, ''))
   const ids = rows => (rows ?? []).map(r => `${r.provider}:${r.model}`.toLowerCase())
   const rows = [{ chain: [head, ...ids(lanes.main).filter(id => id !== head)].filter(Boolean), id: 'main', label: 'Main' }]
 
@@ -6755,6 +6798,7 @@ function chipLanesModel(snap) {
   const active = (lanes.presets ?? []).find(p => p.active)
 
   return {
+    asked,
     asking,
     head,
     mainOff: Boolean(head) && noFallback.has(head),
@@ -6785,11 +6829,11 @@ function ChipLanes({ snap, titled = true }) {
           h(
             'span',
             {
-              className: cn('font-mono', model.asking && id === model.asking ? 'font-medium text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'),
+              className: cn('font-mono', (model.asked ?? []).includes(id) ? 'font-medium text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'),
               key: `${index}-${id}`,
               title: id
             },
-            (index ? '→ ' : '') + (model.asking && id === model.asking ? '● ' : '') + (id.split(':').slice(1).join(':') || id)
+            (index ? '→ ' : '') + ((model.asked ?? []).includes(id) ? '● ' : '') + (id.split(':').slice(1).join(':') || id)
           )
         ),
         row.chain.length <= 1 ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'none' }, '(no list)') : null
@@ -7016,9 +7060,26 @@ function KameChipPopover({ inPortal = false, snap }) {
           { className: 'mt-3 border-t border-(--ui-stroke-tertiary) pt-3', key: 'replies' },
           h(
             'p',
-            { className: 'text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' },
+            { className: 'flex items-baseline gap-1 text-[0.625rem] font-medium tracking-wide text-(--ui-text-quaternary) uppercase', key: 'h' },
             'Last replies ',
-            h('span', { className: 'normal-case tracking-normal font-normal', key: 'n' }, '· first word / total')
+            h('span', { className: 'normal-case tracking-normal font-normal', key: 'n' }, '· first word / total'),
+            // 1.9.1.3 (owner point 136): a small link beside "Last replies" opens the Events tab
+            h(
+              'button',
+              {
+                'aria-label': view.events,
+                className: 'kame-events-link ml-auto normal-case tracking-normal font-medium underline underline-offset-2 hover:text-foreground',
+                key: 'ev',
+                onClick: () => {
+                  $chipOpen.set(false)
+                  $tab.set('events')
+                  host.navigate(ROUTE)
+                },
+                title: view.events,
+                type: 'button'
+              },
+              'Events ›'
+            )
           ),
           ...view.replies.map((r, index) =>
             h(
@@ -7173,7 +7234,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { menuOpenFocus, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {
