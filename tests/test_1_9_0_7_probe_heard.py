@@ -145,8 +145,9 @@ def test_a_probe_that_lost_is_heard_and_its_model_leads_the_next_reply(fresh):
     assert _until(lambda: ldg.model_state(MAIN)["state"] == "ok"), \
         "the probe's first word, after the win, ends the main's busy state"
     assert _until(lambda: _main_stream(call).response.closed.is_set()), "heard, then closed"
-    rows = _rows(call)
-    assert sorted((r["role"], r["leg_outcome"]) for r in rows) == [("lead", "won"), ("probe", "lost")], rows
+    # the probe's row is written after its stream closes: read the file until it is there (CI 49680073782, macOS)
+    assert _until(lambda: sorted((r["role"], r["leg_outcome"]) for r in _rows(call))
+                  == [("lead", "won"), ("probe", "lost")]), _rows(call)
     again = Owner({"gemini-4-hydrogen": ("fast", 0.05), "gemini-3.8-flash": ("fast", 0.05)})
     again.kwargs["messages"][-1]["content"] = "another question"
     out2, err2, stuck2, _s, _t2 = run(fresh, again)
