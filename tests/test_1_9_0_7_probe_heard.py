@@ -133,7 +133,9 @@ def test_a_probe_is_heard_at_least_probe_hear_s_and_as_long_as_its_models_slow_f
 # -- the walk ---------------------------------------------------------------------------------------------------------
 def test_a_probe_that_lost_is_heard_and_its_model_leads_the_next_reply(fresh):
     ldg = _busy_main_due(fresh)
-    call = Owner({"gemini-4-hydrogen": ("fast", 1.0), "gemini-3.8-flash": ("fast", 0.15)})
+    # 1.9.1.3: the probe's first word comes within twice the winner's (1.0 s against 0.55 s), so the main is as fast
+    # and leads again; at SPEED_RATIO times or more it would wait behind the winner (test_1_9_1_3_main_back_slow.py)
+    call = Owner({"gemini-4-hydrogen": ("fast", 1.0), "gemini-3.8-flash": ("fast", 0.55)})
     out, err, stuck, _started, times = run(fresh, call)
     assert not stuck and not err, err
     assert R.shown(out) == "gemini-3.8-flash here"
