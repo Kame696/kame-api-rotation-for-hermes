@@ -1619,6 +1619,14 @@ const PANEL_READS = [
   'activity.probe',
   'activity.racing',
   'activity.started_at',
+  'aux_replies[].at',
+  'aux_replies[].failed',
+  'aux_replies[].first_s',
+  'aux_replies[].for',
+  'aux_replies[].model',
+  'aux_replies[].reason',
+  'aux_replies[].task',
+  'aux_replies[].total_s',
   'credentials.providers[].benched',
   'credentials.providers[].keys',
   'credentials.providers[].provider',
@@ -4732,14 +4740,18 @@ function sizedByLabel(source) {
 }
 
 /**
- * 1.9.0.3 (C1). Whether a row opens in the inspector. A bad or warn row always does: the panel used to say
+ * 1.9.0.3 (C1). Whether a row opens in the inspector. A bad row always does: the panel used to say
  * "an error nothing recognised" about a refused request and give no way to read it, because that row carried no
- * text. A good row stays closed (nothing to check); a plain row opens only with a text.
+ * text. A good row stays closed (nothing to check); a plain row opens only with a text. 1.9.1.4: a warn row opens
+ * only with something from the provider (a text, a status or an error type).
  */
 function canInspectEvent(event) {
   const tone = (EVENT_LABELS[event.kind] ?? [event.kind, 'plain'])[1]
   if (tone === 'good') return false
-  if (tone === 'bad' || tone === 'warn') return true
+  if (tone === 'bad') return true
+  // 1.9.1.4: a warning row opens only when the provider said something (a text, a status, an error type).
+  // A fallback for a slow main or every key resting is not an error, and opening it said "no text with this error".
+  if (tone === 'warn') return Boolean(event.detail || event.code || event.error_type)
 
   return Boolean(event.detail)
 }
@@ -4771,7 +4783,7 @@ function EventRow({ event, now }) {
   // stays selectable, Escape closes it), and only on a row that represents a
   // failure. A recovery has nothing to inspect and no longer pretends to.
   const when = new Date((event.at ?? 0) * 1000)
-  // 1.9.0.3 (C1): a bad or warn row always opens - with no text from the provider it says so.
+  // 1.9.0.3 (C1): a bad row always opens - with no text from the provider it says so (1.9.1.4: a warn row only with one).
   const canInspect = canInspectEvent(event)
   const sized = sizedByLabel(event.sized_by)
   // Relative, because this list redraws itself once a second and "4m ago" is
@@ -6630,8 +6642,10 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
   const secondary = Array.isArray(snap?.lanes?.secondary) ? snap.lanes.secondary : []
   const noFallback = new Set((snap?.lanes?.no_fallback ?? []).map(id => String(id).toLowerCase()))
   const all = snap?.installed ? ringModels(snap).main : []
-  const last = (snap?.replies ?? [])[0]
-  const lastIndex = last ? all.findIndex(model => modelOnly(model.identity) === shownName(last.model ?? '')) : -1
+  // 1.9.1.4 (owner, 2026-12-17): on Auxiliary, the last replies are the background jobs' own (no number: a job's
+  // rows are tasks, not a numbered list)
+  const last = laneReplies(snap, lane)[0]
+  const lastIndex = last && lane !== 'aux' ? all.findIndex(model => modelOnly(model.identity) === shownName(last.model ?? '')) : -1
   const lastBits = last && !last.failed && last.total_s != null
     ? [`last reply ${lastIndex >= 0 ? lastIndex : shownName(last.model ?? '')}`, `${Number(last.total_s).toFixed(1)} s`]
     : []
@@ -6687,7 +6701,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
     mainCount: mainRows.length,
     preset: lanes ? (lanes.presets.find(p => p.active) ?? {}).name ?? '' : '',
     presets: lanes ? lanes.presets : [],
-    replies: menuReplies(snap),
+    replies: menuReplies(snap, lane),
     rows: lane === 'aux' ? auxRows : mainRows,
     sentence: base.sentence.replace(/^Ready - next reply: /, 'Ready, next reply: '),
     stale: base.stale,
@@ -6718,16 +6732,23 @@ function chipRowWord(text) {
  *  word and the total (or why there was no answer). The newest first, up to MENU_REPLIES_MAX. Pure. */
 const MENU_REPLIES_MAX = 4
 
-function menuReplies(snap) {
+/** 1.9.1.4 (owner, 2026-12-17): the rows a lane's "Last replies" lists - the conversation's on Main, the background
+ *  jobs' on Auxiliary. Pure. */
+function laneReplies(snap, lane = 'main') {
+  return (lane === 'aux' ? snap?.aux_replies : snap?.replies) ?? []
+}
+
+function menuReplies(snap, lane = 'main') {
   const secs = v => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))
 
-  return (snap?.replies ?? []).slice(0, MENU_REPLIES_MAX).map(row => {
+  return laneReplies(snap, lane).slice(0, MENU_REPLIES_MAX).map(row => {
     const first = secs(row.first_s)
     const total = secs(row.total_s)
 
     return {
       failed: Boolean(row.failed),
       forName: row.for ? shownName(String(row.for)) : '',
+      job: row.task ? taskLabel(row.task) : '',
       model: shownName(String(row.model ?? '')),
       time: typeof row.at === 'number' ? clockTime(row.at) : '',
       times: row.failed
@@ -7090,7 +7111,8 @@ function KameChipPopover({ inPortal = false, snap }) {
                 'span',
                 { className: 'min-w-0 flex-1 truncate font-mono text-(--ui-text-primary)', key: 'm' },
                 r.model,
-                r.forName ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'f' }, ` ↩ ${r.forName}`) : null
+                r.forName ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'f' }, ` ↩ ${r.forName}`) : null,
+                r.job ? h('span', { className: 'text-(--ui-text-quaternary)', key: 'j' }, ` · ${r.job}`) : null
               ),
               h('span', { className: cn('shrink-0 tabular-nums', r.failed ? 'text-destructive' : 'text-(--ui-text-secondary)'), key: 's' }, r.times)
             )

@@ -1,6 +1,6 @@
 name: hermes-kame-provider
 kind: model-provider
-version: "1.9.0.4"
+version: "1.9.1.4"
 manifest_version: 1
 api_version: 1
 author: Kame696
@@ -12,4 +12,4 @@ tags:
   - rate-limiting
   - "429"
   - failover
-description: "Companion to hermes-kame-api-rotation. Registers Hermes' own API-key chat-completions provider profiles again, unchanged except for create_client, so each request is served by KAME's rotating client: the healthiest key per call, every refusal read for what it says, and the next key instead of a failed turn. Without hermes-kame-api-rotation loaded, or for a request on another wire, it changes nothing: Hermes builds its usual client."
+description: "Companion to hermes-kame-api-rotation for Hermes 1.0 and later, where Gemini comes as a plugin installed in each Hermes home. Re-registers the API-key provider profiles of this home's plugins (Gemini), unchanged except for their client factories, through Hermes' public register_provider, so KAME rotates their keys. Without hermes-kame-api-rotation loaded for this home, or with it switched off, each profile answers exactly as its plugin's own does."

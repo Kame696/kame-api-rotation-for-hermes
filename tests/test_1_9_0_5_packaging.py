@@ -7,7 +7,7 @@ import zipfile
 
 from tests.h1905 import ROOT, PLUGIN_DIR
 
-VERSION = "1.9.1.3"  # the current version (this file pins the packaging rules since 1.9.0.5)
+VERSION = "1.9.1.4"  # the current version (this file pins the packaging rules since 1.9.0.5)
 DESCRIPTION = ("Rotates many API keys per provider so rate limits and quota errors never stop your agent: the "
                "healthiest key for every call, the next model when one is busy, and a live line in the chat "
                "showing what it did.")
@@ -20,11 +20,13 @@ def _packager():
     return module
 
 
-def test_the_build_ships_only_the_rotation_plugin():
+def test_the_build_ships_the_rotation_plugin_and_its_companion():
+    # 1.9.1.4: on Hermes 1.0 Gemini is rotated by the companion again (public names only), so the zip carries both.
     pk = _packager()
-    assert [p.name for p in pk.SOURCES] == ["hermes-kame-api-rotation"]
+    assert [p.name for p in pk.SOURCES] == ["hermes-kame-api-rotation", "hermes-kame-provider"]
     assert list(pk.OPTIONAL) == []
-    assert (ROOT / "hermes-kame-provider" / "plugin.yaml").exists()      # kept in the repo, not shipped
+    companion = (ROOT / "hermes-kame-provider" / "plugin.yaml").read_text(encoding="utf-8")
+    assert re.search(rf'^version: "{re.escape(VERSION)}"$', companion, re.M)
     assert (ROOT / "hermes-kame-bridge" / "plugin.yaml").exists()        # kept in the repo, not shipped
 
 

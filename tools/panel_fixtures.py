@@ -66,6 +66,7 @@ def build(name: str, home: Path, m) -> dict:
     ledger.clear_pool()
     transport._speed.clear(); transport._speed_total[:] = [0] * max(7, len(transport._speed_total))
     transport.replies.clear()
+    transport.aux_replies.clear()
     transport._requests.clear(); transport._request_tasks.clear(); transport._aux_stopped.clear(); transport._aux_memo.clear()
     long_list = CHAIN + "".join(f"  - provider: gemini\n    model: gemini-3.{n}-flash-extra\n" for n in (4, 3, 2))
     config = ("model:\n  provider: gemini\n  default: gemini-3.8-flash\n" if name == "no-fallback-list"
@@ -150,6 +151,12 @@ def build(name: str, home: Path, m) -> dict:
             for _ in range(n):
                 transport._count_request(SimpleNamespace(channel="secondary", task=task), MODELS[0])
         transport._aux_stopped["title_generation"] = 4
+        # 1.9.1.4: the background jobs' own last replies (the menu's Auxiliary switch)
+        transport.aux_replies.append({"at": now - 40, "model": "gemini-3.7-flash", "for": "gemini-3.8-flash",
+                                      "first_s": None, "total_s": 3.2, "task": "title_generation"})
+        transport.aux_replies.append({"at": now - 5, "model": "gemini-3.8-flash", "for": "", "first_s": None,
+                                      "total_s": None, "failed": True, "reason": "the provider answered 503",
+                                      "task": "compression"})
     elif name == "long-list":
         for _ in range(5):
             transport._tally(0)

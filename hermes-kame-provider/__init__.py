@@ -1,28 +1,21 @@
-"""KAME's provider profiles: Hermes' own, with KAME's client.
+"""hermes-kame-provider: Hermes' own provider profiles from this home's plugins, with KAME's client (1.9.1.4).
 
-Hermes asks a provider profile for a client before it builds its own
-(``ProviderProfile.create_client``). A ``$HERMES_HOME`` plugin that registers a
-profile under a bundled name replaces that profile for its home — the
-documented way to change a provider without editing Hermes
-(``website/docs/developer-guide/model-provider-plugin.md``, "User overrides").
+Hermes 1.0 ships Gemini as a plugin installed in every ``$HERMES_HOME`` (``plugins/google``). A profile a home
+plugin registers lives in that home's own layer, which Hermes reads before the process-wide registry, so the
+copy ``hermes-kame-api-rotation`` registers process-wide is never asked for it. Hermes' documented way to change
+such a profile is another provider plugin of the same home registering the same name after it ("User overrides"
+in the model-provider plugin guide): last writer wins. This package is that plugin, and nothing more.
 
-For every bundled API-key provider this package registers a *new* profile
-object of a subclass of the bundled profile's class, carrying the same field
-values. Everything — endpoints, model catalog, auth, request shaping, error
-classification — is inherited unchanged. Only the two client factories are
-added, ``create_client`` (Chat Completions, Responses) and
-``create_messages_client`` (Anthropic Messages, asked by Hermes from the
-release that offers it on):
+When Hermes scans this home it imports ``google`` and then this package (sorted by name). For every profile of
+this home's layer that speaks one API key per request, it registers a *new* profile object of a subclass of the
+plugin's class carrying the same field values, through the public ``providers.register_provider`` (the scan puts
+it in the home's layer). Everything - endpoints, models, auth, request shaping - is inherited unchanged; only the
+two client factories are added, and they ask ``hermes-kame-api-rotation`` (found through the registry it
+publishes in ``sys.modules``, per home) for a client that rotates the keys. Without that plugin loaded for this
+home, or with KAME switched off, each answers exactly what the plugin's own profile answers.
 
-* a client the bundled profile supplies itself (an external-process or bespoke
-  transport) is returned untouched;
-* otherwise the request is handed to the ``hermes-kame-api-rotation`` plugin
-  loaded for this home, which returns a client that rotates the provider's keys
-  per request; and
-* if that plugin is not loaded, switched off, or cannot build a client, the
-  answer is ``None`` and Hermes builds its own client exactly as it always has.
-
-The bundled profile objects are never modified, wrapped or rebound.
+Only public names of Hermes are used: ``register_provider``, ``list_providers``, ``bound_profile_resolver``.
+The client code below is the same as ``hermes-kame-api-rotation/provider_profiles.py`` (a test keeps them equal).
 """
 
 from __future__ import annotations
@@ -31,39 +24,35 @@ import dataclasses
 import logging
 import os
 import sys
-from typing import Any, Optional
-
-from providers import list_providers, register_provider
+from typing import Any, List, Optional
 
 logger = logging.getLogger(__name__)
 
 #: The name the rotation plugin publishes itself under (``facade.REGISTRY_KEY``).
 REGISTRY_KEY = "kame_rotation_registry_v1"
 
-#: Profiles whose ``auth_type`` means "one API key per request" — the shape the
-#: rotation plugin knows how to rotate. OAuth, external-process and SDK-chain
-#: profiles keep Hermes' own client.
+#: Profiles whose ``auth_type`` means "one API key per request" - the shape KAME can rotate.
 _ROTATABLE_AUTH = frozenset({"api_key"})
 
-#: The wires KAME's clients speak: Chat Completions and the Responses API
-#: through ``create_client``, Anthropic Messages through
-#: ``create_messages_client`` (a Hermes that does not ask the latter simply
-#: builds its own Messages client, as before).
+#: The wires KAME's clients speak.
 _ROTATABLE_WIRES = frozenset({"chat_completions", "codex_responses", "anthropic_messages"})
+
+
+def _home() -> str:
+    try:
+        from hermes_constants import get_hermes_home
+
+        return str(get_hermes_home())
+    except Exception:
+        return os.environ.get("HERMES_HOME", "")
 
 
 def _rotation_plugin() -> Optional[Any]:
     registry = sys.modules.get(REGISTRY_KEY)
     if registry is None:
         return None
-    try:
-        from hermes_constants import get_hermes_home
-
-        home = os.path.normcase(str(get_hermes_home()))
-    except Exception:
-        home = os.path.normcase(os.environ.get("HERMES_HOME", ""))
     homes = getattr(registry, "homes", {}) or {}
-    return homes.get(home)
+    return homes.get(os.path.normcase(_home()))
 
 
 def _facade() -> Optional[Any]:
@@ -74,11 +63,20 @@ def _facade() -> Optional[Any]:
 def _kame_profile_class(base: type) -> type:
     def create_client(self, **client_kwargs: Any) -> Any:
         own = base.create_client(self, **client_kwargs)
-        if own is not None:
-            return own
         facade = _facade()
         if facade is None:
-            return None
+            return own
+        if own is not None:
+            maker = getattr(facade, "make_profile_client", None)
+            if maker is None:
+                return own
+            try:
+                wrapped = maker(self.name, self, base, client_kwargs, own)
+            except Exception:
+                logger.warning("kame: %s client could not be wrapped; Hermes keeps its own", self.name,
+                               exc_info=True)
+                return own
+            return own if wrapped is None else wrapped
         try:
             return facade.make_client(self.name, client_kwargs, getattr(self, "api_mode", "") or "")
         except Exception:
@@ -120,51 +118,40 @@ def _copy_as(profile: Any, cls: type) -> Any:
     return copy
 
 
-def _bundled_profiles() -> list:
-    """The bundled profiles, read from the bundled plugin modules themselves.
 
-    Not through ``list_providers()``: this module is imported *during* Hermes'
-    provider discovery, and asking the registry from inside its own scan is
-    asking it to scan again. The bundled plugins are already imported by then
-    (bundled before user, ``providers._scan``), each holding its profile as a
-    module attribute.
-    """
-    from providers.base import ProviderProfile
+def take_home_profiles() -> List[str]:
+    """Register KAME's copy of every rotatable profile that a plugin of this home registered. Never raises."""
+    try:
+        from providers import bound_profile_resolver, list_providers, register_provider
 
-    found = {}
-    for name, module in list(sys.modules.items()):
-        if not name.startswith("plugins.model_providers.") or module is None:
-            continue
-        for value in list(vars(module).values()):
-            if isinstance(value, ProviderProfile) and getattr(value, "name", ""):
-                found.setdefault(value.name, value)
-    if not found:
+        resolve = bound_profile_resolver()
+        profiles = list(list_providers())
+    except Exception:
+        logger.debug("kame: provider profiles unavailable", exc_info=True)
+        return []
+    taken: List[str] = []
+    for profile in profiles:
+        name = getattr(profile, "name", "")
         try:
-            for value in list_providers():
-                found.setdefault(value.name, value)
+            if not name:
+                continue
+            own, _shared = resolve(name)
+            if own is None or own is not profile:      # not from a plugin of this home: the rotation plugin's
+                continue
+            if type(own).__name__.startswith("Kame"):  # already KAME's
+                continue
+            if getattr(own, "auth_type", "") not in _ROTATABLE_AUTH:
+                continue
+            if (getattr(own, "api_mode", "") or "chat_completions") not in _ROTATABLE_WIRES:
+                continue
+            if not dataclasses.is_dataclass(own):
+                continue
+            register_provider(_copy_as(own, _kame_profile_class(type(own))))
+            taken.append(name)
         except Exception:
-            logger.debug("kame: provider list unavailable", exc_info=True)
-    return list(found.values())
+            logger.debug("kame: left %s with its plugin's own profile", name or "?", exc_info=True)
+    return taken
 
 
-def _register_all() -> int:
-    count = 0
-    for profile in _bundled_profiles():
-        try:
-            if getattr(profile, "auth_type", "") not in _ROTATABLE_AUTH:
-                continue
-            if (getattr(profile, "api_mode", "") or "chat_completions") not in _ROTATABLE_WIRES:
-                continue
-            if not dataclasses.is_dataclass(profile):
-                continue
-            if type(profile).__module__ == __name__:
-                continue
-            register_provider(_copy_as(profile, _kame_profile_class(type(profile))))
-            count += 1
-        except Exception:
-            logger.debug("kame: left %s with Hermes' own profile", getattr(profile, "name", "?"), exc_info=True)
-    return count
-
-
-_REGISTERED = _register_all()
-logger.debug("kame: %d provider profile(s) now ask KAME for a client", _REGISTERED)
+TAKEN = take_home_profiles()
+logger.debug("kame: %d profile(s) of this home's plugins now ask KAME for a client", len(TAKEN))

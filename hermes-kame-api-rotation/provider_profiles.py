@@ -19,6 +19,13 @@ Hermes from the release that offers it on).
 
 The bundled profile objects are never modified, wrapped or rebound. The facade is found through the
 ``sys.modules`` registry the facade publishes (``facade.publish``), keyed by profile home.
+
+1.9.1.4: a profile registered by a plugin of the Hermes home (Gemini on Hermes 1.0, ``plugins/google``) lives in
+that home's own layer, read before the process-wide registry. Only another provider plugin of the same home may
+replace it (Hermes' documented "User overrides", last writer wins), so the companion ``hermes-kame-provider`` is
+back: Hermes imports it right after ``google`` and it registers KAME's copy with the same client code as here.
+1.9.0.9 to 1.9.1.3 did it from this package through two private Hermes names, which the catalog does not allow.
+Without the companion such a profile is not rotated and ``/kame`` says so (:func:`not_rotated_notice`).
 """
 
 from __future__ import annotations
@@ -42,11 +49,16 @@ _ROTATABLE_AUTH = frozenset({"api_key"})
 #: Messages through ``create_messages_client`` (a Hermes that does not ask the latter builds its own).
 _ROTATABLE_WIRES = frozenset({"chat_completions", "codex_responses", "anthropic_messages"})
 
-#: The second package of 1.9.0.4 and older, and what to tell a user who still has it.
-OLD_PROVIDER_PLUGIN = "hermes-kame-provider"
-OLD_PROVIDER_NOTICE = ("hermes-kame-provider is no longer needed, and while it is installed Gemini is NOT "
-                       "rotated (its own Gemini profile takes the place of API Rotation's): remove it with "
-                       "`hermes plugins remove hermes-kame-provider`")
+#: 1.9.1.4: the companion that takes the profiles of this home's plugins (Gemini on Hermes 1.0) through Hermes'
+#: public override path. Hermes offers a plugin no public way to put a profile in a home's layer from outside a
+#: scan of that home (the catalog review of 1.9.1.3 asked to drop the two private names 1.9.0.9 used for it).
+PROVIDER_PLUGIN = "hermes-kame-provider"
+OLD_PROVIDER_PLUGIN = PROVIDER_PLUGIN  # the name earlier releases (and their tests) read
+#: The first companion version that takes a home plugin's profiles (1.9.0.4 and older took only bundled ones).
+PROVIDER_PLUGIN_MIN = (1, 9, 1, 4)
+PROVIDER_INSTALL = "hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider"
+OLD_PROVIDER_NOTICE = ("hermes-kame-provider is older than API Rotation and does not rotate Gemini on this Hermes: "
+                       "update it with `hermes plugins update hermes-kame-provider`, then restart Hermes")
 
 #: Set by Hermes in the child process of ``plugins.isolation: host``.
 HOST_ISOLATION_ENV = "HERMES_PLUGIN_HOST_PROCESS"
@@ -159,33 +171,9 @@ def _copy_as(profile: Any, cls: type) -> Any:
 # --- installing --------------------------------------------------------------------------------------
 
 
-def _register_in_home(providers: Any, profile: Any) -> bool:
-    """Register ``profile`` in the bound home's layer. False when this Hermes has no such layer.
-
-    Hermes 1.0.0 (providers/__init__.py, read at 2e0157dd) ships Gemini as a catalog plugin in
-    ``$HERMES_HOME/plugins/google``: its profile lives in the home's own layer, which ``get_provider_profile``
-    reads before the process-wide registry, so a copy registered process-wide is never asked. Hermes puts a
-    registration in that layer while ``_REGISTRATION_TARGET`` holds it (what its own home scan does). Two private
-    names, so ``tools/host_assumptions.py`` checks both on every host update.
-    """
-    layer_of = getattr(providers, "_home_layer", None)
-    target = getattr(providers, "_REGISTRATION_TARGET", None)
-    if not callable(layer_of) or target is None or not hasattr(target, "set"):
-        return False
-    layer = layer_of()
-    if layer is None:
-        return False
-    token = target.set(layer)
-    try:
-        providers.register_provider(profile)
-    finally:
-        target.reset(token)
-    return True
-
-
 def install() -> List[str]:
-    """Register KAME's copy of every rotatable profile Hermes resolves (bundled ones process-wide, a home
-    plugin's in that home's layer). Returns the names registered. Never raises."""
+    """Register KAME's copy of every rotatable bundled profile (process-wide), and note which home plugins'
+    profiles the companion took (rotated) or nobody took (not rotated). Returns the rotated names. Never raises."""
     try:
         import providers
 
@@ -200,11 +188,21 @@ def install() -> List[str]:
         try:
             if not name:
                 continue
-            # Already a KAME class, from this home's package, a second home's, or the old provider package.
-            if type(profile).__name__.startswith("Kame"):
-                continue
             source = providers.provider_source(name)
             if source not in ("bundled", "user"):
+                continue
+            if type(profile).__name__.startswith("Kame"):
+                # Already KAME's: from this package (a second home's), or, for a home plugin's profile, from
+                # the companion hermes-kame-provider, which takes it inside Hermes' scan of this home.
+                if source == "user":
+                    if not provider_installed():
+                        # A companion from 1.9.0.4 or older: its profile does not rotate (old_provider_notice).
+                        if name not in _STATUS["not_rotated"]:
+                            _STATUS["not_rotated"].append(name)
+                        continue
+                    if name not in _STATUS["home"]:
+                        _STATUS["home"].append(name)
+                    done.append(name)
                 continue
             if getattr(profile, "auth_type", "") not in _ROTATABLE_AUTH:
                 continue
@@ -212,18 +210,15 @@ def install() -> List[str]:
                 continue
             if not dataclasses.is_dataclass(profile):
                 continue
-            copy = _copy_as(profile, _kame_profile_class(type(profile)))
             if source == "user":
-                if not _register_in_home(providers, copy):
-                    if name not in _STATUS["not_rotated"]:
-                        _STATUS["not_rotated"].append(name)
-                    logger.warning("kame: %s comes from a plugin in this Hermes home and this Hermes offers no way "
-                                   "to take it over: its keys are not rotated", name)
-                    continue
-                if name not in _STATUS["home"]:
-                    _STATUS["home"].append(name)
-            else:
-                providers.register_provider(copy)
+                # A home plugin's profile (Gemini on Hermes 1.0): a process-wide copy would never be asked, and
+                # only a provider plugin of this home may replace it. Without the companion it is not rotated.
+                if name not in _STATUS["not_rotated"]:
+                    _STATUS["not_rotated"].append(name)
+                logger.warning("kame: %s comes from a plugin in this Hermes home; its keys are rotated only with "
+                               "%s installed", name, PROVIDER_PLUGIN)
+                continue
+            providers.register_provider(_copy_as(profile, _kame_profile_class(type(profile))))
             done.append(name)
         except Exception:
             logger.debug("kame: left %s with Hermes' own profile", name or "?", exc_info=True)
@@ -237,9 +232,10 @@ def install() -> List[str]:
 
 
 def ensure() -> List[str]:
-    """Take a home plugin's profile again when Hermes re-imported that plugin (an update of the google plugin
-    rescans the home layer and puts its own profile back). Called at each turn's start: one lookup per name
-    KAME took from the home. Returns the names taken again. Never raises."""
+    """Notice when Hermes put a home plugin's own profile back (an update of the google plugin while Hermes runs):
+    a public rescan of the home lets the companion take it again; otherwise the name is reported not rotated
+    until Hermes restarts. Called at each turn's start: one lookup per name rotated through the companion.
+    Returns the names taken again. Never raises."""
     names = list(_STATUS["home"])
     if not names:
         return []
@@ -252,6 +248,12 @@ def ensure() -> List[str]:
         return []
     if not lost:
         return []
+    try:
+        # Public: re-scan this home's plugin dirs; the companion takes a profile again when Hermes imports it.
+        providers.refresh_bound_home()
+    except Exception:
+        logger.debug("kame: home rescan unavailable", exc_info=True)
+    _STATUS["home"] = [n for n in _STATUS["home"] if n not in lost]
     again = [n for n in install() if n in lost]
     if again:
         logger.info("kame: %s was re-imported by Hermes; API Rotation took it again", ", ".join(again))
@@ -271,16 +273,40 @@ def register_profiles() -> List[str]:
 # --- what to tell the user ---------------------------------------------------------------------------
 
 
-def old_provider_present() -> bool:
+def _provider_version() -> Optional[tuple]:
+    """The installed companion's version as a tuple, ``None`` when it is not installed in this home."""
     try:
         home = _home()
-        return bool(home) and os.path.isdir(os.path.join(home, "plugins", OLD_PROVIDER_PLUGIN))
+        folder = os.path.join(home, "plugins", PROVIDER_PLUGIN) if home else ""
+        if not folder or not os.path.isdir(folder):
+            return None
+        manifest = os.path.join(folder, "plugin.yaml")
+        if not os.path.isfile(manifest):
+            return ()  # a folder without a version: treated as an old companion
+        with open(manifest, encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("version:"):
+                    text = line.split(":", 1)[1].strip().strip('"').strip("'")
+                    return tuple(int(part) for part in text.split(".") if part.isdigit())
+        return ()
     except Exception:
-        return False
+        return None
+
+
+def provider_installed() -> bool:
+    """Whether a companion that takes home plugins' profiles (1.9.1.4 or later) is installed in this home."""
+    version = _provider_version()
+    return version is not None and version >= PROVIDER_PLUGIN_MIN
+
+
+def old_provider_present() -> bool:
+    """Whether a companion from 1.9.0.4 or older is installed (it never takes a home plugin's profile)."""
+    version = _provider_version()
+    return version is not None and version < PROVIDER_PLUGIN_MIN
 
 
 def old_provider_notice() -> str:
-    """The "remove the old provider package" sentence, or ``""`` when it is not installed."""
+    """The "update the companion" sentence, or ``""`` when no old companion is installed."""
     return OLD_PROVIDER_NOTICE if old_provider_present() else ""
 
 
@@ -289,12 +315,18 @@ def isolation_notice() -> str:
 
 
 def not_rotated_notice() -> str:
-    """Providers whose profile comes from a plugin in this home that this Hermes gives no way to take over."""
+    """Providers whose profile comes from a plugin in this home that no KAME package took."""
     names = _STATUS["not_rotated"]
     if not names:
         return ""
-    return (f"{', '.join(names)} comes from a plugin in this Hermes home and this Hermes gives API Rotation no way "
-            "to take it over: its keys are NOT rotated (update API Rotation)")
+    which = ", ".join(names)
+    if provider_installed():
+        return (f"{which} comes from a plugin in this Hermes home that Hermes reloaded: its keys are NOT rotated "
+                "until Hermes restarts")
+    if old_provider_present():
+        return ""  # old_provider_notice already says it, with the command
+    return (f"{which} comes from a plugin in this Hermes home: its keys are NOT rotated until the companion "
+            f"hermes-kame-provider is installed (`{PROVIDER_INSTALL}`, then restart Hermes)")
 
 
 def problems() -> List[str]:

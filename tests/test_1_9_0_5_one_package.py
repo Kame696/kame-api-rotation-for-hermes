@@ -148,8 +148,9 @@ class TestNotices:
         assert pp.old_provider_notice() == ""
         (tmp_path / "plugins" / "hermes-kame-provider").mkdir(parents=True)
         text = pp.old_provider_notice()
-        assert "hermes-kame-provider is no longer needed" in text
-        assert "hermes plugins remove hermes-kame-provider" in text
+        # 1.9.1.4: the companion is needed again on Hermes 1.0 (Gemini), so an old one is told to update.
+        assert "hermes-kame-provider is older than API Rotation" in text
+        assert "hermes plugins update hermes-kame-provider" in text
         assert text in pp.notices()
 
     def test_notice_is_in_the_kame_readout(self, pp, tmp_path, monkeypatch):
@@ -157,7 +158,7 @@ class TestNotices:
         (tmp_path / "plugins" / "hermes-kame-provider").mkdir(parents=True)
         menu = h1905.sub("menu")
         shown = " ".join(menu.MenuCommand(None).show().split())
-        assert "hermes plugins remove hermes-kame-provider" in shown
+        assert "hermes plugins update hermes-kame-provider" in shown
 
     def test_old_provider_is_a_problem_in_kame_not_a_tip(self, pp, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -166,13 +167,13 @@ class TestNotices:
         raw = h1905.sub("menu").MenuCommand(None).show()
         shown = " ".join(raw.split())
         assert "Problems:" in raw and "  ! " in raw and "Notices:" not in raw
-        assert "Gemini is NOT rotated" in shown and "hermes plugins remove hermes-kame-provider" in shown
+        assert "does not rotate Gemini" in shown and "hermes plugins update hermes-kame-provider" in shown
 
     def test_readout_has_no_notices_block_when_there_is_nothing_to_say(self, pp, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.delenv("HERMES_PLUGIN_HOST_PROCESS", raising=False)
         shown = " ".join(h1905.sub("menu").MenuCommand(None).show().split())
-        assert "no longer needed" not in shown and "plugins.isolation" not in shown
+        assert "older than API Rotation" not in shown and "plugins.isolation" not in shown
 
     def test_host_isolation_skips_install_and_says_why(self, pp, fake, monkeypatch):
         monkeypatch.setenv("HERMES_PLUGIN_HOST_PROCESS", "1")

@@ -595,9 +595,9 @@ def _lifetime_totals() -> Dict[str, Any]:
         return {"since": None, "replies": 0, "saved": 0, "key_switches": 0, "model_switches": 0}
 
 
-def _reply_rows(binding: Any) -> List[Dict[str, Any]]:
+def _reply_rows(binding: Any, field: str = "replies") -> List[Dict[str, Any]]:
     try:
-        rows = list(getattr(binding, "replies", None) or [])
+        rows = list(getattr(binding, field, None) or [])
     except Exception:
         return []
     return [dict(row) for row in reversed(rows[-12:])]
@@ -757,6 +757,8 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         # 1.8.2.8: the last replies of the conversation, newest first - the
         # model that wrote each and how long it took (decisions/0028 D6).
         "replies": _reply_rows(binding),
+        # 1.9.1.4 (owner, 2026-12-17): the background jobs' own, for the menu's Auxiliary switch.
+        "aux_replies": _reply_rows(binding, "aux_replies"),
         # 1.8.2.3. The speed readouts: hedge budgets and learned
         # thresholds per identity, and the pacer's live windows.
         "hedge_state": _hedge_state_rows(),

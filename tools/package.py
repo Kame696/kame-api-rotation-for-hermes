@@ -29,12 +29,14 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-#: 1.9.0.5: ONE package. The provider profiles moved into the rotation plugin (``provider_profiles.py``);
-#: ``hermes-kame-provider/`` stays in the repository, untouched, but is no longer built or shipped.
-SOURCES = (ROOT / "hermes-kame-api-rotation",)
+#: 1.9.0.5: ONE package. The provider profiles moved into the rotation plugin (``provider_profiles.py``).
+#: 1.9.1.4: the companion ``hermes-kame-provider`` ships again, inside the same archive: on Hermes 1.0 only a
+#: provider plugin of the home can take Gemini's profile through public names (``provider_profiles`` docstring).
+#: Unzipped into ``$HERMES_HOME/plugins`` the archive gives both directories.
+SOURCES = (ROOT / "hermes-kame-api-rotation", ROOT / "hermes-kame-provider")
 #: 1.9.0.5 (owner, 2026-11-23): the optional bridge is no longer shipped either. API Rotation shows its live
 #: line in the status bar and the chat, so only the Anthropic Messages wire waits for Hermes PR #133461.
-#: ``hermes-kame-bridge/`` stays in the repository, frozen, like ``hermes-kame-provider/``.
+#: ``hermes-kame-bridge/`` stays in the repository, frozen.
 OPTIONAL = ()
 SOURCE = SOURCES[0]  # the name earlier releases (and their tests) read
 DIST = ROOT / "dist"
@@ -72,16 +74,17 @@ def shipped_files(source: Path = SOURCE) -> list[Path]:
     return out
 
 
-def build(source: Path) -> int:
-    if not source.is_dir():
-        print(f"source not found: {source}")
-        return 2
+def build(source: Path, extra: tuple = ()) -> int:
+    for one in (source, *extra):
+        if not one.is_dir():
+            print(f"source not found: {one}")
+            return 2
 
     version = manifest_version(source / "plugin.yaml")
     DIST.mkdir(exist_ok=True)
     target = DIST / f"{source.name}-{version}.zip"
 
-    files = shipped_files(source)
+    files = [path for one in (source, *extra) for path in shipped_files(one)]
     # Deflate rather than store: the plugin is text, and the archive is small
     # enough that the difference is a courtesy rather than a saving.
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -99,11 +102,12 @@ def build(source: Path) -> int:
     # that only shows up on somebody else's machine.
     with zipfile.ZipFile(target) as archive:
         names = archive.namelist()
-    wanted = f"{source.name}/plugin.yaml"
-    if wanted not in names:
-        print(f"FAIL: {wanted} is not in the archive")
-        return 1
-    print(f"          root: {wanted} present")
+    for one in (source, *extra):
+        wanted = f"{one.name}/plugin.yaml"
+        if wanted not in names:
+            print(f"FAIL: {wanted} is not in the archive")
+            return 1
+        print(f"          root: {wanted} present")
     return 0
 
 
@@ -113,12 +117,9 @@ def main() -> int:
     if len(versions) != 1:
         print(f"FAIL: the plugins carry different versions: {sorted(versions)}")
         return 1
-    # 1.9.0.5: no all-in-one archive any more; the rotation plugin is the one thing to install (owner, 2026-11-23)
-    for source in everything:
-        code = build(source)
-        if code:
-            return code
-    return 0
+    # 1.9.0.5: no all-in-one archive (owner, 2026-11-23). 1.9.1.4: one archive, the rotation plugin with its
+    # companion beside it, so the one zip a user installs still has everything.
+    return build(SOURCES[0], SOURCES[1:])
 
 
 if __name__ == "__main__":
