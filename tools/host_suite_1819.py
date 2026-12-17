@@ -32,7 +32,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = ROOT / "hermes-kame-api-rotation"
-PROVIDER_DIR = ROOT / "hermes-kame-provider"
 
 SUITES = (
     "tests/agent/test_credential_pool.py",
@@ -77,11 +76,11 @@ EXPECTED_DIVERGENCE = {
         "mocks GeminiNativeClient; KAME's client is a GeminiNativeClient subclass (test_facade_1819::TestTheShapeHermesExpects)",
     # Hermes v0.23.1. Measured 2026-11-10 by running this one test three ways under the interposer: it
     # fails with the gate's per-test re-registration below, and passes with KAME loaded and registered
-    # once, which is all real use ever does (``_REGISTERED = _register_all()`` at import, inside
-    # discovery). The re-registration lands between the test's fixtures and its body, a moment Hermes
+    # once, which is all real use ever does (``provider_profiles.install()`` from ``register(ctx)``).
+    # The re-registration lands between the test's fixtures and its body, a moment Hermes
     # itself never registers a profile in. (The probe's gemini lookup alone does not cause it.)
     "tests/providers/test_profile_home_layers.py::test_plugin_installed_after_discovery_is_found_without_a_restart":
-        "the gate's per-test _register_all, not KAME: passes with KAME registered once as in real use",
+        "the gate's per-test install(), not KAME: passes with KAME registered once as in real use",
 }
 
 INTERPOSER = r'''
@@ -93,7 +92,6 @@ _BUILT = {"kame_clients": 0, "declined": 0}
 
 def pytest_configure(config):
     plugin_dir = Path(os.environ["KAME_SUITE_PLUGIN_DIR"])
-    provider_dir = Path(os.environ["KAME_SUITE_PROVIDER_DIR"])
     spec = importlib.util.spec_from_file_location(
         "kame_suite_plugin", plugin_dir / "__init__.py", submodule_search_locations=[str(plugin_dir)])
     kame = importlib.util.module_from_spec(spec)
@@ -128,11 +126,11 @@ def pytest_configure(config):
     sys.modules[facade.REGISTRY_KEY].homes = EveryHome()
     from providers import list_providers
     list_providers()
-    pspec = importlib.util.spec_from_file_location("kame_suite_provider", provider_dir / "__init__.py")
-    provider = importlib.util.module_from_spec(pspec)
-    sys.modules[pspec.name] = provider
-    pspec.loader.exec_module(provider)
-    _BUILT["profiles"] = provider._REGISTERED
+    # 1.9.1.4: the main plugin registers KAME's copies of the bundled profiles itself (the companion only
+    # takes a home plugin's profiles inside Hermes' scan of a home, which these suites do not install).
+    provider = importlib.import_module("kame_suite_plugin.provider_profiles")
+    sys.modules["kame_suite_provider"] = provider
+    _BUILT["profiles"] = len(provider.install())
     _BUILT["per_test"] = 0
 
 
@@ -146,11 +144,11 @@ def pytest_runtest_call(item):
     provider = sys.modules.get("kame_suite_provider")
     if provider is not None:
         try:
-            if provider._register_all():
+            if provider.install():
                 _BUILT["per_test"] += 1
             from providers import get_provider_profile
             seen = get_provider_profile("gemini")
-            if type(seen).__module__ == "kame_suite_provider":
+            if type(seen).__name__.startswith("Kame"):
                 _BUILT["kame_profile_visible"] = _BUILT.get("kame_profile_visible", 0) + 1
         except Exception as exc:
             _BUILT.setdefault("errors", []).append(repr(exc)[:200])
@@ -182,7 +180,7 @@ def run(hermes: Path, suites, kame: bool, work: Path) -> dict:
     if kame:
         (work / "kame_suite_interposer.py").write_text(INTERPOSER, encoding="utf-8")
         paths.insert(0, str(work))
-        env.update(KAME_SUITE_PLUGIN_DIR=str(PLUGIN_DIR), KAME_SUITE_PROVIDER_DIR=str(PROVIDER_DIR),
+        env.update(KAME_SUITE_PLUGIN_DIR=str(PLUGIN_DIR),
                    KAME_SUITE_REPORT=str(report))
         args += ["-p", "kame_suite_interposer"]
     env["PYTHONPATH"] = os.pathsep.join(paths + [env.get("PYTHONPATH", "")])

@@ -14,10 +14,15 @@ const P = panelHelpers
 const NOW_S = 1_800_000_000
 const NOW_MS = NOW_S * 1000
 
-// -- C1: every bad or warn row opens, a good row does not -----------------------------------------------
+// -- C1: every bad row opens, a warn row only with something from the provider (1.9.1.4), a good row does not -----------------------------------------------
 assert.equal(P.canInspectEvent({ kind: 'surfaced' }), true, 'a surfaced row with no text still opens')
 assert.equal(P.canInspectEvent({ kind: 'surfaced', detail: '404 page not found' }), true)
-assert.equal(P.canInspectEvent({ kind: 'handover' }), true, 'warn rows open')
+assert.equal(P.canInspectEvent({ kind: 'handover' }), false, '1.9.1.4: a fallback with nothing from the provider stays closed')
+assert.equal(P.canInspectEvent({ kind: 'wait' }), false, '1.9.1.4: every key resting is not an error')
+assert.equal(P.canInspectEvent({ kind: 'storm' }), false)
+assert.equal(P.canInspectEvent({ kind: 'handover', code: 503 }), true, 'a warn row with a status opens')
+assert.equal(P.canInspectEvent({ kind: 'stream_drop', detail: 'connection reset' }), true)
+assert.equal(P.canInspectEvent({ kind: 'denied_model', error_type: 'PermissionDeniedError' }), true)
 assert.equal(P.canInspectEvent({ kind: 'quarantine' }), true)
 assert.equal(P.canInspectEvent({ kind: 'answered', detail: 'x' }), false, 'a good row stays closed')
 assert.equal(P.canInspectEvent({ kind: 'sent' }), false, 'a plain row opens only with a text')

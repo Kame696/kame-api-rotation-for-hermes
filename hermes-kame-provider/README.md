@@ -1,24 +1,19 @@
 # hermes-kame-provider
 
-The provider half of [KAME API Rotation](https://github.com/Kame696/kame-api-rotation-for-hermes).
+The Gemini half of [KAME API Rotation](https://github.com/Kame696/kame-api-rotation-for-hermes) on Hermes 1.0 and
+newer.
 
-Hermes asks a provider profile for its model client before it builds its own
-(`ProviderProfile.create_client`, and `create_messages_client` for Anthropic
-Messages endpoints). This `model-provider` plugin registers, for every bundled
-API-key provider, a profile that inherits everything from Hermes' own —
-endpoints, models, auth, request shaping — and adds only those two client
-factories, which ask `hermes-kame-api-rotation` for a client that rotates the
-provider's keys on every request: Chat Completions, Responses API and
-Anthropic Messages.
+From Hermes 1.0, Gemini's provider profile comes from a plugin installed in each Hermes home. Hermes lets a
+`model-provider` plugin of that home replace a profile through its public `register_provider`, while it scans the
+home's plugins in name order. This plugin loads right after Gemini's own and registers, for every API-key profile a
+plugin of this home added, a copy that keeps everything of the original (endpoints, models, auth, request shaping)
+and adds only its client factories, which ask `hermes-kame-api-rotation` for a client that rotates the provider's
+keys.
 
-- Nothing in Hermes is replaced, wrapped or rebound: the bundled profile
-  objects are copied into new ones, and Hermes' own registry keeps them as the
-  documented per-home override.
-- Without `hermes-kame-api-rotation` installed and loaded for the same profile
-  home, or with KAME switched off (`KAME_ROTATION_DISABLED=1`), both answer
-  `None` and Hermes builds its own client exactly as it always does. A Hermes
-  that does not yet ask `create_messages_client` builds its own Messages
-  client; the other wires still rotate.
+- Nothing in Hermes is replaced, wrapped or rebound, and only Hermes' public provider functions are used.
+- Without `hermes-kame-api-rotation` loaded for the same Hermes home, or with KAME switched off
+  (`KAME_ROTATION_DISABLED=1`), each profile answers exactly as its own plugin's does.
+- Hermes before 1.0 does not need it: API Rotation rotates the bundled Gemini profile by itself.
 
 ```bash
 hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-api-rotation

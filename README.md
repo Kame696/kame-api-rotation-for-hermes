@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.3-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.4-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
@@ -69,9 +69,11 @@ Most key rotators cycle keys in order and retry on a timer. KAME decides from th
 
 ### 1️⃣ Install
 
-In the Hermes app open **Capabilities -> Plugins** and press **Install** on **API Rotation** (that also turns on its status bar and panel). One plugin, nothing else to add.
+In the Hermes app open **Capabilities -> Plugins** and press **Install** on **API Rotation** (that also turns on its status bar and panel).
 
 On the command line: `hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-api-rotation`.
+
+On Hermes 1.0 or newer, to rotate **Gemini** add its small companion: `hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider`.
 
 </td>
 <td width="33%" valign="top">
@@ -131,7 +133,13 @@ hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-api-rota
 hermes plugins enable hermes-kame-api-rotation
 ```
 
-One plugin does everything: the rotation, the commands, the panel and the status-bar chip. A `hermes-kame-provider` left from 1.9.0.4 or older can be removed.
+API Rotation does the rotation, the commands, the panel and the status-bar chip. On Hermes 1.0 or newer Gemini comes as a plugin of its own, and Hermes lets only another plugin of that kind take its profile through its public names, so Gemini is rotated by the small companion `hermes-kame-provider`:
+
+```bash
+hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider
+```
+
+Without it every other provider still rotates and Gemini uses Hermes' own client; `/kame` says so with this command. A companion from 1.9.0.4 or older must be updated (`hermes plugins update hermes-kame-provider`). Both folders are also in the release zip.
 
 Then **restart Hermes** once. For the Desktop panel and the status-bar chip, turn on **KAME API Rotation** in Desktop **Settings → Plugins** (the panel ships inside the package at `desktop/plugin.js`; Desktop keeps it off until you say so — [step by step, with a screenshot](#panel)).
 
@@ -591,6 +599,17 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
+<summary><b>📣 What's new in 1.9.1.4</b></summary>
+
+**1.9.1.4 — Gemini rotated through Hermes' public names only; Events lists only real errors.** API Rotation no
+longer touches names Hermes keeps for itself; on Hermes 1.0 or newer Gemini is rotated by the companion
+`hermes-kame-provider` 1.9.1.4 (same zip, one command). A yellow Events row opens only when the provider said
+something. With Aux selected, the mini menu's Last replies lists the background jobs' answers.
+
+</details>
+
+<a id="new-1913"></a>
+<details>
 <summary><b>📣 What's new in 1.9.1.3</b></summary>
 
 **1.9.1.3 — the main model leads again only when it is as fast.** After a busy spell, a main model that answers
@@ -981,6 +1000,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.4** | Public names only, Events errors | Gemini rotated on Hermes 1.0+ by the companion `hermes-kame-provider` through Hermes' public provider functions (no private names, for the plugin catalog); a yellow Events row opens only when the provider said something; Aux in the mini menu lists the background jobs' last replies |
 | **1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; names saved without `:global`; a shorter mini menu with an Events link; the ring marks the model really asked |
 | **1.9.1.2** | Same number as Agent Zero | No change in this port (Agent Zero's mini menu fix). |
 | **1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; Speed is one switch, "Save requests" |

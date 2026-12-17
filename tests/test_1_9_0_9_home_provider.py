@@ -1,23 +1,30 @@
-"""1.9.0.9 (owner, 2026-12-11): Hermes 1.0.0 ships Gemini as a catalog plugin in ``$HERMES_HOME/plugins/google``.
+"""Gemini from a plugin of the Hermes home (Hermes 1.0 ships it as ``$HERMES_HOME/plugins/google``).
 
-Read in Hermes 2e0157dd (``providers/__init__.py``): a ``$HERMES_HOME`` provider plugin registers into the bound
-home's own layer, ``get_provider_profile`` reads that layer before the process-wide registry, and
-``provider_source`` answers "user" for it. KAME 1.9.0.8 registered only over "bundled" names, process-wide, so on
-his Hermes (from 2026-12-09) Gemini kept its single-key client even with KAME loaded. Probe against the real source
-and his google plugin: ``gemini_source == "user"``, KAME installed 40 profiles, gemini not among them.
-
-The stand-in below models that layer exactly: ``_home_layer()``, ``_REGISTRATION_TARGET`` and the lookup order.
+1.9.0.9 (owner, 2026-12-11) found that a home plugin's profile lives in the home's own layer, which
+``get_provider_profile`` reads before the process-wide registry, so a process-wide copy is never asked for it.
+1.9.0.9-1.9.1.3 wrote into that layer through two Hermes internals (``_home_layer``, ``_REGISTRATION_TARGET``).
+1.9.1.4: the catalog review (PR 168809) asked for public names only. Hermes' documented way to replace a home
+plugin's profile is another provider plugin of the same home registering the same name after it; the companion
+``hermes-kame-provider`` is that plugin. The stand-in below has only Hermes' public names: a registration made
+while Hermes scans the home lands in the home's layer, any other one in the process-wide registry.
 """
 from __future__ import annotations
 
-import contextvars
+import ast
+import importlib.util
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
 from tests import h1905
 from tests.h1905 import FProfile
+
+ROOT = Path(__file__).resolve().parent.parent
+COMPANION = ROOT / "hermes-kame-provider" / "__init__.py"
+MAIN = ROOT / "hermes-kame-api-rotation" / "provider_profiles.py"
+PRIVATE = ("_home_layer", "_REGISTRATION_TARGET")
 
 
 class GeminiProfile(FProfile):
@@ -27,51 +34,58 @@ class GeminiProfile(FProfile):
         return types.SimpleNamespace(own=True, kw=kw)
 
 
-class Layer:
-    def __init__(self):
-        self.registry = {}
-        self.aliases = {}
+class PublicProviders(types.ModuleType):
+    """Hermes 1.0's registry seen through its public names only."""
 
-
-class HermesOneProviders(types.ModuleType):
-    """Hermes 1.0.0's registry: a process-wide layer plus the bound home's layer, read first."""
-
-    def __init__(self, bundled, home):
+    def __init__(self, bundled, companion=True):
         super().__init__("providers")
-        self._REGISTRY = {p.name: p for p in bundled}
-        self._SOURCES = {p.name: "bundled" for p in bundled}
-        self.layer = Layer()
-        for p in home:
-            self.layer.registry[p.name] = p
-        self._REGISTRATION_TARGET = contextvars.ContextVar("_provider_registration_target", default=None)
+        self.shared = {p.name: p for p in bundled}
+        self.home = {}
+        self.scanning = False
+        self.companion = companion
+        self.refreshes = 0
 
-    def _home_layer(self, *, force_stamp_check=False):
-        return self.layer
+    def scan(self):
+        """What Hermes does for the bound home: import google, then the other provider plugins, by name."""
+        self.scanning = True
+        try:
+            self.home["gemini"] = GeminiProfile("gemini")
+            if self.companion:
+                spec = importlib.util.spec_from_file_location(f"_kame_companion_{id(self)}_{self.refreshes}",
+                                                              COMPANION)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                self.taken = module.TAKEN
+        finally:
+            self.scanning = False
 
     def list_providers(self):
-        merged = dict(self._REGISTRY)
-        merged.update(self.layer.registry)
+        merged = dict(self.shared)
+        merged.update(self.home)
         return list(merged.values())
 
+    def bound_profile_resolver(self):
+        return lambda name: (self.home.get(name), self.shared.get(name))
+
     def get_provider_profile(self, name):
-        return self.layer.registry.get(name) or self._REGISTRY.get(name)
+        return self.home.get(name) or self.shared.get(name)
 
     def provider_source(self, name):
-        if name in self.layer.registry:
+        if name in self.home:
             return "user"
-        return self._SOURCES.get(name)
+        return "bundled" if name in self.shared else None
 
     def register_provider(self, profile):
-        layer = self._REGISTRATION_TARGET.get()
-        if layer is not None:
-            layer.registry[profile.name] = profile
-        else:
-            self._REGISTRY[profile.name] = profile
-            self._SOURCES[profile.name] = "runtime"
+        (self.home if self.scanning else self.shared)[profile.name] = profile
 
-    def rescan_google(self):
-        """What an update of the google plugin does: the home layer imports it again."""
-        self.layer.registry["gemini"] = GeminiProfile("gemini")
+    def refresh_bound_home(self):
+        self.refreshes += 1
+        self.home = {}
+        self.scan()
+
+    def update_google(self):
+        """An update of the google plugin while Hermes runs: its own profile is back in the home layer."""
+        self.home["gemini"] = GeminiProfile("gemini")
 
 
 @pytest.fixture()
@@ -82,65 +96,122 @@ def pp():
     mod.reset_status()
 
 
-@pytest.fixture()
-def hermes1(monkeypatch):
-    prov = HermesOneProviders(bundled=[FProfile("groq"), FProfile("openrouter")], home=[GeminiProfile("gemini")])
+def _hermes(monkeypatch, companion=True):
+    prov = PublicProviders(bundled=[FProfile("groq"), FProfile("openrouter")], companion=companion)
     monkeypatch.setitem(sys.modules, "providers", prov)
+    prov.scan()
     return prov
 
 
+@pytest.fixture()
+def hermes1(monkeypatch, tmp_path):
+    # The companion is installed in this home, as `hermes plugins install` leaves it.
+    folder = tmp_path / "plugins" / "hermes-kame-provider"
+    folder.mkdir(parents=True)
+    folder.joinpath("plugin.yaml").write_text((COMPANION.parent / "plugin.yaml").read_text(encoding="utf-8"))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    return _hermes(monkeypatch)
+
+
+@pytest.fixture()
+def bare(monkeypatch):
+    return _hermes(monkeypatch, companion=False)
+
+
+def test_neither_package_names_a_hermes_internal():
+    for path in (COMPANION, MAIN):
+        names = {n.attr for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Attribute)}
+        names |= {n.id for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Name)}
+        assert not names & set(PRIVATE), path
+        assert not any(word in path.read_text(encoding="utf-8") for word in ("providers._", "from providers import _"))
+
+
+def test_the_client_code_is_the_same_in_both_packages():
+    def functions(path):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        return {n.name: ast.dump(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
+    main, companion = functions(MAIN), functions(COMPANION)
+    for name in ("_home", "_rotation_plugin", "_facade", "_kame_profile_class", "_copy_as"):
+        assert companion[name] == main[name], name
+
+
 def test_gemini_from_the_home_plugin_gets_kames_client(pp, hermes1):
+    assert hermes1.taken == ["gemini"]
     names = pp.install()
     assert "gemini" in names
     assert type(hermes1.get_provider_profile("gemini")).__name__ == "KameGeminiProfile"
-    # it went where Hermes looks first: the home layer, not the process-wide registry Hermes never reads for it
-    assert type(hermes1.layer.registry["gemini"]).__name__ == "KameGeminiProfile"
-    assert "gemini" not in hermes1._REGISTRY
+    # it went where Hermes looks first: the home layer
+    assert type(hermes1.home["gemini"]).__name__ == "KameGeminiProfile"
+    assert "gemini" not in hermes1.shared
+    assert pp.status()["home"] == ["gemini"] and pp.status()["not_rotated"] == []
+
+
+def test_the_companion_keeps_every_field_of_the_plugins_profile(hermes1):
+    copy = hermes1.home["gemini"]
+    assert isinstance(copy, GeminiProfile)
+    assert (copy.name, copy.auth_type, copy.api_mode, copy.base_url) == ("gemini", "api_key", "chat_completions",
+                                                                          "https://example.invalid/v1")
+
+
+def test_without_the_rotation_plugin_the_companion_answers_like_google(hermes1):
+    client = hermes1.home["gemini"].create_client(api_key="k")
+    assert getattr(client, "own", False) is True
 
 
 def test_the_bundled_ones_are_still_taken_process_wide(pp, hermes1):
     pp.install()
-    assert type(hermes1._REGISTRY["groq"]).__name__ == "KameFProfile"
-    assert "groq" not in hermes1.layer.registry
-
-
-def test_the_registration_target_is_put_back(pp, hermes1):
-    pp.install()
-    assert hermes1._REGISTRATION_TARGET.get() is None
+    assert type(hermes1.shared["groq"]).__name__ == "KameFProfile"
+    assert "groq" not in hermes1.home
 
 
 def test_a_reimported_google_plugin_is_taken_again_on_the_next_turn(pp, hermes1):
     pp.install()
-    hermes1.rescan_google()
+    hermes1.update_google()
     assert type(hermes1.get_provider_profile("gemini")) is GeminiProfile
     assert pp.ensure() == ["gemini"]
+    assert hermes1.refreshes == 1
     assert type(hermes1.get_provider_profile("gemini")).__name__ == "KameGeminiProfile"
 
 
 def test_ensure_does_nothing_while_the_copy_holds(pp, hermes1):
     pp.install()
     assert pp.ensure() == []
+    assert hermes1.refreshes == 0
 
 
-def test_without_the_home_layer_kame_says_gemini_is_not_rotated(pp, hermes1):
-    hermes1._home_layer = None    # a Hermes whose registry has no home layer (or renamed it)
+def test_without_the_companion_kame_says_gemini_is_not_rotated(pp, bare):
     names = pp.install()
     assert "gemini" not in names
-    assert type(hermes1.get_provider_profile("gemini")) is GeminiProfile
-    assert any("gemini" in text for text in pp.problems())
-
-
-def test_the_old_provider_package_is_still_left_alone(pp, hermes1):
-    foreign = type("KameGeminiProfile", (GeminiProfile,), {"__module__": "hermes_kame_provider"})
-    hermes1.layer.registry["gemini"] = foreign("gemini")
-    assert "gemini" not in pp.install()
-
-
-def test_not_rotated_notice_names_the_provider(pp, hermes1):
-    hermes1._home_layer = None
-    pp.install()
-    assert "gemini" in pp.not_rotated_notice() and "NOT rotated" in pp.not_rotated_notice()
+    assert type(bare.get_provider_profile("gemini")) is GeminiProfile
+    assert "gemini" not in bare.shared          # never a process-wide copy nobody asks
     assert pp.status()["not_rotated"] == ["gemini"]
+    assert any("gemini" in text and "NOT rotated" in text for text in pp.problems())
+
+
+def test_not_rotated_notice_gives_the_install_command(pp, bare):
+    pp.install()
+    notice = pp.not_rotated_notice()
+    assert "gemini" in notice and "NOT rotated" in notice and pp.PROVIDER_INSTALL in notice
+
+
+def test_an_old_companion_is_told_to_update(pp, bare, tmp_path, monkeypatch):
+    (tmp_path / "plugins" / "hermes-kame-provider").mkdir(parents=True)
+    (tmp_path / "plugins" / "hermes-kame-provider" / "plugin.yaml").write_text('version: "1.9.0.4"\n')
+    monkeypatch.setattr(pp, "_home", lambda: str(tmp_path))
+    pp.install()
+    assert pp.old_provider_present() and not pp.provider_installed()
+    # One sentence, not two: the update notice names the command, the not-rotated one stays quiet.
+    assert "update hermes-kame-provider" in pp.old_provider_notice() and pp.not_rotated_notice() == ""
+    assert pp.status()["not_rotated"] == ["gemini"]
+
+
+def test_a_current_companion_that_lost_gemini_says_restart(pp, bare, tmp_path, monkeypatch):
+    (tmp_path / "plugins" / "hermes-kame-provider").mkdir(parents=True)
+    (tmp_path / "plugins" / "hermes-kame-provider" / "plugin.yaml").write_text('version: "1.9.1.4"\n')
+    monkeypatch.setattr(pp, "_home", lambda: str(tmp_path))
+    pp.install()
+    assert pp.provider_installed() and not pp.old_provider_notice()
+    assert "until Hermes restarts" in pp.not_rotated_notice()
 
 
 def test_the_status_has_the_home_and_not_rotated_lists_and_a_reset_empties_them(pp, hermes1):
@@ -150,11 +221,6 @@ def test_the_status_has_the_home_and_not_rotated_lists_and_a_reset_empties_them(
     assert pp.status()["home"] == ["gemini"] and pp.status()["not_rotated"] == ["x"]
     pp.reset_status()
     assert pp.status() == {"installed": [], "host_isolation": False, "home": [], "not_rotated": []}
-
-
-def test_register_in_home_says_false_without_a_target(pp, hermes1):
-    hermes1._REGISTRATION_TARGET = None
-    assert pp._register_in_home(hermes1, GeminiProfile("gemini")) is False
 
 
 def test_host_guidance_is_read_from_the_home_plugin_module(monkeypatch):

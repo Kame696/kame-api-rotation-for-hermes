@@ -288,9 +288,9 @@ def check_host_seams() -> Dict[str, object]:
         except Exception:
             target_dict[label] = False
 
-    # 1.9.0.5: the provider profiles ship inside this package (provider_profiles.py); the old
-    # hermes-kame-provider companion is no longer checked here, so its absence is never reported as a
-    # missing seam. Its PRESENCE is a problem, reported by provider_profiles.problems().
+    # 1.9.0.5: the provider profiles ship inside this package (provider_profiles.py), so the companion
+    # hermes-kame-provider is not a seam checked here. 1.9.1.4: it is back for the profiles of a home's own
+    # plugins (Gemini on Hermes 1.0); a profile it should have taken is reported by provider_profiles.problems().
 
     req_present = [k for k, v in required.items() if v]
     req_missing = [k for k, v in required.items() if not v]

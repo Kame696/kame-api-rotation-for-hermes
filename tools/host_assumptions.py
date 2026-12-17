@@ -1134,14 +1134,18 @@ def a_home_provider_plugin_replaces_the_bundled_one(text=None):
                 and "kind: model-provider" in joined), True
 
 
-def a_registration_lands_in_the_home_layer_the_target_names(text=None):
-    """``provider_profiles._register_in_home``: ``_home_layer()`` gives the bound home's layer, and
-    ``register_provider`` writes into the layer ``_REGISTRATION_TARGET`` holds, read before the process-wide one."""
+def a_home_plugin_after_google_replaces_its_profile_publicly(text=None):
+    """1.9.1.4 (hermes-kame-provider): a flat ``kind: model-provider`` plugin of the home is imported in Hermes'
+    scan after ``google`` (sorted by name), ``register_provider`` called from it lands in that home's layer (its
+    public docstring says so), and the public ``bound_profile_resolver`` / ``refresh_bound_home`` /
+    ``list_providers`` the companion and the main plugin use still exist."""
     joined = _text_of(text)
-    return bool("def _home_layer(" in joined
-                and "_REGISTRATION_TARGET: ContextVar" in joined
-                and "layer = _REGISTRATION_TARGET.get()" in joined
-                and "layer.registry[profile.name] = profile" in joined
+    return bool("A registration made while a\n    ``$HERMES_HOME`` plugin is being imported lands in that home's layer." in joined
+                and "def bound_profile_resolver():" in joined
+                and "def refresh_bound_home() -> None:" in joined
+                and "def list_providers(" in joined
+                and "for child in sorted(installed_dir.iterdir()):" in joined
+                and "if _declares_model_provider_kind(child):" in joined
                 and "return layer.registry.get(canonical) or _REGISTRY.get(canonical)" in joined), True
 
 
@@ -1344,8 +1348,8 @@ CHECKS = (
     ("agent/agent_runtime_helpers.py", "Hermes asks the provider profile for the main client first", hermes_asks_the_profile_for_the_main_client_first),
     ("agent/auxiliary_client.py", "Hermes asks the provider profile for the auxiliary client first, and uses it unwrapped", hermes_asks_the_profile_for_the_aux_client_unwrapped),
     ("providers/__init__.py", "a home provider plugin replaces the bundled profile in that home", a_home_provider_plugin_replaces_the_bundled_one),
-    # 1.9.0.9 (Hermes 1.0.0): Gemini is a home plugin; KAME puts its copy in that home's layer the way Hermes' own scan does.
-    ("providers/__init__.py", "a registration lands in the home layer the target names", a_registration_lands_in_the_home_layer_the_target_names),
+    # 1.9.1.4 (Hermes 1.0): Gemini is a home plugin; the companion replaces it in that home through public names only.
+    ("providers/__init__.py", "a home plugin after google replaces its profile through public names", a_home_plugin_after_google_replaces_its_profile_publicly),
     ("agent/turn_response_intake.py", "the success hook still carries the two counts (1.8.1.9)", the_success_hook_still_carries_the_two_counts_1819),
     # 1.8.2.9. A stopped background job: its error shape and its budget.
     ("agent/auxiliary_client.py", "a stopped background job still moves down the user's list", a_stopped_background_job_still_moves_down_the_users_list),

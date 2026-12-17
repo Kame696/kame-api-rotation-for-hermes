@@ -7,6 +7,28 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.4] - 2026-12-17 - Gemini rotated through Hermes' public names only; Events lists only real errors
+
+Released together with Agent Zero 1.9.1.4.
+
+- **Gemini is rotated without Hermes' private names.** Since Hermes 1.0, Gemini comes as a plugin installed in each
+  Hermes home, and API Rotation took its profile through two names Hermes keeps for itself (`_home_layer`,
+  `_REGISTRATION_TARGET`), which the plugin catalog does not accept. API Rotation now uses only Hermes' public
+  provider functions. Taking a home plugin's profile that way works only from inside Hermes' own scan of that home,
+  so that part is back in the small companion plugin `hermes-kame-provider` (version 1.9.1.4), which Hermes loads
+  right after Gemini's own plugin and which registers Gemini's profile again with only its client changed, through
+  `register_provider`. Both folders come in the same zip. Without the companion, Gemini runs on Hermes' own client
+  (one key) and `/kame` names the command that installs it; a companion from 1.9.0.4 or older is told to update.
+  Hermes before 1.0 needs nothing new.
+- **Events lists only real errors as errors.** Since 1.9.0.3 a yellow row (a key rested, a model was busy) offered
+  to open its details even when the provider had said nothing, and opened on "no error". A yellow row opens only
+  when the provider gave a reason or a code; a red row always opens; a green one never does.
+- **The mini menu's Aux switch shows the background jobs' replies.** With Aux selected, "Last replies" lists the
+  last answers of title, compression and other background jobs, each with the job's name, instead of the chat's.
+  The chat's replies, speed figures and reply line count only the chat, as before.
+
+---
+
 ## [1.9.1.3] - 2026-12-15 - the main model leads again only when it is as fast
 
 Released together with Agent Zero 1.9.1.3.

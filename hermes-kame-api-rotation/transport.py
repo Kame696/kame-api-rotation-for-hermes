@@ -1592,6 +1592,11 @@ class KameTransport:
         self._origin_written: Dict[str, str] = {}
         #: 1.8.3.1 (review R8): ``conversation|model -> (when, row)`` of the failed-reply row written last.
         self._failed_rows: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+        #: 1.9.1.4 (owner, 2026-12-17): the background jobs' own last answers, for the menu's "Last replies" while
+        #: its switch is on Auxiliary. Kept apart from ``replies``: the reply line, the lifetime and the speed
+        #: ledger stay the conversation's only.
+        self.aux_replies: "deque[Dict[str, Any]]" = deque(maxlen=30)
+        self._aux_failed_rows: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         #: Probe bursts started (decisions/0027).
         self.probe_bursts = 0
         #: ``(identity, key) -> when the provider said this key is back`` for the
@@ -3967,8 +3972,9 @@ class KameTransport:
         Only a conversation's reply, and not a hand-over (``KamePoolResting`` is a plan, not a failure).
         The reason is one of a few fixed sentences - never the provider's own text, which can carry anything."""
         try:
-            if getattr(call, "channel", "main") != "main" or isinstance(error, KamePoolResting):
+            if isinstance(error, KamePoolResting):
                 return
+            background = getattr(call, "channel", "main") != "main"
             status = getattr(error, "status_code", None)
             name = type(error).__name__.lower()
             if isinstance(status, int) and not isinstance(status, bool):
@@ -3982,24 +3988,52 @@ class KameTransport:
             # review R8: Hermes retries a failed reply (agent.api_max_retries), each retry a new call - one reply,
             # one row. The same conversation failing on the same model again within the window refreshes the row.
             now = time.time()
-            try:
-                owner = call.status_owner()
-            except Exception:
-                owner = ""
-            key = f"{getattr(call, 'identity', '')}|{owner if isinstance(owner, str) else id(owner)}"
-            held = self._failed_rows.get(key)
+            if background:
+                # 1.9.1.4: a background job's, under its task; one row per job and model within the window
+                key = f"{getattr(call, 'identity', '')}|{getattr(call, 'task', '') or ''}"
+                rows, held_rows = self.aux_replies, self._aux_failed_rows
+            else:
+                try:
+                    owner = call.status_owner()
+                except Exception:
+                    owner = ""
+                key = f"{getattr(call, 'identity', '')}|{owner if isinstance(owner, str) else id(owner)}"
+                rows, held_rows = self.replies, self._failed_rows
+            held = held_rows.get(key)
             if held is not None and now - held[0] < _FAILED_ROW_WINDOW_S:
                 held[1].update({"at": now, "reason": reason})
-                self._failed_rows[key] = (now, held[1])
+                held_rows[key] = (now, held[1])
                 return
             row = {"at": now, "model": model_label(str(getattr(call, "identity", "") or "")),
                    "for": "", "first_s": None, "total_s": None, "failed": True, "reason": reason}
-            self.replies.append(row)
-            self._failed_rows[key] = (now, row)
-            for old in [k for k, (at, _row) in self._failed_rows.items() if now - at >= _FAILED_ROW_WINDOW_S]:
-                self._failed_rows.pop(old, None)
+            if background:
+                row["task"] = str(getattr(call, "task", "") or "")
+            rows.append(row)
+            held_rows[key] = (now, row)
+            for old in [k for k, (at, _row) in held_rows.items() if now - at >= _FAILED_ROW_WINDOW_S]:
+                held_rows.pop(old, None)
         except Exception:  # pragma: no cover - a readout must never cost a reply
             logger.debug("kame: could not note a failed reply", exc_info=True)
+
+    def _note_aux_reply(self, call: "Call", identity: str, progress: "_Progress") -> None:
+        """1.9.1.4 (owner, 2026-12-17): a background job answered - one row for the Auxiliary switch's "Last
+        replies": the model, the model it stood in for (the job's own list), the task and its time. Display only."""
+        try:
+            from .core import fallback_chain
+
+            started = getattr(call, "_kame_started", None)
+            total = (time.monotonic() - started) if isinstance(started, (int, float)) else None
+            first = progress.first_text_at or progress.first_sign_at
+            first_s = (first - started) if (first and isinstance(started, (int, float))) else None
+            # the model the job was asked of; never ``_origin_of`` (the chat's walk permits and written names)
+            origin = str(getattr(call, "identity", "") or "").lower()
+            stand_in = bool(origin) and not fallback_chain._same(identity, origin)
+            self.aux_replies.append({"at": time.time(), "model": model_label(identity),
+                                     "for": model_label(origin) if stand_in else "",
+                                     "first_s": first_s, "total_s": total,
+                                     "task": str(getattr(call, "task", "") or "")})
+        except Exception:  # pragma: no cover - a readout must never cost a reply
+            logger.debug("kame: could not note a background reply", exc_info=True)
 
     def _after_answer(self, call: "Call", identity: str, progress: "_Progress") -> None:
         """An answer: the provider is not busy any more, and the reply is named."""
@@ -4007,6 +4041,7 @@ class KameTransport:
         # 1.8.4.2 (S1b): an answer is evidence, a background job's too - before the channel check.
         HEALTH.note(identity, True, call_id=self._call_id_of(call))
         if getattr(call, "channel", "main") != "main":
+            self._note_aux_reply(call, identity, progress)   # 1.9.1.4: the Auxiliary switch's last replies
             return
         # 1.9.0.6 (decisions/0037 C2): a response arrived - Hermes zeroes its restart count, so does KAME's.
         switch_budget.note_answer("")
