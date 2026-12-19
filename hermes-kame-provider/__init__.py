@@ -1,4 +1,4 @@
-"""hermes-kame-provider: Hermes' own provider profiles from this home's plugins, with KAME's client (1.9.1.4).
+"""hermes-kame-provider: Hermes' own provider profiles from this home's plugins, with KAME's client (since 1.9.1.4).
 
 Hermes 1.0 ships Gemini as a plugin installed in every ``$HERMES_HOME`` (``plugins/google``). A profile a home
 plugin registers lives in that home's own layer, which Hermes reads before the process-wide registry, so the

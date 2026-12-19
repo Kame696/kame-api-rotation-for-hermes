@@ -18,7 +18,7 @@ def test_the_kinds_are_the_shared_strings():
     assert D.KINDS == ("day_spent", "minute_spent", "model_busy", "identical_lock", "dead_connection",
                        "cache_refused", "too_big", "model_missing", "request_fault", "credential", "billing",
                        "empty", "user_stop")
-    assert D.ROLES == ("lead", "leg", "probe", "retry")
+    assert D.ROLES == ("lead", "leg", "probe", "retry", "fan")      # "fan" since 1.9.1.5 (decisions/0011)
 
 
 def test_day_spent_takes_the_next_key_of_the_same_model_at_once_and_the_key_rests_on_that_model():

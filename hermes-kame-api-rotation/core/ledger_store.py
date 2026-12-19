@@ -121,6 +121,7 @@ def _merge(disk: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str, Any]:
                 continue
     out["window_le"] = windows
     out["legs"] = dict(table(disk, "legs"), **table(mine, "legs"))
+    out["free"], out["day_limits"] = decide.later_said(disk, mine)     # 1.9.1.5: the later word of a provider stands
     return out
 
 

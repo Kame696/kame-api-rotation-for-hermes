@@ -7,9 +7,35 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.5] - 2026-12-20 - A reply no longer waits on one slow key
+
+Released together with Agent Zero 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
+
+- **On several free keys, a reply leaves on more than one at once.** The wait for the first word on a free key is the
+  provider's queue, drawn again for every key: at the same instant one key spoke after 2 s and another after 40 s.
+  When the provider itself said that your keys have a free daily limit, the request now leaves on up to four of them at
+  once and again every few seconds while all stay silent (twelve copies at most); the first to speak is the answer and
+  the others are cut. The copies go to the model of your list expected to speak first. Past half of that model's day
+  they leave one at a time, and the last fifth of the day is kept for a reply that is already late. Paid keys are never
+  copied. "Save requests", or fewer than 3 in "Most parallel requests per call", turns it off; the panel counts every
+  copy as an extra request, and each one counts in the key's daily limit, also when it is cut.
+- **A much faster model of your list leaves with the request**, when it is usually at least twice as fast as the model
+  in front and its keys are free. Until now it was asked only at its own usual time.
+- **Every model of your list gets its speed measured.** One nobody has timed is asked beside a silent reply and heard
+  to its first word; five such answers give it its place. The reply never waits for it.
+- **The list is asked in a better order.** Your main model first, as always; then the quick models in your own order,
+  then the others by how soon they usually answer, then the ones never measured, then the ones that keep failing.
+- **An answer cut by an overload goes on at once.** Its model was asked again only after ten seconds, with half an
+  answer on the screen.
+- **A request is never repeated on a model that another running request already got refused on for the day.**
+- A request and its copies are told apart by line breaks before the first tool's description, so a provider that
+  refuses identical requests sent too soon does not refuse a copy. The text the model reads does not change.
+
+---
+
 ## [1.9.1.4] - 2026-12-17 - Gemini rotated through Hermes' public names only; Events lists only real errors
 
-Released together with Agent Zero 1.9.1.4.
+Not published on its own; it ships in 1.9.1.5.
 
 - **Gemini is rotated without Hermes' private names.** Since Hermes 1.0, Gemini comes as a plugin installed in each
   Hermes home, and API Rotation took its profile through two names Hermes keeps for itself (`_home_layer`,

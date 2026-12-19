@@ -53,7 +53,6 @@ _ROTATABLE_WIRES = frozenset({"chat_completions", "codex_responses", "anthropic_
 #: public override path. Hermes offers a plugin no public way to put a profile in a home's layer from outside a
 #: scan of that home (the catalog review of 1.9.1.3 asked to drop the two private names 1.9.0.9 used for it).
 PROVIDER_PLUGIN = "hermes-kame-provider"
-OLD_PROVIDER_PLUGIN = PROVIDER_PLUGIN  # the name earlier releases (and their tests) read
 #: The first companion version that takes a home plugin's profiles (1.9.0.4 and older took only bundled ones).
 PROVIDER_PLUGIN_MIN = (1, 9, 1, 4)
 PROVIDER_INSTALL = "hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider"
@@ -171,6 +170,12 @@ def _copy_as(profile: Any, cls: type) -> Any:
 # --- installing --------------------------------------------------------------------------------------
 
 
+def _note_status(kind: str, name: str) -> None:
+    """Once per name in one list of ``_STATUS`` (``installed``, ``home``, ``not_rotated``)."""
+    if name not in _STATUS[kind]:
+        _STATUS[kind].append(name)
+
+
 def install() -> List[str]:
     """Register KAME's copy of every rotatable bundled profile (process-wide), and note which home plugins'
     profiles the companion took (rotated) or nobody took (not rotated). Returns the rotated names. Never raises."""
@@ -197,11 +202,9 @@ def install() -> List[str]:
                 if source == "user":
                     if not provider_installed():
                         # A companion from 1.9.0.4 or older: its profile does not rotate (old_provider_notice).
-                        if name not in _STATUS["not_rotated"]:
-                            _STATUS["not_rotated"].append(name)
+                        _note_status("not_rotated", name)
                         continue
-                    if name not in _STATUS["home"]:
-                        _STATUS["home"].append(name)
+                    _note_status("home", name)
                     done.append(name)
                 continue
             if getattr(profile, "auth_type", "") not in _ROTATABLE_AUTH:
@@ -213,8 +216,7 @@ def install() -> List[str]:
             if source == "user":
                 # A home plugin's profile (Gemini on Hermes 1.0): a process-wide copy would never be asked, and
                 # only a provider plugin of this home may replace it. Without the companion it is not rotated.
-                if name not in _STATUS["not_rotated"]:
-                    _STATUS["not_rotated"].append(name)
+                _note_status("not_rotated", name)
                 logger.warning("kame: %s comes from a plugin in this Hermes home; its keys are rotated only with "
                                "%s installed", name, PROVIDER_PLUGIN)
                 continue
@@ -223,8 +225,7 @@ def install() -> List[str]:
         except Exception:
             logger.debug("kame: left %s with Hermes' own profile", name or "?", exc_info=True)
     for name in done:
-        if name not in _STATUS["installed"]:
-            _STATUS["installed"].append(name)
+        _note_status("installed", name)
         if name in _STATUS["not_rotated"]:
             _STATUS["not_rotated"].remove(name)
     logger.debug("kame: %d provider profile(s) now ask KAME for a client", len(done))

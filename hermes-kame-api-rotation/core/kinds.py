@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple, Optional, Tuple
 
 from . import decide
 
@@ -96,9 +96,19 @@ def _safe(read: Any, default: Any = None) -> Any:
         return default
 
 
-def _texts(exc: Any, text: str = "") -> str:
-    """Everything the refusal says, as one lower-case text: the message, the parsed body, the details and the
-    response's own text. Bounded; never raises."""
+def quota_said(exc: Any, clean: Any) -> Tuple[str, int]:
+    """1.9.1.5: who pays for the refused key and how many requests a day it has, in the provider's own words
+    (``decide.quota_words``). ``clean`` takes off what Hermes adds to a provider's message
+    (``host_text.without_advice``): its paragraph about the free tier is no word of the provider on this key."""
+    try:
+        return decide.quota_words(_texts(exc, clean=clean))
+    except Exception:  # noqa: BLE001 - not read: not known
+        return "", 0
+
+
+def _texts(exc: Any, text: str = "", clean: Any = None) -> str:
+    """Everything the refusal says, as one text: the message, the parsed body, the details and the response's own
+    text, each through ``clean`` when given. Bounded; never raises."""
     parts = [str(text or "")]
     if exc is not None:
         parts.append(_safe(lambda: str(exc), "") or "")
@@ -113,7 +123,7 @@ def _texts(exc: Any, text: str = "") -> str:
         response = _safe(lambda: getattr(exc, "response", None))
         if response is not None:
             parts.append(_safe(lambda: str(getattr(response, "text", "") or ""), "") or "")
-    joined = " ".join(p for p in parts if p)
+    joined = " ".join(p if clean is None else clean(p) for p in parts if p)
     return joined[:40000]
 
 

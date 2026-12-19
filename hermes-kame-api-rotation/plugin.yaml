@@ -1,5 +1,5 @@
 name: hermes-kame-api-rotation
-version: "1.9.1.4"
+version: "1.9.1.5"
 # 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): the Hermes versions this build was checked on, an upper bound
 # included; the catalog entry says the same. 1.9.0.9: checked on Hermes 1.0.0 (2e0157dd, 2026-12-11), where the
 # old bound <0.27.0 made Hermes skip the whole plugin from 2026-12-09, silently. The bound is the next major: a
@@ -163,7 +163,7 @@ config_schema:
   hedge_max_legs:
     type: int
     default: 3
-    description: "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time. Same as KAME_HEDGE_MAX_LEGS."
+    description: "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see hedge_mode). Same as KAME_HEDGE_MAX_LEGS."
   probe_burst_max_legs:
     type: int
     default: 16
@@ -219,7 +219,7 @@ config_schema:
     type: str
     default: "adaptive"
     choices: ["adaptive", "max", "off"]
-    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word and races only the late replies; since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
+    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word; on several free keys (the provider told their daily limit) the request leaves on up to four of them at once and again every few seconds while all stay silent, twelve copies at most, fewer when the day is running out. Since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
   pacing_rpm_overrides:
     type: str
     default: ""

@@ -212,4 +212,21 @@ def for_entry(kwargs: Any, home: Spot, target: Spot, *, profiles: Optional[Calla
         return None
 
 
-__all__ = ["Spot", "for_entry", "same_profile", "domain_of", "NATIVE_GEMINI_BODY"]
+def vary_copy(kwargs: Dict[str, Any], n: int) -> Dict[str, Any]:
+    """1.9.1.5: copy ``n`` of a request (the fan), with ``n`` newlines in front of its first tool's description, so no
+    two requests of a reply start with the same text. On Google's Interactions route, the one Hermes uses, requests
+    that start alike wait in one queue, where a copy buys nothing; different ones wait apart
+    (research/1.9.1.5/PHASE1_FINDINGS.md L). Any provider may do the same with prompts that start alike, and newlines
+    change no instruction. A request without tools is copied as it is. Hermes' own dicts are never changed."""
+    try:
+        tools = list(kwargs["tools"])
+        first = holder = dict(tools[0])
+        if isinstance(first.get("function"), dict):
+            holder = first["function"] = dict(first["function"])
+        holder["description"] = "\n" * n + holder["description"]
+        return dict(kwargs, tools=[first] + tools[1:])
+    except Exception:  # noqa: BLE001 - no tools, or a shape KAME does not know
+        return dict(kwargs)
+
+
+__all__ = ["Spot", "for_entry", "same_profile", "domain_of", "vary_copy", "NATIVE_GEMINI_BODY"]

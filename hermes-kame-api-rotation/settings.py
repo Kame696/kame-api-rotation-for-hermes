@@ -1428,7 +1428,8 @@ META = {
         'Save requests (one at a time)',
         'When a reply is late, API Rotation asks your next model beside it (another key of the same model '
         "when no other model can answer) and uses whichever answers first; it learns each model's usual "
-        'first word, so only a late reply gets a second request. On: one request at a time.',
+        'first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at '
+        'once, so one slow key does not hold the reply. On: one request at a time.',
         'Leave off. Turn on only if every extra request costs you money.',
     ),
     HEDGE_MAX_LEGS: (
@@ -1436,7 +1437,9 @@ META = {
         "1 turns requests beside a reply off. 2 allows one request beside a "
         "reply. 3 lets a reply that is still silent ask a third (your next "
         "models first). At 3, a reply whose every request stays silent far "
-        "past its usual time may ask up to three more, one at a time.",
+        "past its usual time may ask up to three more, one at a time, and a "
+        "reply on free keys may leave on several of them at once (see 'Save "
+        "requests').",
         "Leave at 3.",
     ),
     PROBE_BURST: (
@@ -1611,7 +1614,7 @@ _PLAIN: Dict[str, Tuple[Optional[str], str]] = {
     ),
     HEDGE_MODE: (
         'Save requests (one at a time)',
-        'Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows '
+        'Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows '
         'the first answer. On: one request at a time, never more.',
     ),
     STREAM_SILENCE_TIMEOUT: (
@@ -1771,9 +1774,9 @@ def choice_help_now(key: str) -> Dict[str, str]:
         return {}
     return {
         "off": 'One request at a time, never more: the cheapest, and a slow reply simply waits.',
-        "adaptive": ('When a model is slow, API Rotation asks a second key or model beside it and shows '
+        "adaptive": ('When a model is slow, API Rotation asks other keys or models beside it and shows '
                       'the first answer; the line below shows what was really spent.'),
-        "max": ('When a model is slow, API Rotation asks a second key or model beside it and shows the '
+        "max": ('When a model is slow, API Rotation asks other keys or models beside it and shows the '
                  'first answer; the line below shows what was really spent.'),
     }
 
@@ -1783,7 +1786,10 @@ def choice_help_now(key: str) -> Dict[str, str]:
 CHOICE_FOOTNOTE: Dict[str, str] = {
     HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
                  'and a reply whose every request stays silent far past its usual time up to three more '
-                 'times, one at a time - the line below shows what was really spent.'),
+                 'times, one at a time. With several free keys (the provider told their daily limit) the same '
+                 'request leaves on up to four of them at once and again every few seconds while all stay '
+                 'silent: twelve copies at most, fewer when the day is running out - the line below shows what '
+                 'was really spent.'),
 }
 
 

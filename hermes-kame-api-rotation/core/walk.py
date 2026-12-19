@@ -183,6 +183,18 @@ def _unopened(act: decide.Action, fp: str, now: float) -> decide.Leg:
     return decide.Leg(act.entry or "", fp, act.role or decide.LEAD, now)
 
 
+def _role_of(leg: decide.Leg) -> str:
+    """The role a request is written with: its own, or ``try`` for a model asked because nobody has timed it (1.9.1.5),
+    so the log tells it from the reply's own copies (``fan``)."""
+    return decide.WHY_TRY if leg.why == decide.WHY_TRY else (leg.role or "")
+
+
+def _to_hear(leg: decide.Leg) -> bool:
+    """Whether a request that lost the race is heard to its first word, not cut: a probe (R6), or a model nobody has
+    timed."""
+    return leg.role == decide.PROBE or leg.why == decide.WHY_TRY
+
+
 def _legs_cap() -> int:
     """How many requests of one call may be open at once under the user's speed settings (as Agent Zero's
     ``_kame_walk_filter``): 1 when racing is off (``hedge_mode: off``, ``hedging_disabled``), else ``hedge_max_legs``
@@ -238,8 +250,10 @@ class Walk:
             tokens = int(T._estimate_prompt_tokens(getattr(call, "kwargs", None) or {}))
         except Exception:  # noqa: BLE001
             tokens = 0
+        background = aux is not None or getattr(call, "channel", "main") != "main"
         self.cs = decide.CallState(conv=decide.conversation_fp(messages), started_at=self.clock(), stream=stream,
-                                   aux=aux, max_wait_s=max_wait_s, tokens=tokens)
+                                   aux=aux, max_wait_s=max_wait_s, tokens=tokens,
+                                   fan=decide.fan_copies(stream, background, _legs_cap()))
         if aux is None:     # 1.9.1.0 defect E: the chat lane's candidates, for the panel's "next reply"
             note = getattr(transport, "note_chat_cands", None)
             if callable(note):
@@ -253,9 +267,12 @@ class Walk:
         self.last_error: Optional[BaseException] = None
         self.last_kind = ""
         self.last_status: Any = None
-        self.requests = 0
+        self.requests = 0           # the reply's own requests ("answered on request 2"); its copies are apart
+        self.copies = 0             # 1.9.1.5: the fan's copies sent; each starts differently (``reshape.vary_copy``)
+        self._copies_said: Set[str] = set()     # the models whose copies have their one Events row
         self.won: Optional[_Entry] = None
         self.won_role = ""
+        self.won_late = 0.0         # seconds between the request the winner is a copy of and the winner (0.0: no copy)
         self.current: _Entry = self.entries[self.order[0]] if self.order else None  # type: ignore[assignment]
         self._call_bad: Set[Tuple[str, str]] = set()
         self._transient: Set[Tuple[str, str]] = set()
@@ -409,10 +426,14 @@ class Walk:
     def _settings_over(self, act: decide.Action, now: float) -> decide.Action:
         """The user's speed settings over the core's action (as Agent Zero's ``_kame_walk_filter``): racing off opens
         no request beside an open one, ``hedge_max_legs`` caps the open ones. At the stock cap (the core's own L8) a
-        stalled call's leg passes, as it passes L8 (S1); a cap the user lowered holds it too. Never raises."""
+        stalled call's leg passes, as it passes L8 (S1); a cap the user lowered holds it too. The fan's copies hold no
+        place, and a lowered cap gets none (``decide.fan_copies``). Never raises."""
         try:
+            own = len(self.cs.own_legs())
+            if act.do != "send" or act.role == decide.FAN or not own:
+                return act                      # the settings are read only when they can matter: not before the first send
             cap = _legs_cap()
-            if act.do != "send" or not self.cs.legs or len(self.cs.legs) < cap:
+            if own < cap:
                 return act
             if act.why == decide.WHY_STALL and cap >= decide.MAX_LEGS:
                 return act
@@ -528,11 +549,48 @@ class Walk:
                 return None
         if why == decide.WHY_CACHE or self.ledger.no_cache(e.entry):
             kwargs = _strip_cache(kwargs)
+        if why == decide.FAN:
+            kwargs = reshape.vary_copy(kwargs, self.copies + 1)
         bound = self.request_bound(e) if self.request_bound is not None else None
         asked = kwargs.get("timeout")
         if bound is not None and isinstance(asked, (int, float)) and not isinstance(asked, bool) and bound < asked:
             kwargs = dict(kwargs, timeout=bound)        # a new dict: Hermes' own request is never touched
         return kwargs
+
+    def _ready(self, act: decide.Action, request: Dict[str, Any], attempt: int,
+               now: float) -> Optional[Tuple[_Entry, Dict[str, Any], str, str, Any]]:
+        """What the core's send needs to leave: ``(entry, request, key, the key's fingerprint, client)``. ``None``: it
+        cannot, what stopped it is noted, and the walk asks the core again."""
+        from .carousel import fingerprint
+        e = self.entries.get(act.entry or "")
+        if e is None:
+            return None
+        kwargs = self._request_for(e, request, act.why)
+        if kwargs is None:
+            e.servable = False      # foreign for this call: Hermes alone can serve it
+            return None
+        key = self._pick(act, e)
+        if key is None:
+            return None
+        fp = fingerprint(key)
+        try:
+            return e, kwargs, key, fp, self._client(e, key, attempt)
+        except Exception as exc:  # noqa: BLE001 - no client: that key is refused as a dead connection
+            if act.role == decide.FAN:
+                self._hold(act, e, ())
+            else:
+                self.refused(e, key, exc, attempt, streamed=False, first_byte=False, started=now, now=now,
+                             read=("rotate", "other", None), leg=_unopened(act, fp, now))
+            return None
+
+    def _hold(self, act: decide.Action, e: _Entry, fps: Any) -> None:
+        """A send found no key it could use: the core leaves ``fps`` out for a moment. A copy (the fan) that cannot
+        leave is skipped instead: the key it wanted is the one the reply asks next, so it must stay free."""
+        if act.role == decide.FAN:
+            self.cs.copied(e.entry, self.clock())
+            return
+        for fp in fps:
+            self._held[(e.entry, fp)] = self.clock() + PICK_HOLD_S
 
     def _pick(self, act: decide.Action, e: _Entry) -> Optional[str]:
         T = _t()
@@ -542,8 +600,7 @@ class Walk:
             if act.why != decide.WHY_STALL:     # S1 may reuse a key of the call: the core chose it (decisions/0006)
                 allowed = self._off_open_groups(e, allowed)           # 1.8.2.4: never the open leg's quota group
         if not allowed:
-            for fp in act.keys:
-                self._held[(e.entry, fp)] = self.clock() + PICK_HOLD_S
+            self._hold(act, e, act.keys)
             return None
         try:
             from .. import settings
@@ -556,8 +613,7 @@ class Walk:
             key, status = (allowed[0], "SUCCESS")
         if not key or status != "SUCCESS":
             from .carousel import fingerprint
-            for raw in allowed:
-                self._held[(e.entry, fingerprint(raw))] = self.clock() + PICK_HOLD_S
+            self._hold(act, e, [fingerprint(raw) for raw in allowed])
             return None
         return key
 
@@ -580,23 +636,24 @@ class Walk:
         return self.call.entry_client(e.entry, key, attempt)
 
     def _note_send(self, act: decide.Action, e: _Entry, key: str, fp: str, now: float) -> decide.Leg:
-        leader = self.cs.legs[0].entry if self.cs.legs else None
+        leader = self.cs.leader()
         self.ledger.sent(e.entry, fp, self.cs.conv, e.domain, at=now, role=act.role or decide.LEAD,
-                         bucket=act.bucket, lead=leader)
+                         bucket=act.bucket, lead=leader.entry if leader is not None else None)
         leg = self.cs.open(act, fp, now)
         self.store.changed()
-        self.requests += 1
+        self.requests += not leg.copy
+        self.copies += leg.copy
         try:
             self.t._count_request(self.call, e.ident)
         except Exception:  # noqa: BLE001
             pass
-        if act.role in (decide.LEG, decide.PROBE):
+        if act.role in (decide.LEG, decide.PROBE, decide.FAN):
             # the cost readout's extra requests (Agent Zero's ``_kame_ledger``): the first 1.9.0.7 builds counted only
             # the replies, so the panel said +0% while legs went out. Another model is a race, the reply's own model a
             # backup.
             try:
                 T = _t()
-                self.t._tally(T._SPEED_BACKUP if e.main else T._SPEED_RACE)
+                self.t._tally(T._SPEED_BACKUP if e.main or act.why == decide.FAN else T._SPEED_RACE)
             except Exception:  # noqa: BLE001
                 pass
         try:
@@ -609,8 +666,27 @@ class Walk:
         self._say_send(act, e, fp, now)
         return leg
 
+    def _say_copy(self, act: decide.Action, e: _Entry, fp: str) -> None:
+        """One Events row for all the copies a reply sends of one model (the fan): a row each would bury the rest; and
+        one for a model asked because nobody has timed it (``decide.WHY_TRY``). The live line stays on the request they
+        are beside."""
+        if act.why == decide.WHY_TRY:
+            reason = "its speed is not known yet - asked beside the reply to learn it; the first to answer is shown"
+        elif e.entry in self._copies_said:
+            return
+        else:
+            self._copies_said.add(e.entry)
+            reason = "also asked on other free keys - the first to answer is shown"
+        try:
+            _t()._emit(self.call, "sent", identity=e.ident, key=fp, reason=reason)
+        except Exception:  # noqa: BLE001 - a row must never cost a reply
+            logger.debug("kame: could not write the copies' row", exc_info=True)
+
     def _say_send(self, act: decide.Action, e: _Entry, fp: str, now: float) -> None:
         """One Events row per request, in the words of 1.9.0.6 (the live line is ``_publish``'s)."""
+        if act.role == decide.FAN:
+            self._say_copy(act, e, fp)
+            return
         T = _t()
         call = self.call
         label = T.model_label(e.ident)
@@ -640,7 +716,7 @@ class Walk:
             elif why == decide.WHY_REPLACE:
                 kind, reason = "switch", f"a request beside {lead_label} failed - {label} takes its place"
             else:
-                waited = now - (self.cs.legs[0].started_at if self.cs.legs else now)
+                waited = now - (self.cs.legs[0].asked_at if self.cs.legs else now)
                 kind, reason = "switch", (f"no first word after {waited:.1f}s - {label} races it; "
                                           "the first to answer is shown")
             T._emit(call, kind, identity=e.ident, key=fp, reason=reason)
@@ -725,6 +801,27 @@ class Walk:
         except Exception:  # noqa: BLE001 - the proof is optional; without it the walk goes on
             return False
 
+    def _teach(self, e: _Entry, exc: BaseException, k: Any, fp: str, now: float, role: Optional[str],
+               leg: Optional[decide.Leg]) -> Tuple[decide.Refusal, bool]:
+        """A refusal in the ledger and, unless the call is over for it (``role``), in the call: ``(refusal, whether it
+        was a sign of its model)`` - one reply's copies are one sign (``decide.note_refusal``)."""
+        from .. import host_text
+        free, limit = "", 0
+        if k.kind in (decide.DAY_SPENT, decide.MINUTE_SPENT):
+            free, limit = kinds.quota_said(exc, host_text.without_advice)
+        r = decide.Refusal(k.kind, e.entry, fp, now, retry_after_s=k.retry_after_s, bucket=k.bucket_named,
+                           tokens=self.cs.tokens if k.kind == decide.TOO_BIG else 0, free=free, limit=limit)
+        sign = True
+        if role is not None:
+            self.ledger.refused(r, self.cs.conv, e.domain, pool_size=len(e.keys))
+        else:
+            sign = decide.note_refusal(self.cs, self.ledger, r, leg=leg, domain=e.domain, pool_size=len(e.keys))
+        if not _MISMATCH_LOGGED[0] and int(decide.BUCKET_MISMATCHES.get("n", 0) or 0) > 0:
+            _MISMATCH_LOGGED[0] = True
+            logger.warning("kame: a daily refusal named another model than the one asked (%s); only that key and "
+                           "model rest", decide.BUCKET_MISMATCHES.get("last"))
+        return r, sign
+
     def refused(self, e: _Entry, key: str, exc: BaseException, attempt: int, *, streamed: bool, first_byte: bool,
                 started: float, word_at: Optional[float] = None, now: Optional[float] = None,
                 read: Optional[Tuple[str, str, Any]] = None, role: Optional[str] = None,
@@ -733,8 +830,11 @@ class Walk:
         written in ``calls.jsonl``, mapped onto a core kind and taught to the ledger and the call. ``role``: given for
         a request no longer in the call (a probe heard after the call was answered, R6): the model and the key learn
         the refusal, the call does not (``_heard_refused``). ``leg``: the request's own core leg (two of one call may
-        share a model and a key, decisions/0006; one never opened is a leg the call does not hold)."""
+        share a model and a key, decisions/0006; one never opened is a leg the call does not hold). A copy's refusal
+        (the fan) moves the reply nowhere: no rotation, and not why the reply changed model."""
         T = _t()
+        # read before the refusal may give a copy the lead
+        own = role != decide.WHY_TRY and (leg is None or leg.role != decide.FAN)
         from .. import timings
         from .carousel import fingerprint
         call = self.call
@@ -756,7 +856,7 @@ class Walk:
         k = kinds.to_kind(exc, kind, status=status, stream_started=streamed, first_byte=first_byte,
                           terminal=self._terminal(e, key, verdict, kind, status))
         # the panel's and /kame's "rotations": the old loop counted each move off a refused key; the walk does here
-        self.t.rotations = getattr(self.t, "rotations", 0) + _moves_key(verdict, k.kind)
+        self.t.rotations = getattr(self.t, "rotations", 0) + own * _moves_key(verdict, k.kind)
         try:
             rest_s = self.t.engine.next_recovery_seconds(e.ident, [key])
             rest_source = self.t.engine.unsized_backoff_label(e.ident, key) or None   # 1.8.1.0: the rung is visible
@@ -771,16 +871,11 @@ class Walk:
                            **self._row_fields(e, fp, k.kind, role=role, leg=leg))
         except Exception:  # noqa: BLE001
             logger.debug("kame: could not write a refusal row", exc_info=True)
-        r = decide.Refusal(k.kind, e.entry, fp, now, retry_after_s=k.retry_after_s, bucket=k.bucket_named,
-                           tokens=self.cs.tokens if k.kind == decide.TOO_BIG else 0)
-        self.ledger.refused(r, self.cs.conv, e.domain, pool_size=len(e.keys))
-        if not _MISMATCH_LOGGED[0] and int(decide.BUCKET_MISMATCHES.get("n", 0) or 0) > 0:
-            _MISMATCH_LOGGED[0] = True
-            logger.warning("kame: a daily refusal named another model than the one asked (%s); only that key and "
-                           "model rest", decide.BUCKET_MISMATCHES.get("last"))
+        carried = self.cs.carried
+        r, sign = self._teach(e, exc, k, fp, now, role, leg)
         if role is not None:
             return self._heard_refused(e, r)
-        self.cs.refused(r, leg=leg)
+        self.requests += self.cs.carried - carried      # a copy already out took its place: the reply's next request
         self._note_call_bad()
         if kind == "denied":
             self._denied[fp] = status
@@ -798,8 +893,9 @@ class Walk:
         if k.kind in _REQUEST_KINDS and self.first_refusal is None:
             self.first_refusal = (exc, e.ident, kind, status)
         self.last_error, self.last_kind, self.last_status = exc, kind, status
-        self._refused_kind[e.entry] = k.kind
-        if k.kind in (decide.MODEL_BUSY, decide.DEAD_CONNECTION):
+        if own:
+            self._refused_kind[e.entry] = k.kind
+        if sign and k.kind in (decide.MODEL_BUSY, decide.DEAD_CONNECTION):
             self._health_bad(e)
         return r
 
@@ -845,7 +941,8 @@ class Walk:
     def _row_fields(self, e: _Entry, fp: str, outcome: str, role: Optional[str] = None,
                     leg: Optional[decide.Leg] = None) -> Dict[str, Any]:
         """The calls.jsonl fields of 1.9.0.7 (H9), when ``timings.record`` takes them. ``role``: the leg's, when it
-        already left the call state (a probe heard after the win); ``leg``: the request's own, as in ``refused``."""
+        already left the call state (a probe heard after the win); ``leg``: the request's own, as in ``refused``. A
+        model asked because nobody has timed it is written as ``try``, apart from the reply's own copies (``fan``)."""
         try:
             from .. import timings
             if not getattr(timings, "TAKES_LEG_FIELDS", False):
@@ -855,7 +952,7 @@ class Walk:
         if role is None:
             if leg is None:
                 leg = next((l for l in self.cs.legs if l.entry == e.entry and l.key == fp), None)
-            role = (leg.role if leg else "") or ""
+            role = _role_of(leg) if leg else ""
         if self.cs.aux:
             role = "aux"
         return {"role": role, "entry": e.entry, "conv": self.cs.conv[:8],
@@ -912,12 +1009,19 @@ class Walk:
             pass
 
     def _close_loser(self, e: _Entry, fp: str, started: float, now: float, outcome: str, attempt: int,
-                     word_at: Optional[float] = None, leg: Optional[decide.Leg] = None) -> None:
+                     word_at: Optional[float] = None, leg: Optional[decide.Leg] = None,
+                     by: Optional[decide.Leg] = None) -> None:
+        """A request that did not carry the reply: closed, judged and written. ``by``: the one that did. A request whose
+        own model answered on another key says nothing against the model, nor does a copy (the fan): the request it
+        copies is the one judged."""
         from .. import timings
         fields = self._row_fields(e, fp, outcome, leg=leg)    # before the leg leaves the call state: its role
         self.cs.close(e.entry, fp, leg)
-        if outcome == "lost":
+        copied = leg is not None and leg.role == decide.FAN
+        if outcome == "lost" and not copied and not (by is not None and by.entry == e.entry):
             self._judge_loser(e, started, now)
+        elif outcome == "empty" and leg is not None and leg.why == decide.WHY_TRY:
+            self._health_bad(e)         # nothing to time: a model that answers with nothing is not tried on every reply
         try:
             if getattr(timings, "TAKES_LEG_FIELDS", False):
                 timings.record(identity=e.ident, key_fingerprint=fp, attempt=attempt, outcome=outcome,
@@ -934,7 +1038,8 @@ class Walk:
               leg: Optional[decide.Leg] = None) -> None:
         """R6 (MECHANISMS M4; 1.8.4.2 S1e): a probe that lost the race is heard, not cut. Its first word comes after
         the reply's own, so cut at the win it could never show that its model serves again: one 503 kept the main off
-        the list for good (live A/B 2026-12-04). On a thread of its own it is heard until ``look`` says it worked
+        the list for good (live A/B 2026-12-04). So is a model nobody has timed (1.9.1.5, ``decide.WHY_TRY``): cut, it
+        would never be timed. On a thread of its own it is heard until ``look`` says it worked
         (``("ok", None)``: a working chunk or an answer), failed (``("failed", exc)``) or ended with no word
         (``("end", None)``), or for ``decide.hear_s`` from its send (``age`` seconds ago); then ``close`` ends it and
         ``_heard`` notes the verdict. The reply never waits for it. ``signs``: its (first chunk, first word) times.
@@ -971,20 +1076,20 @@ class Walk:
 
         threading.Thread(target=judge, name="kame-probe-heard", daemon=True).start()
 
-    def _end_loser(self, e: _Entry, fp: str, sl: Any, leg: Any, now: float, attempt: int) -> None:
-        """A stream leg that lost the race: a probe is heard to its first word (R6, MECHANISMS M4), any other closed
-        and written as ``lost``."""
-        if leg.role == decide.PROBE:
+    def _end_loser(self, e: _Entry, fp: str, sl: Any, leg: Any, now: float, attempt: int, by: Any) -> None:
+        """A stream leg that lost the race to ``by``: a probe, or a model nobody has timed, is heard to its first word
+        (R6, MECHANISMS M4), any other closed and written as ``lost``."""
+        if _to_hear(leg):
             self._hear_leg(e, fp, sl, attempt, leg)
             return
         sl.abort()
-        self._close_loser(e, fp, sl.started, now, "lost", attempt, sl.word_at, leg=leg)
+        self._close_loser(e, fp, sl.started, now, "lost", attempt, sl.word_at, leg=leg, by=by)
 
     def _end_lost_request(self, e: _Entry, fp: str, leg: Any, key: str, started: float, now: float, attempt: int,
                           look: Callable[[], Optional[Tuple[str, Any]]]) -> None:
         """A request without a stream that lost the race: a probe is heard to its answer (R6; the request is left to
         finish anyway), any other written as ``lost``."""
-        if leg.role == decide.PROBE:
+        if _to_hear(leg):
             self._hear(e, fp, key, started, max(0.0, now - started), attempt, look, lambda: None, leg=leg)
             return
         self._close_loser(e, fp, started, now, "lost", attempt, leg=leg)
@@ -1002,14 +1107,31 @@ class Walk:
         self._hear(e, fp, sl.key, sl.started, max(0.0, _t().time.monotonic() - sl.started), attempt, look, sl.abort,
                    lambda: (sl.first_at, sl.word_at), leg=leg)
 
+    def _heard_answer(self, e: _Entry, tried: bool, started: float, word_at: Optional[float],
+                      faster: Optional[str]) -> None:
+        """A request that lost was heard to its first word: a model nobody had timed is timed by it; a busy one answered
+        again, and leads the next reply unless ``faster`` beat it clearly (R1a)."""
+        T = _t()
+        if tried:
+            if word_at is not None:
+                T.KameTransport._remember_first_word(self.call, e.ident, e.reasoning, word_at - started)
+        elif faster:
+            other = T.model_label(self.entries[faster].ident if faster in self.entries else faster)
+            logger.info("kame: %s answered again beside the last reply, but slower than %s - the next replies "
+                        "start on %s for a while", T.model_label(e.ident), other, other)
+        else:
+            logger.info("kame: %s answered again beside the last reply - the next reply starts on it",
+                        T.model_label(e.ident))
+
     def _heard(self, e: _Entry, fp: str, key: str, started: float, attempt: int, seen: Optional[Tuple[str, Any]],
                fields: Dict[str, Any], first_at: Optional[float], word_at: Optional[float]) -> None:
         """R6: note what hearing a lost probe found (``_hear``): a failure is read as any refusal of the model and the
         key (``refused(role=...)``); else ``decide.note_heard`` (ok: the busy state ends; silence: one more busy
-        sign), the model's record, and the request's one row in calls.jsonl."""
+        sign), the model's record, and the request's one row in calls.jsonl. A model nobody had timed (``try``) is timed
+        by its first word; its silence is no busy sign, only an answer it did not give, which ends the tries a while."""
         T = _t()
         from .. import timings
-        now = self.clock()
+        now, tried = self.clock(), fields.get("role") == decide.WHY_TRY
         try:
             if seen is not None and seen[0] == "failed":
                 self.refused(e, key, seen[1], attempt, streamed=first_at is not None, first_byte=first_at is not None,
@@ -1017,18 +1139,13 @@ class Walk:
                 return
             verdict = decide.HEARD_SILENT if seen is None else (decide.HEARD_OK if seen[0] == "ok" else None)
             # 1.9.1.3: its first working chunk, so a main back but slower than the winner does not lead again
-            faster = decide.note_heard(self.ledger, e.entry, fp, verdict, self.cs.conv, e.domain, at=now,
-                                       first_at=word_at)
-            if verdict is not None:
+            faster = decide.note_heard(self.ledger, e.entry, fp, verdict if verdict == decide.HEARD_OK or not tried
+                                       else None, self.cs.conv, e.domain, at=now, first_at=word_at)
+            if verdict is not None or tried:
                 T.HEALTH.note(e.ident, verdict == decide.HEARD_OK,
                               call_id=getattr(self.call, "_kame_call_id", None))
-            if verdict == decide.HEARD_OK and faster:
-                other = T.model_label(self.entries[faster].ident if faster in self.entries else faster)
-                logger.info("kame: %s answered again beside the last reply, but slower than %s - the next replies "
-                            "start on %s for a while", T.model_label(e.ident), other, other)
-            elif verdict == decide.HEARD_OK:
-                logger.info("kame: %s answered again beside the last reply - the next reply starts on it",
-                            T.model_label(e.ident))
+            if verdict == decide.HEARD_OK:
+                self._heard_answer(e, tried, started, word_at, faster)
             self.store.changed()
             if getattr(timings, "TAKES_LEG_FIELDS", False):
                 timings.record(identity=e.ident, key_fingerprint=fp, attempt=attempt, outcome="lost",
@@ -1055,11 +1172,11 @@ class Walk:
         yields keep-alives and the provisional winner's live thoughts. Raises ``WalkRaise`` when the core ends the
         reply; ``hand_over`` may return an exception to raise instead of waiting (H7)."""
         T = _t()
-        from .carousel import fingerprint
         call = self.call
         cs = self.cs
         cs.seen = seen_entry is not None
         cs.seen_entry = seen_entry
+        cs.fans = {}                # each race of the reply has its own copies: after a cut the silence is on screen
         if seen_entry is not None and seen_entry in self.entries:
             self.current = self.entries[seen_entry]
         else:
@@ -1130,23 +1247,10 @@ class Walk:
                 if act.do == "send":
                     if before_send is not None:
                         before_send()           # a background job's budget (H10); raises to stop
-                    e = self.entries.get(act.entry or "")
-                    if e is None:
+                    ready = self._ready(act, request, attempt, now)
+                    if ready is None:
                         continue
-                    kwargs = self._request_for(e, request, act.why)
-                    if kwargs is None:
-                        e.servable = False      # foreign for this call: Hermes alone can serve it
-                        continue
-                    key = self._pick(act, e)
-                    if key is None:
-                        continue
-                    fp = fingerprint(key)
-                    try:
-                        client = self._client(e, key, attempt)
-                    except Exception as exc:  # noqa: BLE001 - no client: that key is refused as a dead connection
-                        self.refused(e, key, exc, attempt, streamed=False, first_byte=False, started=now, now=now,
-                                     read=("rotate", "other", None), leg=_unopened(act, fp, now))
-                        continue
+                    e, kwargs, key, fp, client = ready
                     sl = T._StreamLeg(race_q, key, client, is_hedge=(act.role != decide.LEAD))
                     sl.race_kind = act.role
                     sl.entry_name = e.entry
@@ -1227,7 +1331,7 @@ class Walk:
                                 continue
                             live.pop(other, None)
                             # L7: the silent legs close at the provisional winner (a probe is heard, R6)
-                            self._end_loser(oe, ofp, other, oleg, t_now, attempt)
+                            self._end_loser(oe, ofp, other, oleg, t_now, attempt, core_leg)
                         kept = []
                         for held in sl.buffer:
                             if live_now(held, bool(kept)):
@@ -1275,13 +1379,18 @@ class Walk:
         # -- the win ---------------------------------------------------------------------------------------------
         now = self.clock()
         e, fp, core_leg = live.pop(winner)
+        self.won_late = core_leg.started_at - core_leg.asked_at
         decide.note_win(cs, self.cands, self.ledger, self.stats, e.entry, fp, now,
-                        first_word_s=(winner.word_at or now) - winner.started)
+                        first_word_s=(winner.word_at or now) - winner.started + self.won_late)
         self.store.changed()
+        # a copy of a model no request of the reply's own is out on (another model's, or each of them failed) is the
+        # reply's next request ("answered on request 2"); one that was only quicker is the same request, and nothing was
+        # saved from an error. ``refused`` counted the copy that took a refused request's place
+        self.requests += core_leg.role == decide.FAN and not any(x.entry == e.entry for x in cs.own_legs())
         for other, (oe, ofp, oleg) in list(live.items()):
-            self._end_loser(oe, ofp, other, oleg, now, attempt)
+            self._end_loser(oe, ofp, other, oleg, now, attempt, core_leg)
         live.clear()
-        self.won_role = core_leg.role
+        self.won_role = _role_of(core_leg)
         cs.close(e.entry, fp, core_leg)
         self._win(e, winner)
         if winner.word_at is not None and getattr(progress, "first_sign_at", None) is None:
@@ -1331,7 +1440,6 @@ class Walk:
         answer wins, the others are left to finish on their own (a paid request is never thrown away: a late
         answer is simply not used). Returns ``(result, key, started, entry)``. ``host_cancel`` tells whether a
         cancel came from Hermes' stale timer (H6) - then the legs keep running."""
-        from .carousel import fingerprint
         call = self.call
         cs = self.cs
         cs.stream = False
@@ -1395,23 +1503,10 @@ class Walk:
             if act.do == "send":
                 if before_send is not None:
                     before_send()
-                e = self.entries.get(act.entry or "")
-                if e is None:
+                ready = self._ready(act, request, attempt, now)
+                if ready is None:
                     continue
-                kwargs = self._request_for(e, request, act.why)
-                if kwargs is None:
-                    e.servable = False
-                    continue
-                key = self._pick(act, e)
-                if key is None:
-                    continue
-                fp = fingerprint(key)
-                try:
-                    client = self._client(e, key, attempt)
-                except Exception as exc:  # noqa: BLE001
-                    self.refused(e, key, exc, attempt, streamed=False, first_byte=False, started=now, now=now,
-                                 read=("rotate", "other", None), leg=_unopened(act, fp, now))
-                    continue
+                e, kwargs, key, fp, client = ready
                 seq[0] += 1
                 import contextvars
                 ctx = contextvars.copy_context()

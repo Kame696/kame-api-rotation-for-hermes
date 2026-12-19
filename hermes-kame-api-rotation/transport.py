@@ -2974,7 +2974,8 @@ class KameTransport:
                         self.rotations += 1
                         continue
                     self.engine.mark(identity, key, True)
-                    self._learn_latency(call, identity, key, stream=True, started=_call_started, progress=progress)
+                    self._learn_latency(call, identity, key, stream=True, started=_call_started, progress=progress,
+                                        late=walk.won_late)
                     if _pacer:
                         _pacer.stamp(identity, key)
                     _publish(self, None)
@@ -3003,7 +3004,8 @@ class KameTransport:
                     continue
                 self.mid_stream_cuts += 1
                 self.engine.mark(identity, key, True)
-                self._learn_latency(call, identity, key, stream=True, started=_call_started, progress=progress)
+                self._learn_latency(call, identity, key, stream=True, started=_call_started, progress=progress,
+                                    late=walk.won_late)
                 if seen:
                     self._note_reply_facts(call, walk.requests, resumes, 0.0)
                     self._after_answer(call, identity, progress)
@@ -3047,7 +3049,8 @@ class KameTransport:
             except Exception:  # pragma: no cover
                 pass
             self.engine.mark(identity, key, True)
-            self._learn_latency(call, identity, key, stream=stream, started=_call_started, progress=progress)
+            self._learn_latency(call, identity, key, stream=stream, started=_call_started, progress=progress,
+                                late=walk.won_late)
             if _pacer:
                 _pacer.stamp(identity, key)
             carried = (bool(answered_with_text or saw_tools or shown or seen) if stream
@@ -3308,7 +3311,7 @@ class KameTransport:
     # -- 1.8.2.4: latency learning ------------------------------------------
 
     def _learn_latency(self, call: "Call", identity: str, key: str, stream: bool, *,
-                       started: float, progress: "_Progress") -> None:
+                       started: float, progress: "_Progress", late: float = 0.0) -> None:
         """Teach the latency tracker and the hedge thresholds one answered call.
 
         What is measured is what each consumer means by latency:
@@ -3322,6 +3325,10 @@ class KameTransport:
 
         A stream that never showed a sign teaches nothing — there is no first
         token to time.
+
+        ``late`` (1.9.1.5): the winner was a copy sent this long after the request it copies. The
+        key is judged by its own time, the model by the wait the reply had: a copy sent at 8 s that
+        speaks at 9 is not a model with a 1 s first word.
         """
         if not started:
             return
@@ -3346,9 +3353,9 @@ class KameTransport:
             # 1.8.2.5: the race already taught the trigger its own measure.
             setattr(call, "_kame_race_learned", False)
             return
-        _hedge.record_latency(identity, sample, stream=stream, reasoning=reasoning)
+        _hedge.record_latency(identity, sample + late, stream=stream, reasoning=reasoning)
         if stream:
-            self._remember_first_word(call, identity, reasoning, sample)      # 1.9.0.4 (R1)
+            self._remember_first_word(call, identity, reasoning, sample + late)      # 1.9.0.4 (R1)
 
     @staticmethod
     def _remember_first_word(call: Any, identity: str, reasoning: bool, seconds: float) -> None:
@@ -3966,25 +3973,32 @@ class KameTransport:
         except Exception:  # pragma: no cover - a test double without attributes
             pass
 
+    @staticmethod
+    def _failed_reason(error: BaseException) -> Optional[str]:
+        """Why a reply ended without an answer, in one of a few fixed sentences; ``None`` for a hand-over
+        (``KamePoolResting`` is a plan, not a failure) and for a stop."""
+        if isinstance(error, KamePoolResting):
+            return None
+        status = getattr(error, "status_code", None)
+        name = type(error).__name__.lower()
+        if isinstance(status, int) and not isinstance(status, bool):
+            return f"the provider answered {status}"
+        if "timeout" in name or "timed out" in str(error).lower():
+            return "it timed out"
+        if "cancel" in name or "interrupt" in name:
+            return None
+        return "the request failed"
+
     def _note_failed(self, call: "Call", error: BaseException) -> None:
         """A reply that ended without an answer gets a row too (1.8.3.1, D3: ``no answer: <reason>``).
 
         Only a conversation's reply, and not a hand-over (``KamePoolResting`` is a plan, not a failure).
         The reason is one of a few fixed sentences - never the provider's own text, which can carry anything."""
         try:
-            if isinstance(error, KamePoolResting):
+            reason = self._failed_reason(error)
+            if reason is None:
                 return
             background = getattr(call, "channel", "main") != "main"
-            status = getattr(error, "status_code", None)
-            name = type(error).__name__.lower()
-            if isinstance(status, int) and not isinstance(status, bool):
-                reason = f"the provider answered {status}"
-            elif "timeout" in name or "timed out" in str(error).lower():
-                reason = "it timed out"
-            elif "cancel" in name or "interrupt" in name:
-                return
-            else:
-                reason = "the request failed"
             # review R8: Hermes retries a failed reply (agent.api_max_retries), each retry a new call - one reply,
             # one row. The same conversation failing on the same model again within the window refreshes the row.
             now = time.time()

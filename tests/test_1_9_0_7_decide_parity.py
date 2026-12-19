@@ -10,7 +10,8 @@ import pytest
 
 from decide_under_test import A0_COPY, HERMES_COPY, PATH
 
-ALLOWED = {"__future__", "dataclasses", "datetime", "hashlib", "json", "math", "threading", "typing",
+#: 1.9.1.5: ``re`` joined (``quota_words`` reads "free tier" and the stated day in a refusal, the same in both ports).
+ALLOWED = {"__future__", "dataclasses", "datetime", "hashlib", "json", "math", "re", "threading", "typing",
            "collections"}
 
 

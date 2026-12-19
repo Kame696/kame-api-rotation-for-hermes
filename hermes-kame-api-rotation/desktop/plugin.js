@@ -4515,7 +4515,7 @@ const EVENT_LABELS = {
 const EVENT_MEANING = {
   answered: 'The key this call went out on answered, first time. The time is the whole call; the reason says how long the first word took.',
   gave_up: 'Every key stayed resting past your \u201cStop waiting\u201d time, so API Rotation stopped waiting and handed Hermes the original refusal.',
-  sent: 'A request went out on this key. Every request leaves one of these, so a slow answer is visible while it is still coming.',
+  sent: 'A request went out on this key, so a slow answer is visible while it is still coming. Copies of it on other free keys share one line.',
   denied_model: 'The provider refused this key for THIS model only — a plan that does not include it, or an API not switched on. The key is fine everywhere else, and replacing it would change nothing.',
   invalid_key: 'The provider said this is not a valid credential. Replace it — waiting will not repair one.',
   quarantine: 'This key was rested for a minute or more before it will be offered again.',
