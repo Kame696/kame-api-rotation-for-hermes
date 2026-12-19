@@ -184,14 +184,14 @@ def _unopened(act: decide.Action, fp: str, now: float) -> decide.Leg:
 
 
 def _role_of(leg: decide.Leg) -> str:
-    """The role a request is written with: its own, or ``try`` for a model asked because nobody has timed it (1.9.1.5),
-    so the log tells it from the reply's own copies (``fan``)."""
+    """The role a request is written with: its own, or ``try`` for a model nobody has timed or marked busy (1.9.1.5): the
+    log tells what is heard after the reply from what is cut with it (``fan``)."""
     return decide.WHY_TRY if leg.why == decide.WHY_TRY else (leg.role or "")
 
 
 def _to_hear(leg: decide.Leg) -> bool:
     """Whether a request that lost the race is heard to its first word, not cut: a probe (R6), or a model nobody has
-    timed."""
+    timed or marked busy, asked beside the reply (``decide.WHY_TRY``)."""
     return leg.role == decide.PROBE or leg.why == decide.WHY_TRY
 
 
@@ -269,7 +269,7 @@ class Walk:
         self.last_status: Any = None
         self.requests = 0           # the reply's own requests ("answered on request 2"); its copies are apart
         self.copies = 0             # 1.9.1.5: the fan's copies sent; each starts differently (``reshape.vary_copy``)
-        self._copies_said: Set[str] = set()     # the models whose copies have their one Events row
+        self._copies_said: Set[str] = set()     # what beside the reply already has its one Events row
         self.won: Optional[_Entry] = None
         self.won_role = ""
         self.won_late = 0.0         # seconds between the request the winner is a copy of and the winner (0.0: no copy)
@@ -587,7 +587,7 @@ class Walk:
         """A send found no key it could use: the core leaves ``fps`` out for a moment. A copy (the fan) that cannot
         leave is skipped instead: the key it wanted is the one the reply asks next, so it must stay free."""
         if act.role == decide.FAN:
-            self.cs.copied(e.entry, self.clock())
+            self.cs.copied(e.entry, act.why)
             return
         for fp in fps:
             self._held[(e.entry, fp)] = self.clock() + PICK_HOLD_S
@@ -667,16 +667,16 @@ class Walk:
         return leg
 
     def _say_copy(self, act: decide.Action, e: _Entry, fp: str) -> None:
-        """One Events row for all the copies a reply sends of one model (the fan): a row each would bury the rest; and
-        one for a model asked because nobody has timed it (``decide.WHY_TRY``). The live line stays on the request they
-        are beside."""
-        if act.why == decide.WHY_TRY:
-            reason = "its speed is not known yet - asked beside the reply to learn it; the first to answer is shown"
-        elif e.entry in self._copies_said:
+        """At most three Events rows for what a reply sends beside its own path (the fan), one each would bury the rest:
+        the model asked at the same moment, the rest of the list, the copies of a model. The live line stays on the
+        request they are beside."""
+        raced = act.why != decide.FAN
+        said, reason = ("race", "asked at the same time - the first to answer is shown") if raced and self.cs.raced < 2 \
+            else ("list", "no answer yet - the rest of your list is asked too; the first to answer is shown") if raced \
+            else (e.entry, "also asked on other free keys - the first to answer is shown")
+        if said in self._copies_said:
             return
-        else:
-            self._copies_said.add(e.entry)
-            reason = "also asked on other free keys - the first to answer is shown"
+        self._copies_said.add(said)
         try:
             _t()._emit(self.call, "sent", identity=e.ident, key=fp, reason=reason)
         except Exception:  # noqa: BLE001 - a row must never cost a reply
@@ -1176,7 +1176,7 @@ class Walk:
         cs = self.cs
         cs.seen = seen_entry is not None
         cs.seen_entry = seen_entry
-        cs.fans = {}                # each race of the reply has its own copies: after a cut the silence is on screen
+        cs.new_race()
         if seen_entry is not None and seen_entry in self.entries:
             self.current = self.entries[seen_entry]
         else:

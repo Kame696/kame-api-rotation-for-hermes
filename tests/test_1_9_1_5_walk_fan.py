@@ -8,7 +8,10 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import sys
 import time
+import types
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -28,6 +31,8 @@ fingerprint = R.carousel_mod.fingerprint
 
 MAIN = "gemini-4-hydrogen"
 ENTRY = "gemini:" + MAIN
+NEW = "gemini-3.8-flash"            # the first model of his list after the main
+NEW_ENTRY = "gemini:" + NEW
 KEYS = [f"AIzaSyFAN{i:02d}" + "0" * 29 for i in range(14)]
 SILENT = ("silent", 12.0)
 ABOUT = "Looks at the weather."
@@ -97,6 +102,9 @@ class Fan(Owner):
 @pytest.fixture()
 def fresh(monkeypatch, tmp_path):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    host = types.ModuleType("hermes_constants")       # loaded in every Hermes; missing, each look for it costs 8 ms
+    host.get_hermes_home = lambda: Path(os.environ["HERMES_HOME"])
+    monkeypatch.setitem(sys.modules, "hermes_constants", host)
     for name in list(os.environ):
         if name.startswith("KAME_"):
             monkeypatch.delenv(name, raising=False)
@@ -108,6 +116,7 @@ def fresh(monkeypatch, tmp_path):
     R.hedging_mod.HEDGE_TRACKER.clear()
     R.pacing_mod.PACER.clear()
     monkeypatch.setattr(decide, "FAN_LATER_S", (0.6, 1.2))
+    monkeypatch.setattr(decide, "FAN_LIST", -1)    # no other model beside the reply: test_1_9_1_5_walk_race.py
     t = transport.KameTransport(engine=R.carousel_mod.Carousel())
     warm = Fan({MAIN: ("fast", 0.01)}, text="warm-up")      # the process's one-time imports are not a reply's
     run(t, warm)
@@ -129,6 +138,13 @@ def free(t, keys=KEYS, limit=20):
     ldg.from_json({"schema": decide.SCHEMA, "free": [[fingerprint(k), "*", at] for k in keys],
                    "day_limits": {ldg.bucket_of(ENTRY): [limit, at]}})
     return ldg
+
+
+def usually(entry, seconds):
+    """Ten first words of ``seconds``, each at a moment of its own (two of one millisecond and value are kept as one), after
+    the fixture's ``forget``."""
+    for n in range(10):
+        transport.HEALTH.note_first_word(entry, True, seconds, now=time.time() + 0.002 * (n + 1))
 
 
 def said(monkeypatch):
@@ -171,6 +187,26 @@ def test_later_copies_join_a_request_still_silent(fresh):
     assert call.ns() == [0, 1, 2, 3, 4, 5]
     assert 0.5 <= call.at(4) - call.at(0) <= 0.95 and 1.1 <= call.at(5) - call.at(0) <= 1.6
     assert set(call.models()) == {MAIN}, "no other model was needed"
+
+
+def test_the_copies_go_to_the_model_expected_to_speak_first(fresh, monkeypatch):
+    """The main is usually much slower than another model of the list: the copies beside it are that one's. The reply it
+    answers is its second request, under its own name."""
+    rows = said(monkeypatch)
+    ldg = free(fresh)
+    ldg._day_limits[ldg.bucket_of(NEW_ENTRY)] = [20.0, ldg.wall() - 3600.0, 0.0]
+    usually(ENTRY, 12.0)
+    usually(NEW_ENTRY, 5.0)
+    call = Fan({MAIN: SILENT, NEW: SILENT, (NEW, 2): ("fast", 0.3)})
+    out, err, stuck, started, times = run(fresh, call)
+    assert not stuck and not err, err
+    assert R.shown(out) == NEW + " here" and times[-1] - started < 2.0
+    assert call.ns() == [0] and call.ns(NEW) == [1, 2, 3], call.copies
+    assert len({k for _t, _m, _n, k in call.copies}) == 4, "each on a key of its own"
+    assert call._kame_facts["attempts"] == 2, "another model answered: the reply's second request"
+    won = next(r for r in rows_of(call) if r.get("leg_outcome") == "won")
+    assert (won["role"], won["entry"]) == ("fan", NEW_ENTRY), won
+    assert len([r for _k, r in rows if "other free keys" in r]) == 1, rows
 
 
 def test_every_copy_starts_differently_and_hermes_own_request_stays_as_it_was(fresh):
@@ -345,12 +381,12 @@ def test_hermes_own_paragraph_about_the_free_tier_is_not_the_providers_word(fres
 
 
 def test_two_saves_of_the_ledger_keep_what_either_was_told():
-    mine = {"schema": decide.SCHEMA, "free": [["a", "*", 100.0], ["b", "*", -300.0]], "day_limits": {"m": [20, 50.0]}}
+    mine = {"schema": decide.SCHEMA, "free": [["a", "*", 100.0], ["b", "*", -300.0]], "day_limits": {"m": [20, 50.0, 70.0]}}
     disk = {"schema": decide.SCHEMA, "free": [["b", "*", 200.0], ["c", "*", 10.0]],
-            "day_limits": {"m": [500, 90.0], "n": [7, 1.0]}}
+            "day_limits": {"m": [500, 90.0, 130.0], "n": [7, 1.0]}}        # "n": saved before its end was kept
     out = store_mod._merge(disk, mine)
     assert sorted(out["free"]) == [["a", "*", 100.0], ["b", "*", -300.0], ["c", "*", 10.0]], "the later word stands"
-    assert out["day_limits"] == {"m": [500, 90.0], "n": [7, 1.0]}
+    assert out["day_limits"] == {"m": [500, 90.0, 130.0], "n": [7, 1.0, 0.0]}
 
 
 def test_the_first_word_of_a_late_copy_is_the_wait_the_reply_had(fresh, monkeypatch):
@@ -404,8 +440,7 @@ def test_a_copy_of_the_second_request_is_still_the_second_request(fresh):
     """The first request is refused with no copy out (a quick model sends none at once); the next key is the second
     request, and the copy of that one that answers is no third."""
     free(fresh)
-    for _ in range(10):
-        transport.HEALTH.note_first_word(ENTRY, True, 0.3)
+    usually(ENTRY, 0.3)
     call = Fan({MAIN: SILENT})
     real, first = call._create, []
 
@@ -441,7 +476,7 @@ def test_the_panel_counts_the_copies_as_extra_requests(fresh):
 # ------------------------------------------------------------------------------------------------ after a cut
 def test_a_cut_answer_is_continued_with_copies_of_its_own(fresh, monkeypatch):
     free(fresh)
-    monkeypatch.setattr(decide, "FAN_QUICK_S", 0.01)     # its first answer was quick: else the copy waits for 2 s
+    monkeypatch.setattr(decide, "CROSS_FAST_MIN_S", 0.01)    # its first answer was quick: else the copy waits for 2 s
     monkeypatch.setattr(decide, "MIN_COPY_GAP_S", 0.0)   # this cut comes 0.3 s after the request, within L5's gap
     cut = ConnectionError("peer closed connection without sending complete message body (incomplete chunked read)")
     call = Fan({(MAIN, 0): [0.05, R.chunk("The sky is blue because "), cut]})

@@ -1,26 +1,25 @@
-"""1.9.1.5 in Hermes: a model of the list nobody has timed, through the real walk and transport (the core's own rules:
-test_1_9_1_5_quick_models.py).
+"""1.9.1.5 in Hermes: another model of the list beside the reply, through the real walk and transport (the core's own rules:
+test_1_9_1_5_race.py).
 
-A model is timed only when it is asked, and one nobody has timed was asked last: a quick model added to the end of the
-list was never found. Now it is asked beside a silent reply on free keys; when it loses, it is heard to its first word
-as a probe is, so five replies time it, and it costs the reply nothing: no place, no rotation, no busy sign."""
+One leaves with the request, the rest of the list when the reply stays silent, all on free keys; the first to speak is the
+reply. A model nobody has timed, or one marked busy, is heard to its first word when it loses, as a probe is: so it is
+timed, or comes back. It costs the reply nothing: no place, no rotation, no busy sign."""
 from __future__ import annotations
 
 import time
 
 import pytest
 
-from tests.test_1_9_1_5_walk_fan import (ENTRY, KEYS, MAIN, SILENT, Fan, R, decide, free, fresh, rows_of, run, said,
-                                         transport)
+from tests.test_1_9_1_5_walk_fan import (ENTRY, MAIN, NEW, NEW_ENTRY, SILENT, Fan, R, decide, free, fresh,
+                                         rows_of, run, said, transport, walk_mod)
 
 _ = fresh                           # the fixture
-NEW = "gemini-3.8-flash"            # the first model of his list after the main
-NEW_ENTRY = "gemini:" + NEW
 
 
 @pytest.fixture(autouse=True)
-def soon(monkeypatch):
-    monkeypatch.setattr(decide, "CROSS_FAST_MIN_S", 0.1)
+def race(fresh, monkeypatch):
+    monkeypatch.setattr(decide, "FAN_LIST", 4)
+    monkeypatch.setattr(decide, "FAN_LIST_S", 0.3)
     yield
 
 
@@ -59,7 +58,8 @@ def test_it_is_timed_though_the_reply_came_first(fresh, monkeypatch):
     assert until(lambda: any(r.get("role") == "try" for r in rows_of(call)))
     row = next(r for r in rows_of(call) if r.get("role") == "try")
     assert row["leg_outcome"] == "lost" and row["entry"] == NEW_ENTRY
-    assert len([1 for _k, r in rows if "speed is not known" in r]) == 4, "each model of the list nobody has timed"
+    assert len([1 for _k, r in rows if "asked at the same time" in r]) == 1, rows
+    assert len([1 for _k, r in rows if "rest of your list" in r]) == 1, "one row for all of them"
     assert len([1 for _k, r in rows if "other free keys" in r]) == 1, rows
     assert call._kame_facts["attempts"] == 1 and fresh.rotations == 0
 
@@ -75,23 +75,24 @@ def test_it_answers_the_reply_when_it_speaks_first(fresh, monkeypatch):
     assert [e for e, _s in words] == [NEW_ENTRY] and 0.15 <= words[0][1] <= 1.2
     assert call._kame_facts["attempts"] == 2, "another model answered: the reply's second request"
     hour = fresh.speed_view()["hour"]
-    assert hour["race"] - before["race"] == 4 and hour["backup"] - before["backup"] == 3
+    assert hour["race"] - before["race"] == 1 and hour["backup"] - before["backup"] == 3
     assert next(r for r in rows_of(call) if r.get("leg_outcome") == "won")["role"] == "try"
 
 
-def test_its_silence_ends_the_tries_and_is_no_busy_sign(fresh, monkeypatch):
+def test_its_silence_puts_it_behind_the_others_and_is_no_busy_sign(fresh, monkeypatch):
     _words, judged = learned(monkeypatch)
     monkeypatch.setattr(decide, "PROBE_HEAR_S", 0.6)
     ldg = free(fresh)
-    call = Fan({(MAIN, 0): ("fast", 0.4), MAIN: SILENT})
+    call = Fan({(MAIN, 0): ("fast", 0.25), MAIN: SILENT})
     out, err, stuck, _s, _t = run(fresh, call)
     assert not stuck and not err, err
     assert call.models().count(NEW) == 1
     assert until(lambda: (NEW_ENTRY, False) in judged), judged
     assert ldg.model_state(NEW_ENTRY)["state"] == "ok"
-    again = Fan({(MAIN, 0): ("fast", 0.4), MAIN: SILENT}, text="and now?")
+    again = Fan({(MAIN, 0): ("fast", 0.25), MAIN: SILENT}, text="and now?")
     run(fresh, again)
-    assert NEW not in again.models(), "silent a moment ago, it is left alone for a while"
+    others = [m for m in again.models() if m != MAIN]
+    assert others and others[0] != NEW, "another model nobody has timed is asked first"
 
 
 def test_its_refusal_costs_the_reply_nothing(fresh, monkeypatch):
@@ -124,8 +125,21 @@ def test_not_without_free_keys(fresh):
     assert call.models() == [MAIN]
 
 
-def test_a_small_pool_keeps_its_keys(fresh):
-    free(fresh, KEYS[:2])
-    call = Fan({MAIN: ("fast", 0.6)}, keys=KEYS[:2])
+def test_a_model_marked_busy_comes_back_when_it_answers(fresh, monkeypatch):
+    """Unasked it would stay busy for ever; it lost the race, it is heard, and it is no longer busy."""
+    learned(monkeypatch)
+    ldg = free(fresh)
+    ldg.refused(decide.Refusal(decide.MODEL_BUSY, NEW_ENTRY, "k", ldg.clock() - 5.0), "other", "google")
+    assert ldg.model_state(NEW_ENTRY)["state"] == "busy"
+    call = Fan({(MAIN, 0): ("fast", 0.5), MAIN: SILENT, NEW: ("fast", 1.0)})
+    out, err, stuck, _s, _t = run(fresh, call)
+    assert not stuck and not err and R.shown(out) == MAIN + " here", err
+    assert until(lambda: ldg.model_state(NEW_ENTRY)["state"] == "ok")
+
+
+def test_a_call_that_asks_one_at_a_time_has_no_race(fresh, monkeypatch):
+    monkeypatch.setattr(walk_mod, "_legs_cap", lambda: 1)
+    free(fresh)
+    call = Fan({MAIN: ("fast", 0.6)})
     run(fresh, call)
     assert call.models() == [MAIN]

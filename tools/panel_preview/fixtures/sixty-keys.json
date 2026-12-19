@@ -9,7 +9,7 @@
   "guidance": "fallback",
   "missing": []
  },
- "build_line": "1.9.1.4",
+ "build_line": "1.9.1.5",
  "control": {},
  "counters": {
   "blamed_another_key": 0,
@@ -143,7 +143,7 @@
  "missing_models": [],
  "next_model": null,
  "pacing_state": {},
- "pid": 9104,
+ "pid": 21152,
  "pools": [
   {
    "daily_limit": null,
@@ -151,7 +151,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.5-flash",
-   "idle_for_s": 0.00040030479431152344,
+   "idle_for_s": 0.0033464431762695312,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -258,7 +258,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.6-flash",
-   "idle_for_s": 0.00046324729919433594,
+   "idle_for_s": 0.004075765609741211,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -365,7 +365,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.7-flash",
-   "idle_for_s": 0.0005331039428710938,
+   "idle_for_s": 0.004709720611572266,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -472,7 +472,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.8-flash",
-   "idle_for_s": 0.0006573200225830078,
+   "idle_for_s": 0.005305767059326172,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -579,7 +579,7 @@
    "failures": 14,
    "healthy": 46,
    "identity": "gemini:gemini-big",
-   "idle_for_s": 0.0003135204315185547,
+   "idle_for_s": 0.002618551254272461,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -587,7 +587,7 @@
     [
      "key:0212f5",
      "d",
-     1797546808.4013538,
+     1797723733.8989959,
      "daily"
     ],
     [
@@ -653,7 +653,7 @@
     [
      "key:45baf4",
      "d",
-     1797546808.401365,
+     1797723733.8990307,
      "daily"
     ],
     [
@@ -683,19 +683,19 @@
     [
      "key:4e072a",
      "d",
-     1797546808.4013684,
+     1797723733.8990412,
      "daily"
     ],
     [
      "key:51b816",
      "s",
-     1797546548.4013941,
+     1797723473.8991332,
      "per_minute"
     ],
     [
      "key:529a9e",
      "s",
-     1797546548.401386,
+     1797723473.899105,
      "per_minute"
     ],
     [
@@ -743,7 +743,7 @@
     [
      "key:681d69",
      "d",
-     1797546808.4013612,
+     1797723733.8990202,
      "daily"
     ],
     [
@@ -761,7 +761,7 @@
     [
      "key:83ba57",
      "s",
-     1797546548.401391,
+     1797723473.8991225,
      "per_minute"
     ],
     [
@@ -791,13 +791,13 @@
     [
      "key:89aa5d",
      "d",
-     1797546808.401372,
+     1797723733.8990529,
      "daily"
     ],
     [
      "key:8a1b54",
      "d",
-     1797546808.4013574,
+     1797723733.8990092,
      "daily"
     ],
     [
@@ -821,7 +821,7 @@
     [
      "key:98921d",
      "d",
-     1797546808.4013443,
+     1797723733.898954,
      "daily"
     ],
     [
@@ -845,7 +845,7 @@
     [
      "key:a669f4",
      "d",
-     1797546808.401333,
+     1797723733.898896,
      "daily"
     ],
     [
@@ -875,7 +875,7 @@
     [
      "key:c14fa8",
      "s",
-     1797546548.4014006,
+     1797723473.8991501,
      "per_minute"
     ],
     [
@@ -893,13 +893,13 @@
     [
      "key:d46077",
      "d",
-     1797546808.4013493,
+     1797723733.8989775,
      "daily"
     ],
     [
      "key:db7e75",
      "s",
-     1797546548.4013975,
+     1797723473.899143,
      "per_minute"
     ],
     [
@@ -963,7 +963,7 @@
  "profile": "",
  "quota_use": {
   "models": {},
-  "since": 1797546508.3644414,
+  "since": 1797723432.8340585,
   "stopped": {},
   "suggestion": null
  },
@@ -1274,10 +1274,10 @@
   },
   {
    "advanced": false,
-   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the line below shows what was really spent.",
+   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.",
    "choice_help": {
-    "adaptive": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
-    "max": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
+    "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
+    "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
     "off": "One request at a time, never more: the cheapest, and a slow reply simply waits."
    },
    "choice_labels": {
@@ -1297,10 +1297,10 @@
    "consequential": false,
    "default": "adaptive",
    "depends_on": null,
-   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word, so only a late reply gets a second request. On: one request at a time.",
+   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at once, so one slow key does not hold the reply. On: one request at a time.",
    "env": "KAME_HEDGE_MODE",
    "group": "speed",
-   "help": "Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows the first answer. On: one request at a time, never more.",
+   "help": "Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.",
    "impact": "high",
    "key": "hedge_mode",
    "kind": "string",
@@ -1406,10 +1406,10 @@
    "consequential": false,
    "default": 3.0,
    "depends_on": null,
-   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "env": "KAME_HEDGE_MAX_LEGS",
    "group": "speed",
-   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "impact": "medium",
    "key": "hedge_max_legs",
    "kind": "number",
@@ -2339,6 +2339,6 @@
   "retired": 0,
   "soonest_s": null
  },
- "updated_at": 1797546508.4034395,
- "version": "1.9.1.4"
+ "updated_at": 1797723433.965451,
+ "version": "1.9.1.5"
 }

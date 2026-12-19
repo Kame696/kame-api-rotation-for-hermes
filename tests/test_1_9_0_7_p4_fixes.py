@@ -145,6 +145,13 @@ def test_a_503_after_text_waits_the_one_model_clock(fresh):
     w.ledger.refused(r, w.cs.conv, e.domain, pool_size=2)
     w.cs.refused(r)
     w._refresh_bad(now)
+    # 1.9.1.5 (decisions/0011, rule 7): it was serving when this first 503 came, so it is asked again at once; with half
+    # an answer on the screen the one-model clock bought nothing. The clock is the second refusal's.
+    act = decide.next_action(w.cs, w._core_cands(), w.ledger, w.stats, now)
+    assert (act.do, act.entry) == ("send", MAIN), act
+    r = decide.Refusal(decide.MODEL_BUSY, MAIN, e.fps[1], now)
+    w.ledger.refused(r, w.cs.conv, e.domain, pool_size=2)
+    w.cs.refused(r)
     act = decide.next_action(w.cs, w._core_cands(), w.ledger, w.stats, now)
     assert act.do == "wait" and act.until is not None, act
     assert act.until - now <= decide.ONLY_RETRY_S[0] + 0.5, f"waits {act.until - now:.1f}s, not the one-model 15 s"

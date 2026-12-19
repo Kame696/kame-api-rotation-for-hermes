@@ -14,7 +14,7 @@
   "guidance": "fallback",
   "missing": []
  },
- "build_line": "1.9.1.4",
+ "build_line": "1.9.1.5",
  "control": {},
  "counters": {
   "blamed_another_key": 0,
@@ -63,7 +63,7 @@
     "marked": false,
     "probe_at": null,
     "role": "primary",
-    "soonest_s": 69.99979877471924
+    "soonest_s": 69.99847793579102
    },
    {
     "busy_kind": null,
@@ -75,7 +75,7 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99985837936401
+    "soonest_s": 69.99871277809143
    },
    {
     "busy_kind": null,
@@ -87,7 +87,7 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99990725517273
+    "soonest_s": 69.99901843070984
    },
    {
     "busy_kind": null,
@@ -99,7 +99,7 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99995231628418
+    "soonest_s": 69.99945783615112
    }
   ],
   "missing": [],
@@ -148,7 +148,7 @@
  "missing_models": [],
  "next_model": null,
  "pacing_state": {},
- "pid": 9104,
+ "pid": 21152,
  "pools": [
   {
    "daily_limit": null,
@@ -156,7 +156,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.5-flash",
-   "idle_for_s": 0.0002713203430175781,
+   "idle_for_s": 0.0018608570098876953,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -164,85 +164,85 @@
     [
      "key:01eb86",
      "s",
-     1797546628.4082375,
+     1797723554.0675316,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1797546588.4082115,
+     1797723514.06725,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1797546593.408215,
+     1797723519.0672805,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1797546598.4082181,
+     1797723524.0673115,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1797546608.408224,
+     1797723534.0673723,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1797546583.4082084,
+     1797723509.06722,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1797546603.408221,
+     1797723529.067342,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1797546623.408234,
+     1797723549.0674875,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1797546578.4082048,
+     1797723504.0671883,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1797546633.4082406,
+     1797723559.0675752,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1797546618.4082305,
+     1797723544.0674448,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1797546613.4082277,
+     1797723539.0674036,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1797546643.4082468,
+     1797723569.0676625,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1797546638.4082437,
+     1797723564.0676181,
      "per_minute"
     ]
    ],
@@ -256,7 +256,7 @@
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99995231628418,
+   "soonest_s": 69.99945783615112,
    "successes": 0
   },
   {
@@ -265,7 +265,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.6-flash",
-   "idle_for_s": 0.0003361701965332031,
+   "idle_for_s": 0.0023012161254882812,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -273,85 +273,85 @@
     [
      "key:01eb86",
      "s",
-     1797546628.4081914,
+     1797723554.0670602,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1797546588.4081657,
+     1797723514.0668106,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1797546593.4081688,
+     1797723519.0668411,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1797546598.4081726,
+     1797723524.066872,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1797546608.4081788,
+     1797723534.0669339,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1797546583.4081628,
+     1797723509.0667799,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1797546603.4081757,
+     1797723529.066902,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1797546623.408188,
+     1797723549.0670276,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1797546578.4081597,
+     1797723504.0667489,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1797546633.4081945,
+     1797723559.067091,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1797546618.4081852,
+     1797723544.0669963,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1797546613.408182,
+     1797723539.0669653,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1797546643.4082012,
+     1797723569.0671566,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1797546638.4081979,
+     1797723564.0671244,
      "per_minute"
     ]
    ],
@@ -365,7 +365,7 @@
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99990725517273,
+   "soonest_s": 69.99901843070984,
    "successes": 0
   },
   {
@@ -374,7 +374,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.7-flash",
-   "idle_for_s": 0.0004291534423828125,
+   "idle_for_s": 0.002679586410522461,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -382,85 +382,85 @@
     [
      "key:01eb86",
      "s",
-     1797546628.4081461,
+     1797723554.066619,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1797546588.408118,
+     1797723514.0664728,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1797546593.4081213,
+     1797723519.0664873,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1797546598.4081247,
+     1797723524.066502,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1797546608.408132,
+     1797723534.0665302,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1797546583.408115,
+     1797723509.0664577,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1797546603.4081287,
+     1797723529.0665164,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1797546623.4081428,
+     1797723549.066587,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1797546578.4081109,
+     1797723504.0664432,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1797546633.4081497,
+     1797723559.0666528,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1797546618.408139,
+     1797723544.0665596,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1797546613.4081357,
+     1797723539.066546,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1797546643.4081566,
+     1797723569.0667174,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1797546638.408153,
+     1797723564.066685,
      "per_minute"
     ]
    ],
@@ -474,7 +474,7 @@
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99985837936401,
+   "soonest_s": 69.99871277809143,
    "successes": 0
   },
   {
@@ -483,7 +483,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.8-flash",
-   "idle_for_s": 0.0005707740783691406,
+   "idle_for_s": 0.0031850337982177734,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -491,85 +491,85 @@
     [
      "key:01eb86",
      "s",
-     1797546628.4080968,
+     1797723554.0663865,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1797546588.408069,
+     1797723514.0662644,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1797546593.408073,
+     1797723519.0662816,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1797546598.4080768,
+     1797723524.066297,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1797546608.4080837,
+     1797723534.0663266,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1797546583.4080634,
+     1797723509.0662441,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1797546603.4080803,
+     1797723529.0663118,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1797546623.4080937,
+     1797723549.0663714,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1797546578.4080513,
+     1797723504.0662084,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1797546633.4081001,
+     1797723559.0663996,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1797546618.4080906,
+     1797723544.0663562,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1797546613.408087,
+     1797723539.0663414,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1797546643.4081073,
+     1797723569.066429,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1797546638.4081035,
+     1797723564.066414,
      "per_minute"
     ]
    ],
@@ -583,14 +583,14 @@
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99979877471924,
+   "soonest_s": 69.99847793579102,
    "successes": 0
   }
  ],
  "profile": "",
  "quota_use": {
   "models": {},
-  "since": 1797546508.3644414,
+  "since": 1797723432.8340585,
   "stopped": {},
   "suggestion": null
  },
@@ -901,10 +901,10 @@
   },
   {
    "advanced": false,
-   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the line below shows what was really spent.",
+   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.",
    "choice_help": {
-    "adaptive": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
-    "max": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
+    "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
+    "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
     "off": "One request at a time, never more: the cheapest, and a slow reply simply waits."
    },
    "choice_labels": {
@@ -924,10 +924,10 @@
    "consequential": false,
    "default": "adaptive",
    "depends_on": null,
-   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word, so only a late reply gets a second request. On: one request at a time.",
+   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at once, so one slow key does not hold the reply. On: one request at a time.",
    "env": "KAME_HEDGE_MODE",
    "group": "speed",
-   "help": "Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows the first answer. On: one request at a time, never more.",
+   "help": "Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.",
    "impact": "high",
    "key": "hedge_mode",
    "kind": "string",
@@ -1033,10 +1033,10 @@
    "consequential": false,
    "default": 3.0,
    "depends_on": null,
-   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "env": "KAME_HEDGE_MAX_LEGS",
    "group": "speed",
-   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "impact": "medium",
    "key": "hedge_max_legs",
    "kind": "number",
@@ -1964,8 +1964,8 @@
   "rejected": 0,
   "resting": 56,
   "retired": 0,
-  "soonest_s": 69.99979877471924
+  "soonest_s": 69.99847793579102
  },
- "updated_at": 1797546508.4101877,
- "version": "1.9.1.4"
+ "updated_at": 1797723434.1596904,
+ "version": "1.9.1.5"
 }

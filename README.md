@@ -414,7 +414,7 @@ Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ K
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model; `timed` uses the number below; `off` |
 | `stream_silence_timeout_seconds` | `0` | With `first_token_wait: timed`: seconds a key may stay silent |
 | `hedging_disabled` | off | Stop every request beside a reply, everywhere (chat and background calls): one request at a time, as "Save requests" |
-| `hedge_mode` | `adaptive` | "Save requests (one at a time)" — off (`adaptive`, the default): a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on several free keys (the provider told their daily limit) the request leaves on up to four of them at once; on (`off`): one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)" — off (`adaptive`, the default): a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit) another model of your list is asked with the request; on (`off`): one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent |
 | `hedge_budget_pct` | `10` | Not read since 1.9.0.7 (when a reply is late is learned from each model's own first words); kept so an older configuration still loads |
 | `hedge_max_legs` | `3` | 1 = no request beside a reply, 2 = one, 3 = a reply still silent may ask a third (your next models first) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst |
@@ -601,10 +601,10 @@ evidence above still describes what runs.
 <details>
 <summary><b>📣 What's new in 1.9.1.5</b></summary>
 
-**1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit, the
-request leaves on up to four of them at once, and again every few seconds while all stay silent; the first to speak
-is the answer. A much faster model of your list leaves with it, every model gets its speed measured, and an answer
-cut by an overload goes on at once. "Save requests" turns the copies off; paid keys are never copied.
+**1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit,
+another model of your list is asked at the same moment as the one in front, and the rest of the list when both stay
+silent; the first to speak is the answer. Every model gets its speed measured, and an answer cut by an overload goes
+on at once. "Save requests" turns this off; paid keys are never used for it.
 
 **1.9.1.4 — Gemini rotated through Hermes' public names only; Events lists only real errors.** API Rotation no
 longer touches names Hermes keeps for itself; on Hermes 1.0 or newer Gemini is rotated by the companion
@@ -1005,7 +1005,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
-| **1.9.1.5** | No wait on one slow key | A reply leaves on up to four free keys at once, on the model expected to speak first; a much faster model leaves with it; every model gets its speed measured; an answer cut by an overload goes on at once |
+| **1.9.1.5** | No wait on one slow key | On free keys a reply asks two models of your list at once, and the rest when both stay silent; every model gets its speed measured; an answer cut by an overload goes on at once |
 | **1.9.1.4** | Public names only, Events errors (shipped in 1.9.1.5) | Gemini rotated on Hermes 1.0+ by the companion `hermes-kame-provider` through Hermes' public provider functions (no private names, for the plugin catalog); a yellow Events row opens only when the provider said something; Aux in the mini menu lists the background jobs' last replies |
 | **1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; names saved without `:global`; a shorter mini menu with an Events link; the ring marks the model really asked |
 | **1.9.1.2** | Same number as Agent Zero | No change in this port (Agent Zero's mini menu fix). |

@@ -9,7 +9,7 @@
   "guidance": "fallback",
   "missing": []
  },
- "build_line": "1.9.1.4",
+ "build_line": "1.9.1.5",
  "control": {},
  "counters": {
   "blamed_another_key": 0,
@@ -143,7 +143,7 @@
  "missing_models": [],
  "next_model": null,
  "pacing_state": {},
- "pid": 9104,
+ "pid": 21152,
  "pools": [
   {
    "daily_limit": null,
@@ -151,7 +151,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.5-flash",
-   "idle_for_s": 0.00010013580322265625,
+   "idle_for_s": 0.0006909370422363281,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -258,7 +258,7 @@
    "failures": 0,
    "healthy": 14,
    "identity": "gemini:gemini-3.6-flash",
-   "idle_for_s": 0.00016450881958007812,
+   "idle_for_s": 0.0008599758148193359,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -365,7 +365,7 @@
    "failures": 2,
    "healthy": 12,
    "identity": "gemini:gemini-3.7-flash",
-   "idle_for_s": 0.00023245811462402344,
+   "idle_for_s": 0.0010385513305664062,
    "in_flight": 0,
    "invalid": 2,
    "invalid_keys": [
@@ -406,7 +406,7 @@
     [
      "key:74ea95",
      "o",
-     1797550108.394256,
+     1797727033.7339513,
      "auth"
     ],
     [
@@ -424,7 +424,7 @@
     [
      "key:9267af",
      "x",
-     1797550108.3942382,
+     1797727033.7338734,
      "auth"
     ],
     [
@@ -479,7 +479,7 @@
    "failures": 1,
    "healthy": 13,
    "identity": "gemini:gemini-3.8-flash",
-   "idle_for_s": 0.00033783912658691406,
+   "idle_for_s": 0.0013077259063720703,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -523,7 +523,7 @@
     [
      "key:7ef9d5",
      "s",
-     1797546533.394265,
+     1797723458.7339885,
      "per_minute"
     ],
     [
@@ -586,7 +586,7 @@
  "profile": "",
  "quota_use": {
   "models": {},
-  "since": 1797546508.3644414,
+  "since": 1797723432.8340585,
   "stopped": {},
   "suggestion": null
  },
@@ -897,10 +897,10 @@
   },
   {
    "advanced": false,
-   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the line below shows what was really spent.",
+   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.",
    "choice_help": {
-    "adaptive": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
-    "max": "When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.",
+    "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
+    "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
     "off": "One request at a time, never more: the cheapest, and a slow reply simply waits."
    },
    "choice_labels": {
@@ -920,10 +920,10 @@
    "consequential": false,
    "default": "adaptive",
    "depends_on": null,
-   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word, so only a late reply gets a second request. On: one request at a time.",
+   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at once, so one slow key does not hold the reply. On: one request at a time.",
    "env": "KAME_HEDGE_MODE",
    "group": "speed",
-   "help": "Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows the first answer. On: one request at a time, never more.",
+   "help": "Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.",
    "impact": "high",
    "key": "hedge_mode",
    "kind": "string",
@@ -1029,10 +1029,10 @@
    "consequential": false,
    "default": 3.0,
    "depends_on": null,
-   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "env": "KAME_HEDGE_MAX_LEGS",
    "group": "speed",
-   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "impact": "medium",
    "key": "hedge_max_legs",
    "kind": "number",
@@ -1962,6 +1962,6 @@
   "retired": 1,
   "soonest_s": null
  },
- "updated_at": 1797546508.3962078,
- "version": "1.9.1.4"
+ "updated_at": 1797723433.8106525,
+ "version": "1.9.1.5"
 }
