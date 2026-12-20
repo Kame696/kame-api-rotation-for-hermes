@@ -131,6 +131,41 @@ def test_a_model_busy_in_this_call_or_spent_is_not_asked_again():
     assert {e for _t, e in got} == {M36, M35}, got
 
 
+def refuse_day(ldg, cs, leg, kind=None):
+    """The provider refuses this request for its key's day, 0.7 s after it left."""
+    D.note_refusal(cs, ldg, D.Refusal(kind or D.DAY_SPENT, leg.entry, leg.key, ldg.clock(), free="*", limit=DAY,
+                                      retry_after_s=7200.0 if not kind else 20.0), leg=leg, domain=GOOGLE)
+
+
+@pytest.mark.parametrize("kind", [D.DAY_SPENT, D.MINUTE_SPENT])
+def test_a_refusal_of_one_key_costs_its_model_no_place_in_the_race(kind):
+    """His Agent Zero, 2026-12-19 21:38: three models of the race met a key Hermes had spent (both apps share the keys)
+    and were not asked again for 15 to 60 s, with other keys ready. The next model goes at once, this one on its next key."""
+    ldg, clk, cands, stats, cs = setup()
+    start(cs, ldg, cands, stats)
+    play(cs, ldg, cands, stats, 0.7)
+    spent = next(x for x in cs.legs if x.entry == M38)
+    refuse_day(ldg, cs, spent, None if kind == D.DAY_SPENT else kind)
+    assert raced(play(cs, ldg, cands, stats, 0.1), cs) == [(0.0, M37)], "another model takes the place beside the reply"
+    got = raced(play(cs, ldg, cands, stats, 6.0), cs)
+    assert [e for _t, e in got] == [M36, M35, M38], got
+    assert next(x.key for x in cs.legs if x.entry == M38) != spent.key
+
+
+def test_a_model_spent_on_every_key_is_walked_one_key_at_a_time_and_not_for_ever():
+    """No burst on a spent model (REJECTED R15): one key at a time, DAY_WALK_KEYS in one reply."""
+    ldg, clk, cands, stats, cs = setup(entries=(H, M38))
+    start(cs, ldg, cands, stats)
+    asked = []
+    for _ in range(20):
+        asked += [x for x in play(cs, ldg, cands, stats, 0.7) if x[1] == M38 and x[2] == D.FAN]
+        out = [x for x in cs.legs if x.entry == M38 and x.role == D.FAN]
+        assert len(out) <= 1
+        for leg in out:
+            refuse_day(ldg, cs, leg)
+    assert len(asked) == D.DAY_WALK_KEYS and len({k for *_x, k in asked}) == D.DAY_WALK_KEYS, asked
+
+
 def test_a_model_that_answered_empty_in_this_chat_goes_last():
     ldg, _clk, cands, stats, cs = setup()
     ldg.empty(M38, cs.conv)
