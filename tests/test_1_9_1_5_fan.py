@@ -1,14 +1,13 @@
-"""1.9.1.5 (owner points 139, 150-152): the copies. Beside a silent reply the same request leaves on other free keys of one
-model and the first to speak is the reply (beside another model of the list: ``test_1_9_1_5_race``).
+"""1.9.1.5 (owner points 139, 150-152): a request beside the reply's own, on another free key of the same model; the first
+to speak is the reply (another model of the list: ``test_1_9_1_5_race``).
 
-Measured on his keys (hermes/research/1.9.1.5/PHASE1_FINDINGS.md, L): the wait for the first sign is a queue at the
-provider, and another key is another draw in it. Sent freely they emptied the fastest model by the afternoon of his busy
-days (day_sim.py: 10.1 s of waiting a step with 1.9.1.3, 13.6 so), so they are only what the model's day has to spare.
+Measured on his keys (hermes/research/1.9.1.5/PHASE1_FINDINGS.md, L and R): the wait for the first sign is a queue at the
+provider, and another key is another draw in it. Every request counts in a key's day, so one leaves only when the seconds
+it is expected to save are worth what it takes from the day (``_race_leg``).
 
  - Only on keys the provider itself called free ("... on Free Tier"): nobody's bill grows.
- - Of the model of the list expected to speak first, whoever leads; two as fast share the day's copies.
- - Sized by the keys that can answer; none when the model's day, as its provider stated it, has none to spare.
- - A copy never delays the next model, never holds a place of it, and never makes a model look busy by itself.
+ - The longer the silence, the more it is worth; the emptier the model's day, the more it must save.
+ - It never delays the next model, never holds a place of it, and never makes a model look busy by itself.
  - A lead refused on its key's own account is replaced by the copy already on its way, with no new request.
 """
 from __future__ import annotations
@@ -18,6 +17,8 @@ import pytest
 from decide_under_test import D, GOOGLE, H, KEYS, M35, M36, M37, M38, FakeStats, call, ledger, owner, send
 
 DAY = 20
+#: A model that usually speaks at 2 s and one time in five takes 20 or 30: the kind a copy is for.
+JUMPY = [1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 8.0, 20.0, 30.0]
 
 
 def told_free(ldg, keys=KEYS, entries=(H,), limit=DAY, scope="*", hours=2.0):
@@ -45,7 +46,7 @@ def used(ldg, n, keys=KEYS, entry=H):
 def stats_of(main_s=12.0, others_s=17.0):
     words = {M38: [others_s] * 10, M37: [others_s] * 10, M36: [others_s] * 10, M35: [others_s] * 10}
     if main_s is not None:
-        words[H] = [main_s] * 10
+        words[H] = list(main_s) if isinstance(main_s, list) else [main_s] * 10
     return FakeStats(words=words, rates={e: (10, 10) for e in (H, M38, M37, M36, M35)})
 
 
@@ -73,7 +74,7 @@ def fan_times(asked, entry=H):
     return [t for t, e, role, _k in asked if role == D.FAN and e == entry]
 
 
-def setup(main_s=12.0, keys=KEYS, fan=D.FAN_COPIES, marks=True, limit=DAY, cross=False, **kw):
+def setup(main_s=JUMPY, keys=KEYS, fan=D.FAN_COPIES, marks=True, limit=DAY, cross=False, **kw):
     """``cross`` False: no other model beside the reply (Agent Zero's Responses route), so what leaves is its copies."""
     ldg, clk = ledger()
     if marks:
@@ -85,27 +86,28 @@ def setup(main_s=12.0, keys=KEYS, fan=D.FAN_COPIES, marks=True, limit=DAY, cross
 
 # ------------------------------------------------------------------------------------------------- when they leave
 @pytest.mark.parametrize("main_s, times", [
-    (12.0, [0.0, 0.0, 0.0, 4.0, 4.0, 8.0, 8.0]),     # slow: three copies leave with the request
-    (None, [0.0, 0.0, 0.0, 4.0, 4.0, 8.0, 8.0]),     # never measured: as slow
-    (3.0, [6.0, 10.0, 10.0, 14.0, 14.0]),            # quick: none until it is late by its own measure
-    (1.0, [2.0, 6.0, 6.0, 10.0, 10.0]),
+    (JUMPY, [0.0, 4.2]),                         # 7 s expected against its usual 2: worth one at once, then by the silence
+    (None, [3.1, 8.0]),                          # never measured: as if it took FAN_USUAL_S
+    ([1.0] * 10, [1.0, 8.2]),                    # it always speaks at once: nothing before it is late
+    (12.0, [12.0]),                              # it always takes 12 s: another draw of it saves nothing
 ])
-def test_the_copies_leave_by_how_slow_the_model_is(main_s, times):
+def test_a_copy_leaves_when_the_wait_it_saves_is_worth_it(main_s, times):
     ldg, _clk, cands, stats, cs = setup(main_s)
     lead = start(cs, ldg, cands, stats)
-    asked = play(cs, ldg, cands, stats, 15.0)
-    assert fan_times(asked) == times, asked
+    asked = play(cs, ldg, cands, stats, 12.5)
+    assert fan_times(asked) == pytest.approx(times, abs=0.35), asked
     copies = [k for _t, _e, role, k in asked if role == D.FAN]
     assert len(set(copies + [lead.key])) == len(copies) + 1, "every copy on a key of its own"
 
 
-def test_a_copy_the_port_had_no_key_for_is_not_asked_again_at_once():
+def test_a_copy_the_port_had_no_key_for_is_not_asked_again_in_this_race():
     ldg, clk, cands, stats, cs = setup()
     start(cs, ldg, cands, stats)
-    for _ in range(3):
-        assert D.next_action(cs, cands, ldg, stats, clk()).role == D.FAN
-        cs.copied(H)
-    assert D.next_action(cs, cands, ldg, stats, clk()).do == "wait"
+    assert D.next_action(cs, cands, ldg, stats, clk()).role == D.FAN
+    cs.copied(H)
+    assert not fan_times(play(cs, ldg, cands, stats, 60.0))
+    cs.new_race()
+    assert not cs.skipped
 
 
 def test_a_call_without_a_fan_asks_exactly_as_before():
@@ -142,31 +144,45 @@ def test_a_free_model_of_a_paid_key_marks_that_model_only():
     assert ldg.is_free(KEYS[0], M38) and not ldg.is_free(KEYS[0], H)
 
 
-@pytest.mark.parametrize("n, most", [(14, 6), (8, 3), (5, 2), (3, 1), (2, 0), (1, 0)])
-def test_a_small_pool_keeps_its_keys_for_the_next_steps(n, most):
-    ldg, _clk, cands, stats, cs = setup(keys=KEYS[:n])
+@pytest.mark.parametrize("n, copied", [(14, True), (8, False), (3, False), (1, False)])
+def test_a_small_pool_keeps_its_keys_for_the_next_steps(n, copied):
+    """One model alone: eight keys have 160 requests a day, a busy day asks 300; doubled, they end by noon."""
+    ldg, _clk, cands, stats, cs = setup(keys=KEYS[:n], marks=False, cross=True)
+    cands = cands[:1]
+    ends_in(ldg, 2.0 if copied else 23.0, KEYS[:n])
     start(cs, ldg, cands, stats)
-    assert len(fan_times(play(cs, ldg, cands, stats, 9.0))) == most
+    assert bool(fan_times(play(cs, ldg, cands, stats, 9.0))) == copied
 
 
 @pytest.mark.parametrize("sent, ahead_h, copied", [
-    (0, 23.0, True), (3, 23.0, False),           # a day just begun keeps itself for the hours to come
-    (8, 4.0, True), (12, 2.0, True),             # what is not used by its end is lost
-    (12, 12.0, False), (19, 4.0, False)])
+    (0, 23.0, True), (6, 23.0, False),           # a day just begun keeps itself for the hours to come
+    (8, 8.0, True), (15, 2.0, True),             # what is not used by its end is lost
+    (19, 2.0, False)])
 def test_they_leave_only_from_what_the_day_has_to_spare(sent, ahead_h, copied):
     ldg, _clk, cands, stats, cs = setup(marks=False)
     ends_in(ldg, ahead_h)
     used(ldg, sent)
     start(cs, ldg, cands, stats)
-    assert bool(fan_times(play(cs, ldg, cands, stats, 9.0))) == copied
+    assert bool(fan_times(play(cs, ldg, cands, stats, 5.0))) == copied
 
 
-@pytest.mark.parametrize("main_s", [12.0, None])
-def test_a_big_prompt_uploads_one_copy_at_a_time(main_s):
-    """Each copy is the whole prompt again on the user's line, beside the request itself."""
-    ldg, _clk, cands, stats, cs = setup(main_s, tokens=D.FAN_BIG_TOKENS)
+def test_a_half_empty_purse_asks_four_times_the_seconds():
+    """15 keys: 0.3 of the day for these requests; with half of it used one must save 16 s, not 4."""
+    ldg, _clk, cands, stats, cs = setup(marks=False)
+    cands = cands[:1] + [D.Candidate("other:m", "api.other.example", keys=("o1",))]
+    ends_in(ldg, 23.0)
+    used(ldg, 3)                                  # 45 of 300
     start(cs, ldg, cands, stats)
-    assert fan_times(play(cs, ldg, cands, stats, 9.0)) == [0.0, 4.0, 8.0]
+    first = fan_times(play(cs, ldg, cands, stats, 30.0))[0]
+    assert 13.0 < first < 30.0                    # (2 + 16 / its answer rate - 7) / 0.8, shared or not
+
+
+def test_a_big_prompt_uploads_one_copy_at_a_time():
+    """Each copy is the whole prompt again on the user's line, beside the request itself."""
+    ldg, _clk, cands, stats, cs = setup(tokens=D.FAN_BIG_TOKENS)
+    start(cs, ldg, cands, stats)
+    times = [0.0] + fan_times(play(cs, ldg, cands, stats, 30.0))
+    assert len(times) > 3 and all(b - a >= D.FAN_BIG_GAP_S for a, b in zip(times, times[1:])), times
 
 
 @pytest.mark.parametrize("stream, background, cap, most", [
@@ -175,10 +191,10 @@ def test_who_gets_copies(stream, background, cap, most):
     assert D.fan_copies(stream, background, cap) == most
 
 
-def test_a_free_key_whose_day_is_not_known_gets_one_copy():
+def test_a_free_key_whose_day_is_not_known_has_a_whole_purse():
     ldg, _clk, cands, stats, cs = setup(limit=0)
     start(cs, ldg, cands, stats)
-    assert fan_times(play(cs, ldg, cands, stats)) == [0.0]
+    assert fan_times(play(cs, ldg, cands, stats, 1.0)) == [0.0]
 
 
 def test_nothing_is_added_once_a_request_spoke():
@@ -195,90 +211,34 @@ def test_never_into_a_conversation_the_provider_just_locked():
     assert not fan_times(play(cs, ldg, cands, stats))
 
 
-@pytest.mark.parametrize("answered, copied", [(2, False), (6, True)])
-def test_a_busy_model_is_copied_only_while_it_answers_half_the_time(answered, copied):
-    """Every model busy. Those that mostly fail are not copied; on his keys a 503 of helium is one request in four, and
-    the next one answers."""
-    ldg, clk, cands, stats, cs = setup(cross=True)
-    stats.rates = {c.entry: (answered, 10) for c in cands}
-    for c in cands:
-        ldg.refused(D.Refusal(D.MODEL_BUSY, c.entry, "k14", clk() - 1.0), "other", GOOGLE)
-    asked = play(cs, ldg, cands, stats, 40.0)
-    assert asked and any(x.why == D.FAN for x in cs.legs) == copied, asked
+def test_a_model_that_mostly_fails_is_worth_less():
+    """His helium answers three requests in four; one that answers two in ten must save five times the wait."""
+    first = []
+    for rate in ((10, 10), (2, 10)):
+        ldg, _clk, cands, stats, cs = setup()
+        stats.rates[H] = rate
+        start(cs, ldg, cands, stats)
+        first.append(fan_times(play(cs, ldg, cands, stats, 60.0))[0])
+    assert first[0] == 0.0 and first[1] > 10.0, first
 
 
 # ------------------------------------------------------------------------------------------- whose copies they are
-def copies_of(cs):
-    """The models whose copies are out."""
-    return [x.entry for x in cs.legs if x.role == D.FAN and x.why == D.FAN]
-
-
-def test_they_are_of_the_model_expected_to_speak_first():
-    """The main keeps the lead; what is asked beside it is what answers soonest."""
-    ldg, _clk, cands, stats, cs = setup(20.0, cross=True)
-    told_free(ldg, entries=(M37,))
-    stats.words[M37] = [6.0] * 10
-    assert start(cs, ldg, cands, stats).entry == H
-    play(cs, ldg, cands, stats, 1.0)
-    assert copies_of(cs) == [M37] * 3
-
-
-def test_a_fast_model_whose_day_is_not_known_is_asked_once_and_the_copies_are_the_others():
-    ldg, _clk, cands, stats, cs = setup(20.0, cross=True)
-    stats.words[M37] = [6.0] * 10
-    start(cs, ldg, cands, stats)
-    asked = play(cs, ldg, cands, stats, 5.0)
-    assert [e for _t, e, _r, _k in asked].count(M37) == 1 and copies_of(cs) == [H] * 5, asked
-
-
-def test_a_fast_main_beaten_once_still_has_the_copies():
-    """R1a gives the lead to the model that beat it for 30 s: the slower one led alone, with copies of itself."""
-    ldg, clk, cands, stats, cs = setup(5.0, cross=True)
-    ldg.slow(H, M38, at=clk())
-    assert start(cs, ldg, cands, stats).entry == M38
-    play(cs, ldg, cands, stats, 1.0)
-    assert copies_of(cs) == [H] * 3
-
-
-def test_a_model_that_fails_more_than_it_answers_is_not_copied():
-    ldg, _clk, cands, stats, cs = setup(20.0, cross=True)
-    stats.words[M37], stats.rates[M37] = [6.0] * 10, (4, 10)
-    start(cs, ldg, cands, stats)
-    play(cs, ldg, cands, stats, 1.0)
-    assert copies_of(cs) == [H] * 3
-
-
-@pytest.mark.parametrize("main_used, whose", [(0, H), (9, M38)])
-def test_two_models_as_fast_share_the_days_copies(main_used, whose):
-    """His helium and hydrogen of one evening: one model's 280 a day paid for every copy while the other's stood unused."""
-    ldg, _clk, cands, stats, cs = setup(12.0, cross=True)
-    told_free(ldg, entries=(M38,))
-    stats.words[M38] = [13.0] * 10
-    used(ldg, main_used)
-    assert start(cs, ldg, cands, stats).entry == H
-    play(cs, ldg, cands, stats, 1.0)
-    assert set(copies_of(cs)) == {whose}
-
-
-@pytest.mark.parametrize("usual, for_s, times", [
-    (2.0, 1.0, [0.0, 0.0, 0.0]),                          # a quick model, which else leaves with the request
-    (6.0, 9.0, [0.0, 0.0, 0.0, 4.0, 4.0, 8.0])])          # a faster one, and one nobody has timed
-def test_a_route_that_takes_no_other_model_beside_the_reply_copies_its_own(usual, for_s, times):
+def test_a_route_that_takes_no_other_model_beside_the_reply_copies_its_own():
     """Agent Zero's Responses route: a tool call there is signed by the model that wrote it."""
-    ldg, _clk, cands, stats, cs = setup(20.0)
+    ldg, _clk, cands, stats, cs = setup()
     told_free(ldg, entries=(M37, M35))
-    stats.words[M37], stats.words[M35] = [usual] * 10, []
+    stats.words[M37] = [1.0] * 10
     start(cs, ldg, cands, stats)
-    asked = play(cs, ldg, cands, stats, for_s)
-    assert fan_times(asked) == times and {e for _t, e, r, _k in asked if r == D.FAN} == {H}, asked
+    asked = play(cs, ldg, cands, stats, 1.9)                     # at 2 s the next model's own time comes (L2)
+    assert fan_times(asked) and {e for _t, e, r, _k in asked if r == D.FAN} == {H}, asked
 
 
 def test_another_models_copies_are_timed_from_the_first_of_them():
-    ldg, clk, cands, stats, cs = setup(20.0, cross=True)
+    ldg, _clk, cands, stats, cs = setup(20.0, cross=True)
     told_free(ldg, entries=(M37,))
-    stats.words[M37] = [6.0] * 10
+    stats.words[M37] = list(JUMPY)
     start(cs, ldg, cands, stats)
-    play(cs, ldg, cands, stats, 4.5)
+    play(cs, ldg, cands, stats, 9.0)
     copies = [x for x in cs.legs if x.entry == M37]
     assert copies[-1].started_at > copies[0].started_at
     assert {x.asked_at for x in copies} == {copies[0].started_at}, "the wait the user had, not the last copy's own"
@@ -287,7 +247,7 @@ def test_another_models_copies_are_timed_from_the_first_of_them():
 def test_a_cut_answer_is_asked_again_at_once_and_a_second_503_waits():
     """Only its own model may go on with text already shown. It was serving when the 503 came, so ten seconds with half
     an answer on the screen bought nothing."""
-    ldg, clk, cands, stats, cs = setup()
+    ldg, clk, cands, stats, cs = setup(marks=False)
     for n in (1, 2):
         lead = start(cs, ldg, cands, stats) if n == 1 else send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk()))
         assert lead.entry == H and (n == 1 or lead.role == D.RETRY)
@@ -305,67 +265,49 @@ def test_the_next_model_joins_when_it_always_did(main_s):
     for fan in (0, D.FAN_COPIES):
         ldg, _clk, cands, stats, cs = setup(main_s, fan=fan)
         start(cs, ldg, cands, stats)
-        first.append([(t, e) for t, e, role, _k in play(cs, ldg, cands, stats, 120.0) if role != D.FAN])
+        first.append([(t, e) for t, e, role, _k in play(cs, ldg, cands, stats, 70.0) if role != D.FAN])
     assert first[0] and first[0] == first[1]
 
 
-def test_a_503_of_the_lead_still_brings_the_next_model_at_once():
-    ldg, clk, cands, stats, cs = setup()
+def with_copies(n=2, **kw):
+    """A reply still silent with ``n`` copies beside it, 1 s or 4.5 s after it left."""
+    ldg, clk, cands, stats, cs = setup(**kw)
     lead = start(cs, ldg, cands, stats)
-    for _ in range(2):
-        send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk()))
-    clk.advance(1.0)
+    play(cs, ldg, cands, stats, {1: 1.0, 2: 4.5}[n])
+    copies = [x for x in cs.legs if x.role == D.FAN]
+    assert len(copies) == n and {x.entry for x in copies} == {H}
+    return ldg, clk, cands, stats, cs, lead, copies
+
+
+def test_a_503_of_the_lead_still_brings_the_next_model_at_once():
+    ldg, clk, cands, stats, cs, lead, _copies = with_copies()
     D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, lead.key, clk()), leg=lead, domain=GOOGLE)
     a = D.next_action(cs, cands, ldg, stats, clk())
     assert a.do == "send" and a.entry != H and a.role == D.LEG, a
     assert sum(1 for x in cs.legs if x.role == D.FAN) == 2, "its copies stay: either may still answer"
 
 
-def test_the_model_the_reply_moved_to_gets_its_own_copies():
-    ldg, clk, cands, stats, cs = setup()
-    told_free(ldg, entries=(M38, M37, M36, M35))
-    lead = start(cs, ldg, cands, stats)
-    legs = [lead] + [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(2)]
-    clk.advance(1.0)
-    for leg in legs[::-1]:
-        D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, leg.key, clk()), leg=leg, domain=GOOGLE)
-    cs.cross = True
-    nxt = start(cs, ldg, cands, stats)
-    assert nxt.entry != H
-    play(cs, ldg, cands, stats, 9.0)
-    assert copies_of(cs) and H not in copies_of(cs), "refused busy on three keys, the main is in a storm"
-
-
 # ---------------------------------------------------------------------------------------- a refused lead or copy
 @pytest.mark.parametrize("kind", [D.DAY_SPENT, D.MINUTE_SPENT, D.DEAD_CONNECTION])
 def test_a_lead_refused_on_its_key_is_replaced_by_the_copy_already_out(kind):
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copy, *rest = [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(3)]
-    clk.advance(0.6)
+    ldg, clk, cands, stats, cs, lead, (copy, *rest) = with_copies()
     D.note_refusal(cs, ldg, D.Refusal(kind, H, lead.key, clk()), leg=lead, domain=GOOGLE)
     assert copy.role == D.LEAD and {x.role for x in rest} == {D.FAN} and cs.leader() is copy
     a = D.next_action(cs, cands, ldg, stats, clk())
-    assert not (a.do == "send" and a.entry == H), a              # no new request on the main
-    assert (a.do == "send") == (kind == D.DAY_SPENT), a          # D1: a spent main still brings the next model beside
+    assert not (a.do == "send" and a.entry == H and a.role != D.FAN), a      # the reply walks on no new request of it
+    assert (a.do == "send" and a.role == D.LEG) == (kind == D.DAY_SPENT), a  # D1: a spent main brings the next model
 
 
 def test_a_copy_refused_for_the_day_costs_the_reply_nothing():
-    ldg, clk, cands, stats, cs = setup()
-    start(cs, ldg, cands, stats)
-    copy = [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(3)][0]
-    clk.advance(0.6)
+    ldg, clk, cands, stats, cs, _lead, (copy,) = with_copies(1)
     D.note_refusal(cs, ldg, D.Refusal(D.DAY_SPENT, H, copy.key, clk(), free="*", limit=DAY), leg=copy, domain=GOOGLE)
     assert ldg.spent(copy.key, H)
-    a = D.next_action(cs, cands, ldg, stats, clk())
-    assert a.do == "wait", a                                     # no walk, no second model: the lead is still asked
+    asked = play(cs, ldg, cands, stats, 4.0)
+    assert [(e, r) for _t, e, r, _k in asked] == [(H, D.FAN)] and asked[0][3] != copy.key, asked   # its next key, no walk
 
 
 def test_three_503_of_one_reply_are_one_sign():
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copies = [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(2)]
-    clk.advance(1.0)
+    ldg, clk, cands, stats, cs, lead, copies = with_copies()
     D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, copies[0].key, clk()), leg=copies[0], domain=GOOGLE)
     assert ldg.model_state(H)["state"] == "ok", "the lead may still answer: other conversations keep the model"
     D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, lead.key, clk.advance(0.1)), leg=lead, domain=GOOGLE)
@@ -374,10 +316,7 @@ def test_three_503_of_one_reply_are_one_sign():
 
 
 def test_one_network_cut_of_three_requests_is_one_dead_sign():
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copies = [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(2)]
-    clk.advance(1.0)
+    ldg, clk, cands, stats, cs, lead, copies = with_copies()
     for leg in [lead] + copies:
         D.note_refusal(cs, ldg, D.Refusal(D.DEAD_CONNECTION, H, leg.key, clk()), leg=leg, domain=GOOGLE)
         assert ldg.rest_until(leg.key, H) > clk(), "each key rests"
@@ -386,10 +325,7 @@ def test_one_network_cut_of_three_requests_is_one_dead_sign():
 
 def test_a_storm_seen_by_the_copies_gets_no_second_key():
     """R7 is for a model's sporadic 503; two keys of one reply refused busy are a storm."""
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copies = [send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk())) for _ in range(2)]
-    clk.advance(3.0)
+    ldg, clk, cands, stats, cs, lead, copies = with_copies()
     for leg in copies + [lead]:
         D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, leg.key, clk()), leg=leg, domain=GOOGLE)
     asked = play(cs, ldg, cands, stats, 10.0)
@@ -398,10 +334,7 @@ def test_a_storm_seen_by_the_copies_gets_no_second_key():
 
 # ----------------------------------------------------------------------------------------------------- a copy wins
 def test_a_winning_copy_is_the_model_answering():
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copy = send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk()))
-    clk.advance(1.0)
+    ldg, clk, cands, stats, cs, lead, (copy,) = with_copies(1)
     D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, lead.key, clk()), leg=lead, domain=GOOGLE)
     assert ldg.model_state(H)["state"] == "busy"
     D.note_win(cs, cands, ldg, stats, H, copy.key, clk.advance(1.0))
@@ -410,20 +343,17 @@ def test_a_winning_copy_is_the_model_answering():
 
 def test_a_late_copy_is_timed_from_the_request_it_copies():
     """The wait the user had, not the copy's own 1 s: else the model would read as quick and lose its copies."""
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    play(cs, ldg, cands, stats, 4.5)
-    late = cs.legs[-1]
-    assert late.role == D.FAN and late.started_at > lead.started_at
+    _ldg, _clk, _cands, _stats, _cs, lead, copies = with_copies()
+    late = copies[-1]
+    assert late.started_at > lead.started_at
     assert late.asked_at == lead.started_at == lead.asked_at
 
 
 def test_a_slow_main_that_answers_through_a_copy_is_still_slow():
     """1.9.1.3's check after a slow window reads the copy's win as the main's own."""
-    ldg, clk, cands, _s, cs = setup()
+    ldg, clk, cands, stats, cs = setup()
     ldg.slow(H, M36, at=clk() - 60.0)                            # beaten by 3.6; its 30 s window is over
-    stats = stats_of(12.0)
-    stats.words[M36], stats.rates[M36] = [5.0] * 10, (4, 10)     # answering, 3.6 itself would have the copies
+    stats.words[M36], stats.rates[M36] = [5.0] * 10, (4, 10)
     lead = start(cs, ldg, cands, stats)
     assert lead.entry == H
     copy = send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk()))
@@ -440,8 +370,8 @@ def test_the_number_a_refusal_states_is_the_limit():
     ldg._limits[H] = [4, 1, 5]
     told_free(ldg, KEYS[:1])
     assert ldg.learned_limit(H) == DAY
-    ldg.refused(D.Refusal(D.DAY_SPENT, H, KEYS[1], clk(), bucket="gemini-3.6-flash", free="*", limit=50), "c", GOOGLE)
-    assert ldg.learned_limit(H) == DAY and ldg.is_free(KEYS[1], H), "another model's number is not this one's"
+    ldg.refused(D.Refusal(D.DAY_SPENT, H, KEYS[1], clk(), bucket="gemini-3.6-flash", limit=50), "c", GOOGLE)
+    assert ldg.learned_limit(H) == DAY, "another model's number is not this one's"
 
 
 def test_marks_and_limits_survive_a_restart():
@@ -482,12 +412,10 @@ def test_a_refusal_that_calls_the_key_paid_ends_its_mark(kw):
 
 def test_a_copy_refused_at_once_frees_no_place_of_the_reply():
     """The lead and its copy leave at the same instant: the copy's 503 must not take the lead's own send off the count."""
-    ldg, clk, cands, stats, cs = setup()
-    lead = start(cs, ldg, cands, stats)
-    copy = send(cs, ldg, D.next_action(cs, cands, ldg, stats, clk()))
+    ldg, clk, cands, stats, cs, lead, (copy,) = with_copies(1)
     before = list(cs.copies)
     assert copy.started_at == lead.started_at and len(before) == 1
-    D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, copy.key, clk.advance(0.5)), leg=copy, domain=GOOGLE)
+    D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, H, copy.key, clk()), leg=copy, domain=GOOGLE)
     assert cs.copies == before
 
 

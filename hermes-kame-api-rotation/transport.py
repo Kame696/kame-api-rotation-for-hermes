@@ -647,6 +647,8 @@ def _emit(call: Any, kind: str, **fields: Any) -> Dict[str, Any]:
     whenever the channel is absent, which is any caller that does not
     future path that forgets — a missed split degrades, it never throws.
     """
+    if kind == "quarantine" and getattr(call, "_kame_asked_again", False):
+        return {}       # 1.9.1.5: a key already shown as used up was asked once more and still is (``Walk.refused``)
     chat_line.note(call, kind, str(fields.get("reason") or ""), fields)  # 1.9.0.5 (C2): never raises, never blocks
     try:
         from .core.events import INFLIGHT as _inflight

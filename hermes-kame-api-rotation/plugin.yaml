@@ -219,7 +219,7 @@ config_schema:
     type: str
     default: "adaptive"
     choices: ["adaptive", "max", "off"]
-    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word; on free keys (the provider told their daily limit) another model of your list is asked with the request, the rest of the list when all stay silent, and more keys of the same model while its day has requests to spare, twelve at most. Since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
+    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word; on free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, as long as the day has requests to spare, sixteen at most. Since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
   pacing_rpm_overrides:
     type: str
     default: ""

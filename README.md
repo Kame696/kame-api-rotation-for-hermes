@@ -602,8 +602,8 @@ evidence above still describes what runs.
 <summary><b>📣 What's new in 1.9.1.5</b></summary>
 
 **1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit,
-another model of your list is asked at the same moment as the one in front, and the rest of the list when both stay
-silent; the first to speak is the answer. Every model gets its speed measured, and an answer cut by an overload goes
+a silent reply also asks other models of your list, or other keys, as long as the day has requests to spare; the first
+to speak is the answer. Every model gets its speed measured, and an answer cut by an overload goes
 on at once. "Save requests" turns this off; paid keys are never used for it.
 
 **1.9.1.4 — Gemini rotated through Hermes' public names only; Events lists only real errors.** API Rotation no

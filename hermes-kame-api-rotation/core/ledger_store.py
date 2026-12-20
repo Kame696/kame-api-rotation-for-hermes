@@ -78,6 +78,7 @@ def _merge(disk: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str, Any]:
                 continue
     out["limits"] = {b: v[-decide.LIMITS_KEPT:] for b, v in limits.items()}
     out["buckets"] = dict(table(disk, "buckets"), **table(mine, "buckets"))
+    out["shares"] = dict(table(disk, "shares"), **table(mine, "shares"))     # 1.9.1.5: models of one day's count
 
     def by_first(name, pick):
         seen: Dict[Any, List[Any]] = {}

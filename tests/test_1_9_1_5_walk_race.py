@@ -10,16 +10,15 @@ import time
 
 import pytest
 
-from tests.test_1_9_1_5_walk_fan import (ENTRY, MAIN, NEW, NEW_ENTRY, SILENT, Fan, R, decide, free, fresh,
-                                         rows_of, run, said, transport, walk_mod)
+from tests.test_1_9_1_5_walk_fan import (COPIES, ENTRY, MAIN, NEW, NEW_ENTRY, SILENT, Fan, R, decide, free, fresh,
+                                         rows_of, run, said, timetable, transport, walk_mod)
 
 _ = fresh                           # the fixture
 
 
 @pytest.fixture(autouse=True)
 def race(fresh, monkeypatch):
-    monkeypatch.setattr(decide, "FAN_LIST", 4)
-    monkeypatch.setattr(decide, "FAN_LIST_S", 0.3)
+    monkeypatch.setattr(decide, "_race_leg", timetable(COPIES, (0.0, 0.3, 0.3, 0.3)))
     yield
 
 
@@ -58,8 +57,8 @@ def test_it_is_timed_though_the_reply_came_first(fresh, monkeypatch):
     assert until(lambda: any(r.get("role") == "try" for r in rows_of(call)))
     row = next(r for r in rows_of(call) if r.get("role") == "try")
     assert row["leg_outcome"] == "lost" and row["entry"] == NEW_ENTRY
-    assert len([1 for _k, r in rows if "asked at the same time" in r]) == 1, rows
-    assert len([1 for _k, r in rows if "rest of your list" in r]) == 1, "one row for all of them"
+    assert len([1 for _k, r in rows if "asked beside the reply" in r]) == 1, rows
+    assert len([1 for _k, r in rows if "more of your list" in r]) == 1, "one row for all of them"
     assert len([1 for _k, r in rows if "other free keys" in r]) == 1, rows
     assert call._kame_facts["attempts"] == 1 and fresh.rotations == 0
 

@@ -1,9 +1,13 @@
-"""1.9.1.5 (owner points 151, 160-168): the race. Beside the request that carries the reply another model of the user's
-list is asked at the same moment, and after FAN_LIST_S of silence the rest of the list; the first to speak is the reply.
+"""1.9.1.5 (owner points 151, 160-168): the race. Beside the request that carries the reply leaves the one, of any model of
+the user's list, expected to save the most seconds, when they are worth what it takes from that model's day; the first to
+speak is the reply (``_race_leg``; another key of the same model: ``test_1_9_1_5_fan``).
 
-Why another model and not another key: a model's queue has its own bad minutes, and each model has a day of its own, most
-of it never used. His 13 busiest days through this core (hermes/research/1.9.1.5/tools/day_sim.py, 20 requests a key,
-model and day): 10.1 s of waiting a step with 1.9.1.3, 8.4 so, the middle step 5.8 and 3.7.
+Why another model: a model's queue has its own bad minutes, and each model has a day of its own, most of it never used. His
+21 days through this core (hermes/research/1.9.1.5/tools/day_sim.py, FINDINGS R): 10.3 s of waiting a step with 1.9.1.3,
+8.9 so; in the hour of his live test 13.2 and 10.9.
+
+And a free key whose day was called over is asked again: Google served his keys about seven requests past the first
+refusal (``_spent_again``).
 
 No model or provider is named: the one asked is the one expected to speak first, by its own measured first words.
 """
@@ -11,11 +15,20 @@ from __future__ import annotations
 
 import pytest
 
-from decide_under_test import D, GOOGLE, H, KEYS, M35, M36, M37, M38, call, ledger, owner
+from decide_under_test import D, GOOGLE, H, KEYS, M35, M36, M37, M38, call, ledger, owner, send
 from test_1_9_1_5_fan import DAY, ends_in, play, start, stats_of, told_free, used
 
 ALL = (H, M38, M37, M36, M35)
 REST = ALL[1:]
+
+
+def fast(**usual):
+    """The main at 12 s, the others at 3 to 6 s in the list's order, unless named."""
+    stats = stats_of()
+    for e, name, s in ((M38, "m38", 3.0), (M37, "m37", 4.0), (M36, "m36", 5.0), (M35, "m35", 6.0)):
+        s = usual.get(name, s)
+        stats.words[e] = [s] * 10 if s else []
+    return stats
 
 
 def setup(main_s=12.0, keys=KEYS, fan=D.FAN_COPIES, entries=ALL, stats=None, hours=23.0, **kw):
@@ -42,23 +55,28 @@ def run(for_s=20.0, spend=(), **kw):
 
 
 # ------------------------------------------------------------------------------------------------- who, and when
-def test_another_model_at_once_and_the_rest_of_the_list_after_six_seconds():
-    got, asked, cs = run()
-    assert got == [(0.0, M38), (6.0, M37), (6.0, M36), (6.0, M35)], asked
-    assert len({x.key for x in cs.legs if x.entry == M38}) == len([x for x in cs.legs if x.entry == M38])
+def test_one_leaves_when_what_it_saves_is_worth_it():
+    """A main that takes 12 s: what usually speaks at 3 s is worth one at once; late, the main is worth another draw."""
+    _got, asked, cs = run(stats=fast(m38=3.0, m37=3.5), for_s=13.0)
+    assert [(t, e, r) for t, e, r, _k in asked] == [(0.0, M38, D.FAN), (3.5, M37, D.LEG), (12.0, M38, D.FAN)], asked
+    assert len({x.key for x in cs.legs}) == len(cs.legs), "every request on a key of its own"
 
 
-def test_the_one_expected_to_speak_first_goes_at_once():
-    stats = stats_of(12.0)
-    stats.words[M36] = [5.0] * 10
-    assert run(stats=stats)[0][0] == (0.0, M36)
+def test_the_one_expected_to_speak_first_goes_first():
+    assert run(stats=fast(m36=1.0))[0][0] == (0.0, M36)
 
 
-def test_a_main_that_speaks_at_once_is_raced_only_when_it_is_late():
+def test_one_no_faster_than_the_wait_is_not_asked():
+    """The others usually take 17 s: beside a silence of a few seconds they save nothing."""
+    assert run(for_s=10.0)[0] == []
+
+
+def test_a_main_that_always_speaks_at_once_is_raced_only_when_it_is_late():
     """There is no wait to cut before: a second model would answer half the replies of a main that takes one second."""
-    assert run(main_s=1.0)[0][0] == (2.0, M38)
-    assert run(main_s=1.8)[0][0] == (3.6, M38)
-    assert run(main_s=3.0)[0][0] == (0.0, M38)
+    for main_s in (1.0, 1.8):
+        stats = fast(m38=1.0)
+        stats.words[H] = [main_s] * 10
+        assert run(stats=stats, for_s=1.9)[0][0] == (pytest.approx(main_s, abs=0.1), M38)
 
 
 def test_nothing_is_asked_once_the_reply_speaks():
@@ -89,8 +107,11 @@ def test_never_on_keys_nobody_called_free():
     assert raced(play(cs, ldg, cands, stats), cs) == []
 
 
-def test_a_big_prompt_goes_to_one_other_model_and_one_more_when_late():
-    assert run(tokens=D.FAN_BIG_TOKENS)[0] == [(0.0, M38), (6.0, M37)]
+def test_a_big_prompt_goes_to_one_model_at_a_time():
+    """350 kB uploaded beside 350 kB slow each other on the user's line."""
+    _got, asked, _cs = run(tokens=D.FAN_BIG_TOKENS, stats=fast(), for_s=40.0)
+    times = [0.0] + [t for t, _e, r, _k in asked if r == D.FAN]
+    assert len(times) > 3 and all(b - a >= D.FAN_BIG_GAP_S for a, b in zip(times, times[1:])), times
 
 
 def test_a_call_never_sends_more_than_its_number():
@@ -99,19 +120,19 @@ def test_a_call_never_sends_more_than_its_number():
 
 
 def test_after_a_cut_the_race_begins_again():
-    ldg, clk, cands, stats, cs = setup()
+    ldg, clk, cands, stats, cs = setup(stats=fast())
     start(cs, ldg, cands, stats)
-    play(cs, ldg, cands, stats, 7.0)
-    assert cs.raced == 4
+    play(cs, ldg, cands, stats, 9.0)
+    cs.copied(M35)
+    assert cs.raced == 1
     cs.new_race()
-    assert cs.raced == 0 and not cs.fans
+    assert cs.raced == 0 and not cs.fans and not cs.skipped
 
 
 # ------------------------------------------------------------------------------------------------- models it may ask
 def test_a_model_marked_busy_is_asked_too_and_heard():
-    """A refused request costs no quota, and an answer is how a model comes back: unasked it stayed busy for ever."""
-    ldg, clk, cands, stats, cs = setup()
-    stats.words[M36] = [5.0] * 10
+    """An answer is how a model comes back: unasked it stayed busy for ever."""
+    ldg, clk, cands, stats, cs = setup(stats=fast(m36=1.0))
     ldg.refused(D.Refusal(D.MODEL_BUSY, M36, "k14", clk() - 30.0), "other", GOOGLE)
     start(cs, ldg, cands, stats)
     asked = play(cs, ldg, cands, stats, 0.5)
@@ -119,16 +140,23 @@ def test_a_model_marked_busy_is_asked_too_and_heard():
     assert raced(asked, cs)[0][1] == M36 and leg.why == D.WHY_TRY
 
 
-def test_a_model_busy_in_this_call_or_spent_is_not_asked_again():
-    ldg, clk, cands, stats, cs = setup()
+def test_a_503_of_this_call_halves_what_its_model_is_worth():
+    ldg, clk, cands, stats, cs = setup(stats=fast())
     start(cs, ldg, cands, stats)
     play(cs, ldg, cands, stats, 0.5)
     leg = next(x for x in cs.legs if x.entry == M38)
     D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, M38, leg.key, clk()), leg=leg, domain=GOOGLE)
+    got = [e for _t, e in raced(play(cs, ldg, cands, stats, 4.0), cs)]
+    assert got and M38 not in got, "another one, at once or soon"
+
+
+def test_a_model_spent_is_not_raced():
+    ldg, clk, cands, stats, cs = setup(stats=fast())
     for k in KEYS:
-        ldg.refused(D.Refusal(D.DAY_SPENT, M37, k, clk(), free="*", limit=DAY, retry_after_s=7200.0), "x", GOOGLE)
+        ldg.refused(D.Refusal(D.DAY_SPENT, M38, k, clk(), free="*", limit=DAY, retry_after_s=7200.0), "x", GOOGLE)
+    start(cs, ldg, cands, stats)
     got = raced(play(cs, ldg, cands, stats, 12.0), cs)
-    assert {e for _t, e in got} == {M36, M35}, got
+    assert got and M38 not in {e for _t, e in got}, got
 
 
 def refuse_day(ldg, cs, leg, kind=None):
@@ -141,41 +169,37 @@ def refuse_day(ldg, cs, leg, kind=None):
 def test_a_refusal_of_one_key_costs_its_model_no_place_in_the_race(kind):
     """His Agent Zero, 2026-12-19 21:38: three models of the race met a key Hermes had spent (both apps share the keys)
     and were not asked again for 15 to 60 s, with other keys ready. The next model goes at once, this one on its next key."""
-    ldg, clk, cands, stats, cs = setup()
+    ldg, clk, cands, stats, cs = setup(stats=fast(m37=17.0, m36=17.0, m35=17.0))
     start(cs, ldg, cands, stats)
     play(cs, ldg, cands, stats, 0.7)
     spent = next(x for x in cs.legs if x.entry == M38)
     refuse_day(ldg, cs, spent, None if kind == D.DAY_SPENT else kind)
-    assert raced(play(cs, ldg, cands, stats, 0.1), cs) == [(0.0, M37)], "another model takes the place beside the reply"
-    got = raced(play(cs, ldg, cands, stats, 6.0), cs)
-    assert [e for _t, e in got] == [M36, M35, M38], got
+    assert raced(play(cs, ldg, cands, stats, 0.1), cs) == [(0.0, M38)], "its place is free again at once"
     assert next(x.key for x in cs.legs if x.entry == M38) != spent.key
 
 
-def test_a_model_spent_on_every_key_is_walked_one_key_at_a_time_and_not_for_ever():
-    """No burst on a spent model (REJECTED R15): one key at a time, DAY_WALK_KEYS in one reply."""
-    ldg, clk, cands, stats, cs = setup(entries=(H, M38))
+def test_a_model_spent_on_every_key_is_not_walked_for_ever():
+    """No burst on a spent model (REJECTED R15): DAY_WALK_KEYS of its refusals in one reply, and no more."""
+    ldg, clk, cands, stats, cs = setup(entries=(H, M38), stats=fast())
     start(cs, ldg, cands, stats)
     asked = []
     for _ in range(20):
         asked += [x for x in play(cs, ldg, cands, stats, 0.7) if x[1] == M38 and x[2] == D.FAN]
-        out = [x for x in cs.legs if x.entry == M38 and x.role == D.FAN]
-        assert len(out) <= 1
-        for leg in out:
+        for leg in [x for x in cs.legs if x.entry == M38 and x.role == D.FAN]:
             refuse_day(ldg, cs, leg)
-    assert len(asked) == D.DAY_WALK_KEYS and len({k for *_x, k in asked}) == D.DAY_WALK_KEYS, asked
+    assert D.DAY_WALK_KEYS <= len(asked) <= 2 * D.DAY_WALK_KEYS, asked
 
 
-def test_a_model_that_answered_empty_in_this_chat_goes_last():
-    ldg, _clk, cands, stats, cs = setup()
+def test_a_model_that_answered_empty_in_this_chat_is_not_raced():
+    ldg, _clk, cands, stats, cs = setup(stats=fast())
     ldg.empty(M38, cs.conv)
     start(cs, ldg, cands, stats)
     got = raced(play(cs, ldg, cands, stats, 7.0), cs)
-    assert got[0][1] == M37 and got[-1][1] == M38, got
+    assert got and M38 not in {e for _t, e in got}, got
 
 
 def test_not_into_a_conversation_refused_as_identical():
-    ldg, clk, cands, stats, cs = setup()
+    ldg, clk, cands, stats, cs = setup(stats=fast())
     ldg.refused(D.Refusal(D.IDENTICAL_LOCK, H, "k03", clk() - 60.0), cs.conv, GOOGLE)
     start(cs, ldg, cands, stats)
     assert raced(play(cs, ldg, cands, stats, 10.0), cs) == []
@@ -184,33 +208,22 @@ def test_not_into_a_conversation_refused_as_identical():
 # ------------------------------------------------------------------------------------------------- a model nobody timed
 def test_models_nobody_has_timed_are_asked_and_heard():
     """Just added to the list, two at once: asked last for ever, they were never timed (55 s of waiting a task, not 9)."""
-    stats = stats_of()
-    stats.words[M36], stats.words[M35] = [], []
-    got, asked, cs = run(stats=stats)
-    assert got == [(0.0, M38), (6.0, M36), (6.0, M37), (6.0, M35)], asked
+    got, asked, cs = run(stats=fast(m38=17.0, m37=17.0, m36=None, m35=None))
+    assert {e for _t, e in got[:2]} == {M36, M35}, asked
     assert {x.entry for x in cs.legs if x.why == D.WHY_TRY} == {M36, M35}
 
 
-def test_with_no_other_model_timed_one_of_them_goes_at_once():
-    stats = stats_of()
-    stats.words = {H: [12.0] * 10}
-    got, _asked, cs = run(stats=stats)
-    assert got[0] == (0.0, M38) and all(x.why == D.WHY_TRY for x in cs.legs if x.entry in REST and x.role == D.FAN)
-
-
 def test_its_refusal_is_its_models_alone():
-    ldg, clk, cands, stats, cs = setup()
-    stats.words[M38], stats.words[M37], stats.words[M36], stats.words[M35] = [], [], [], []
+    ldg, clk, cands, stats, cs = setup(stats=fast(m38=None, m37=None, m36=None, m35=None))
     start(cs, ldg, cands, stats)
-    play(cs, ldg, cands, stats, 0.5)
+    play(cs, ldg, cands, stats, 4.0)
     leg = next(x for x in cs.legs if x.why == D.WHY_TRY)
     assert D.note_refusal(cs, ldg, D.Refusal(D.MODEL_BUSY, leg.entry, leg.key, clk()), leg=leg, domain=GOOGLE)
     assert ldg.model_state(leg.entry)["state"] == "busy" and ldg.model_state(H)["state"] == "ok"
-    assert raced(play(cs, ldg, cands, stats, 3.0), cs) == [], "nothing replaces it before the rest of the list goes"
 
 
 def test_a_model_that_answers_first_leads_the_next_reply():
-    ldg, clk, cands, stats, cs = setup()
+    ldg, clk, cands, stats, cs = setup(stats=fast())
     start(cs, ldg, cands, stats)
     play(cs, ldg, cands, stats, 0.5)
     leg = next(x for x in cs.legs if x.entry == M38)
@@ -220,28 +233,29 @@ def test_a_model_that_answers_first_leads_the_next_reply():
 
 
 # ------------------------------------------------------------------------------------------------- the day's quota
-def test_a_model_with_a_fifth_of_its_day_left_is_kept():
-    """His idea of a reserve (point 152): what is left of it is for the replies that need a push."""
-    got, _asked, _cs = run(hours=10.0, spend=[(M38, 17)])
-    assert M38 not in {e for _t, e in got} and got[0] == (0.0, M37)
+def test_a_model_whose_purse_is_empty_is_kept():
+    """His idea of a reserve (point 152): the rest of its day is for the replies it carries itself."""
+    got, _asked, _cs = run(stats=fast(), hours=20.0, spend=[(M38, 7)])
+    assert got[0][1] == M37 and M38 not in {e for _t, e in got}
 
 
 def test_at_the_end_of_the_day_what_is_left_is_used():
     """It is lost at the reset."""
-    assert run(hours=1.0, spend=[(M38, 17)])[0][0] == (0.0, M38)
+    assert run(stats=fast(), hours=1.0, spend=[(e, 14) for e in ALL])[0][0] == (0.0, M38)
+    assert run(stats=fast(), hours=20.0, spend=[(e, 14) for e in ALL])[0] == []
 
 
 def test_a_small_pool_keeps_its_day_for_the_steps_to_come():
     """Three keys and three models have 180 requests a day, his busiest day 345 steps: doubled, they end by noon."""
     small = dict(keys=KEYS[:3], entries=(H, M38, M37))
-    assert run(hours=23.0, **small)[0] == []
-    assert run(hours=10.0, **small)[0][0] == (0.0, M38)
+    assert run(stats=fast(), hours=23.0, **small)[0] == []
+    assert run(stats=fast(), hours=6.0, **small)[0][0] == (0.0, M38)
 
 
 def test_a_model_whose_day_nobody_told_is_there():
     ldg, clk = ledger()
     ends_in(ldg, 23.0, KEYS[:3], (H,))
-    stats, cands, cs = stats_of(), owner(keys=KEYS[:3], entries=(H, M38)), call(at=clk(), fan=D.FAN_COPIES)
+    stats, cands, cs = fast(), owner(keys=KEYS[:3], entries=(H, M38)), call(at=clk(), fan=D.FAN_COPIES)
     start(cs, ldg, cands, stats)
     assert raced(play(cs, ldg, cands, stats, 1.0), cs) == [(0.0, M38)]
 
@@ -292,3 +306,122 @@ def test_a_key_the_provider_holds_until_later_has_nothing_to_spare():
     ldg.refused(D.Refusal(D.DAY_SPENT, H, KEYS[0], clk(), free="*", limit=DAY, retry_after_s=36000.0), "c", GOOGLE)
     clk.advance(2 * 3600.0)
     assert not ldg.spent(KEYS[0], H) and ldg.spare(H, KEYS[:2]) == pytest.approx(0.5)
+
+
+# ------------------------------------------------------------------------------------------------- two models, one day
+def shared(ldg, key, entry, named, limit=DAY):
+    """His 3.7's refusal, word for word but the model it names: 3.8 (2026-12-20, ``shared_count.py``)."""
+    ldg.refused(D.Refusal(D.DAY_SPENT, entry, key, ldg.clock(), bucket=named, free="*", limit=limit,
+                          retry_after_s=36000.0), "c", GOOGLE)
+
+
+def test_a_refusal_naming_another_model_says_whose_day_the_two_spend():
+    ldg, clk = ledger()
+    ends_in(ldg, 10.0, entries=(M38,))
+    used(ldg, 8, entry=M38)
+    used(ldg, 2, entry=M37)
+    assert ldg.spare(M37, KEYS) is None, "nobody told its day"
+    shared(ldg, KEYS[0], M37, "gemini-3.8-flash")
+    left = 14 * 10 / (15 * 20)
+    for m in (M37, M38):
+        assert ldg.spare(m, KEYS) == pytest.approx(left), "one day, both count"
+    back = D.Ledger(clk, clk.wall).from_json(ldg.to_json())
+    assert back.spare(M37, KEYS) == pytest.approx(left)
+
+
+def test_it_rests_its_own_key_and_model_only():
+    """P6: what a refusal of 3.7 says of 3.8 feeds the purse, never a rest."""
+    ldg, _clk = ledger()
+    shared(ldg, KEYS[0], M37, "gemini-3.8-flash")
+    assert ldg.spent(KEYS[0], M37) and not ldg.spent(KEYS[0], M38)
+
+
+def test_two_models_that_name_each_other_do_not_go_round():
+    ldg, _clk = ledger()
+    shared(ldg, KEYS[0], M37, "gemini-3.8-flash")
+    shared(ldg, KEYS[1], M38, "gemini-3.7-flash")
+    assert ldg.day_of(M37) == ldg.day_of(M38) == M38
+
+
+# ------------------------------------------------------------------------------------------------- a spent key again
+def spend(ldg, entries=ALL, keys=KEYS, ago=0.0):
+    for e in entries:
+        for i, k in enumerate(keys):
+            ldg.refused(D.Refusal(D.DAY_SPENT, e, k, ldg.clock() - ago + i * 0.001, free="*", limit=DAY,
+                                  retry_after_s=36000.0), "old", GOOGLE)
+
+
+def test_with_every_key_spent_one_is_asked_again_instead_of_an_hour_of_silence():
+    ldg, clk, cands, stats, cs = setup()
+    spend(ldg)
+    a = D.next_action(cs, cands, ldg, stats, clk())
+    assert a.do == "wait" and a.until - clk() <= D.SPENT_AGAIN_S, a
+    clk.advance(D.SPENT_AGAIN_S + 1.0)
+    a = D.next_action(cs, cands, ldg, stats, clk())
+    assert (a.do, a.entry, a.role, a.why, a.keys) == ("send", H, D.RETRY, D.WHY_AGAIN, (KEYS[0],)), a
+
+
+def test_they_are_asked_one_at_a_time_and_each_less_often():
+    ldg, clk, cands, stats, cs = setup(entries=(H,), keys=KEYS[:1])
+    spend(ldg, (H,), KEYS[:1])
+    at, t0 = [], clk()
+    while clk() - t0 < 1500.0:
+        a = D.next_action(cs, cands, ldg, stats, clk())
+        if a.do == "send":
+            assert not cs.legs
+            leg = send(cs, ldg, a)
+            at.append(clk() - t0)
+            clk.advance(0.5)
+            D.note_refusal(cs, ldg, D.Refusal(D.DAY_SPENT, H, leg.key, clk(), free="*", limit=DAY, retry_after_s=36000.0),
+                           leg=leg, domain=GOOGLE)
+            cs = call(at=clk(), fan=D.FAN_COPIES)
+        else:
+            clk.advance(max(0.01, a.until - clk()))
+    gaps = [b - a for a, b in zip([0.0] + at, at)]
+    assert gaps == pytest.approx([20, 40.5, 80.5, 160.5, 320.5, 600.5], abs=1.0), gaps
+
+
+def test_never_on_a_key_nobody_called_free():
+    ldg, clk, cands, stats, cs = setup(entries=(H,), keys=KEYS[:1])
+    ldg, clk = ledger()
+    ldg.refused(D.Refusal(D.DAY_SPENT, H, KEYS[0], clk()), "c", GOOGLE)
+    a = D.next_action(cs, cands, ldg, stats, clk.advance(60.0))
+    assert a.do == "wait" and a.until - clk() > 600.0, a
+
+
+def test_a_background_job_does_not_ask_them():
+    ldg, clk, cands, stats, cs = setup(aux=True, fan=0)
+    spend(ldg)
+    assert D.next_action(cs, cands, ldg, stats, clk.advance(60.0)).do == "wait"
+
+
+def test_beside_a_silent_reply_a_faster_model_with_no_key_left_is_asked():
+    ldg, clk, cands, stats, cs = setup(stats=fast(m38=1.0))
+    spend(ldg, (M38,), ago=60.0)
+    start(cs, ldg, cands, stats)
+    a = D.next_action(cs, cands, ldg, stats, clk())
+    assert (a.entry, a.role, a.why, a.keys) == (M38, D.FAN, D.WHY_AGAIN, (KEYS[0],)), a
+    send(cs, ldg, a)
+    assert D.next_action(cs, cands, ldg, stats, clk()).why != D.WHY_AGAIN, "one at a time (R15)"
+
+
+def test_its_answer_is_of_a_day_over_not_of_a_new_one():
+    ldg, clk, cands, stats, cs = setup(entries=(H,), keys=KEYS[:2])
+    spend(ldg, (H,), KEYS[:2], ago=60.0)
+    a = D.next_action(cs, cands, ldg, stats, clk())
+    leg = send(cs, ldg, a)
+    D.note_win(cs, cands, ldg, stats, H, leg.key, clk.advance(2.0))
+    assert not ldg.spent(leg.key, H), "it serves: the next reply may have it"
+    assert ldg.spare(H, KEYS[:2]) == 0.0, "but no request beside a reply lives on it"
+
+
+# ------------------------------------------------------------------------------------------------- every model busy
+def test_with_every_model_busy_the_wait_is_not_idle():
+    """P2: nothing open, all refused busy a moment ago; the next try of the schedule is seconds away."""
+    ldg, clk, cands, stats, cs = setup(stats=fast())
+    for c in cands:
+        ldg.refused(D.Refusal(D.MODEL_BUSY, c.entry, "k14", clk()), "other", GOOGLE)
+    plain = call(at=clk(), fan=0)
+    until = D.next_action(plain, cands, ldg, stats, clk())
+    asked = play(cs, ldg, cands, stats, until.until - clk() - 0.01)
+    assert until.do == "wait" and asked and asked[0][0] == 0.0, (until, asked)

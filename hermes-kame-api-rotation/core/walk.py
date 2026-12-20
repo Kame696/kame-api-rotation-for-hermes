@@ -549,8 +549,8 @@ class Walk:
                 return None
         if why == decide.WHY_CACHE or self.ledger.no_cache(e.entry):
             kwargs = _strip_cache(kwargs)
-        if why == decide.FAN:
-            kwargs = reshape.vary_copy(kwargs, self.copies + 1)
+        if any(leg.entry == e.entry for leg in self.cs.legs):   # beside another of its model: not in that one's queue
+            kwargs = reshape.vary_copy(kwargs, self.requests + self.copies)
         bound = self.request_bound(e) if self.request_bound is not None else None
         asked = kwargs.get("timeout")
         if bound is not None and isinstance(asked, (int, float)) and not isinstance(asked, bool) and bound < asked:
@@ -587,7 +587,7 @@ class Walk:
         """A send found no key it could use: the core leaves ``fps`` out for a moment. A copy (the fan) that cannot
         leave is skipped instead: the key it wanted is the one the reply asks next, so it must stay free."""
         if act.role == decide.FAN:
-            self.cs.copied(e.entry, act.why)
+            self.cs.copied(e.entry)
             return
         for fp in fps:
             self._held[(e.entry, fp)] = self.clock() + PICK_HOLD_S
@@ -602,6 +602,8 @@ class Walk:
         if not allowed:
             self._hold(act, e, act.keys)
             return None
+        if act.why == decide.WHY_AGAIN:     # the pool still rests this key for its day: the core asks that very one
+            return allowed[0]
         try:
             from .. import settings
             spread = not settings.is_on(settings.SPREAD_DISABLED)
@@ -667,13 +669,17 @@ class Walk:
         return leg
 
     def _say_copy(self, act: decide.Action, e: _Entry, fp: str) -> None:
-        """At most three Events rows for what a reply sends beside its own path (the fan), one each would bury the rest:
-        the model asked at the same moment, the rest of the list, the copies of a model. The live line stays on the
-        request they are beside."""
-        raced = act.why != decide.FAN
-        said, reason = ("race", "asked at the same time - the first to answer is shown") if raced and self.cs.raced < 2 \
-            else ("list", "no answer yet - the rest of your list is asked too; the first to answer is shown") if raced \
-            else (e.entry, "also asked on other free keys - the first to answer is shown")
+        """One Events row of a kind for what a reply sends beside its own path (the fan) or to a spent key, one each would bury
+        the rest: the first other model, more of the list, the copies of a model, a model's keys called used up. The live
+        line of a copy stays on the request it is beside."""
+        if act.why == decide.WHY_AGAIN:
+            said, reason = "again " + e.entry, "today's quota looked used up - its keys are asked again, one at a time"
+        elif act.why == decide.FAN:
+            said, reason = e.entry, "also asked on other free keys - the first to answer is shown"
+        elif self.cs.raced < 2:
+            said, reason = "race", "asked beside the reply - the first to answer is shown"
+        else:
+            said, reason = "list", "no answer yet - more of your list is asked too; the first to answer is shown"
         if said in self._copies_said:
             return
         self._copies_said.add(said)
@@ -681,6 +687,12 @@ class Walk:
             _t()._emit(self.call, "sent", identity=e.ident, key=fp, reason=reason)
         except Exception:  # noqa: BLE001 - a row must never cost a reply
             logger.debug("kame: could not write the copies' row", exc_info=True)
+
+    def _send_row(self, act: decide.Action, e: _Entry, fp: str, kind: str, reason: str) -> None:
+        if act.why == decide.WHY_AGAIN:
+            self._say_copy(act, e, fp)
+        else:
+            _t()._emit(self.call, kind, identity=e.ident, key=fp, reason=reason)
 
     def _say_send(self, act: decide.Action, e: _Entry, fp: str, now: float) -> None:
         """One Events row per request, in the words of 1.9.0.6 (the live line is ``_publish``'s)."""
@@ -719,7 +731,7 @@ class Walk:
                 waited = now - (self.cs.legs[0].asked_at if self.cs.legs else now)
                 kind, reason = "switch", (f"no first word after {waited:.1f}s - {label} races it; "
                                           "the first to answer is shown")
-            T._emit(call, kind, identity=e.ident, key=fp, reason=reason)
+            self._send_row(act, e, fp, kind, reason)
         except Exception:  # noqa: BLE001 - a row must never cost a reply
             logger.debug("kame: could not write the send row", exc_info=True)
         prev = self._last_entry
@@ -846,6 +858,7 @@ class Walk:
             except Exception:  # noqa: BLE001
                 credential = ""
             try:
+                call._kame_asked_again = getattr(leg, "why", None) == decide.WHY_AGAIN      # no second row for it
                 verdict, kind, status = self.t._on_failure(e.ident, key, exc, e.ident, attempt, streamed, False,
                                                            call=call, credential_id=credential)
             except Exception:  # noqa: BLE001 - the reading itself failed: a dead connection of that key

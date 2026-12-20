@@ -99,6 +99,33 @@ class Fan(Owner):
         return next(t for t, m, i, _k in self.copies if m == model and i == n)
 
 
+def timetable(copies=(), others=()):
+    """The core's race (``decide._race_leg``) on a timetable: what the port does with each request is tested here, not when
+    one is worth sending (``test_1_9_1_5_fan``, ``_race``). ``copies``: seconds after the reply's request for each copy of
+    its model; ``others``: the same for another model of the list, each once."""
+    def leg(cs, pool, ledger, stats, now, schedule, waits):
+        if not cs.legs or not cs.fan:
+            return None
+        first = min(cs.legs, key=lambda x: x.asked_at)
+        sent = sum(cs.fans.values()) - cs.raced
+        rest = [c for c in pool if c.entry != first.entry and c.entry not in set(cs.fans) | cs.skipped]
+        rest.sort(key=lambda c: stats.answer_rate(c.entry)[1] > 0)            # a model nobody has judged goes first
+        plan = [(others[cs.raced], c) for c in rest[:1] if cs.raced < len(others)]
+        plan += [(copies[sent], c) for c in pool if c.entry == first.entry and c.entry not in cs.skipped
+                 and sent < len(copies)]
+        for at, c in sorted(plan, key=lambda x: x[0]):
+            free = decide._free_of(c, ledger, now, cs)[1]
+            if free and first.asked_at + at <= now:
+                return decide._send(c, free, decide.FAN, decide.FAN if c.entry == first.entry else decide.WHY_TRY, ledger)
+            waits.append(first.asked_at + at)
+        return None
+    return leg
+
+
+COPIES = (0.0, 0.0, 0.0, 0.6, 1.2)
+THE_RULE = decide._race_leg
+
+
 @pytest.fixture()
 def fresh(monkeypatch, tmp_path):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -115,8 +142,7 @@ def fresh(monkeypatch, tmp_path):
     store_mod.STORE.configure(tmp_path / "ledger")
     R.hedging_mod.HEDGE_TRACKER.clear()
     R.pacing_mod.PACER.clear()
-    monkeypatch.setattr(decide, "FAN_LATER_S", (0.6, 1.2))
-    monkeypatch.setattr(decide, "FAN_LIST", -1)    # no other model beside the reply: test_1_9_1_5_walk_race.py
+    monkeypatch.setattr(decide, "_race_leg", timetable(COPIES))
     t = transport.KameTransport(engine=R.carousel_mod.Carousel())
     warm = Fan({MAIN: ("fast", 0.01)}, text="warm-up")      # the process's one-time imports are not a reply's
     run(t, warm)
@@ -189,24 +215,60 @@ def test_later_copies_join_a_request_still_silent(fresh):
     assert set(call.models()) == {MAIN}, "no other model was needed"
 
 
-def test_the_copies_go_to_the_model_expected_to_speak_first(fresh, monkeypatch):
-    """The main is usually much slower than another model of the list: the copies beside it are that one's. The reply it
-    answers is its second request, under its own name."""
+def test_the_rule_asks_the_model_expected_to_speak_first(fresh, monkeypatch):
+    """The main is usually much slower than another model of the list: that one is asked beside it. The reply it answers is
+    its second request, under its own name. Nothing else of it is open, so its request keeps its own start (the cache)."""
+    monkeypatch.setattr(decide, "_race_leg", THE_RULE)
     rows = said(monkeypatch)
     ldg = free(fresh)
     ldg._day_limits[ldg.bucket_of(NEW_ENTRY)] = [20.0, ldg.wall() - 3600.0, 0.0]
     usually(ENTRY, 12.0)
-    usually(NEW_ENTRY, 5.0)
-    call = Fan({MAIN: SILENT, NEW: SILENT, (NEW, 2): ("fast", 0.3)})
+    usually(NEW_ENTRY, 2.0)
+    call = Fan({MAIN: SILENT, NEW: ("fast", 0.3)})
     out, err, stuck, started, times = run(fresh, call)
     assert not stuck and not err, err
     assert R.shown(out) == NEW + " here" and times[-1] - started < 2.0
-    assert call.ns() == [0] and call.ns(NEW) == [1, 2, 3], call.copies
-    assert len({k for _t, _m, _n, k in call.copies}) == 4, "each on a key of its own"
+    assert call.ns() == [0] and call.ns(NEW) == [0], call.copies
+    assert len({k for _t, _m, _n, k in call.copies}) == 2, "each on a key of its own"
     assert call._kame_facts["attempts"] == 2, "another model answered: the reply's second request"
     won = next(r for r in rows_of(call) if r.get("leg_outcome") == "won")
     assert (won["role"], won["entry"]) == ("fan", NEW_ENTRY), won
-    assert len([r for _k, r in rows if "other free keys" in r]) == 1, rows
+    assert len([r for _k, r in rows if "asked beside the reply" in r]) == 1, rows
+
+
+def test_a_key_spent_for_its_day_is_asked_again_and_serves(fresh, monkeypatch):
+    """Every key of the list was refused for its day a minute ago; the pool rests them for the hour. The core asks one of
+    them again (``decide._spent_again``), it answers, and it is an ordinary key again: no hour of silence."""
+    monkeypatch.setattr(decide, "_race_leg", THE_RULE)
+    rows = said(monkeypatch)
+    ldg = free(fresh)
+    chain = [ENTRY] + ["gemini:" + m for m in (NEW, "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash")]
+    for entry in chain:
+        for k in KEYS:
+            ldg.refused(decide.Refusal(decide.DAY_SPENT, entry, fingerprint(k), ldg.clock() - 60.0, free="*", limit=20,
+                                       retry_after_s=36000.0), "old", "google")
+            fresh.engine.mark(entry, k, False, 3600.0, "daily_quota", stated=True)
+    call = Fan({MAIN: ("fast", 0.1)})
+    real, refused = call._create, []
+
+    def client_for(key, attempt):
+        inner = real(key)
+
+        def create(**request):
+            if len(refused) < 3:
+                refused.append(key)
+                raise GeminiSays(FREE_DAY)
+            return inner.chat.completions.create(**request)
+        return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    call.client_for = client_for
+    out, err, stuck, started, times = run(fresh, call)
+    assert not stuck and not err, err
+    assert R.shown(out) == MAIN + " here" and times[-1] - started < 2.5
+    assert len(set(refused)) == 3 and len(call.copies) == 1, "one key at a time, each once"
+    assert len([r for _k, r in rows if "looked used up" in r]) == 1, "one row for all of them"
+    key = call.copies[0][3]
+    assert key not in refused
+    assert fresh.engine.healthy_count(ENTRY, [key]) == 1 and not ldg.spent(fingerprint(key), ldg.bucket_of(ENTRY))
 
 
 def test_every_copy_starts_differently_and_hermes_own_request_stays_as_it_was(fresh):
@@ -381,12 +443,14 @@ def test_hermes_own_paragraph_about_the_free_tier_is_not_the_providers_word(fres
 
 
 def test_two_saves_of_the_ledger_keep_what_either_was_told():
-    mine = {"schema": decide.SCHEMA, "free": [["a", "*", 100.0], ["b", "*", -300.0]], "day_limits": {"m": [20, 50.0, 70.0]}}
+    mine = {"schema": decide.SCHEMA, "free": [["a", "*", 100.0], ["b", "*", -300.0]], "day_limits": {"m": [20, 50.0, 70.0]},
+            "shares": {"m": "d"}}
     disk = {"schema": decide.SCHEMA, "free": [["b", "*", 200.0], ["c", "*", 10.0]],
-            "day_limits": {"m": [500, 90.0, 130.0], "n": [7, 1.0]}}        # "n": saved before its end was kept
+            "day_limits": {"m": [500, 90.0, 130.0], "n": [7, 1.0]}, "shares": {"n": "d"}}        # "n": saved before its end was kept
     out = store_mod._merge(disk, mine)
     assert sorted(out["free"]) == [["a", "*", 100.0], ["b", "*", -300.0], ["c", "*", 10.0]], "the later word stands"
     assert out["day_limits"] == {"m": [500, 90.0, 130.0], "n": [7, 1.0, 0.0]}
+    assert out["shares"] == {"m": "d", "n": "d"}, "which models share one day"
 
 
 def test_the_first_word_of_a_late_copy_is_the_wait_the_reply_had(fresh, monkeypatch):
@@ -436,11 +500,11 @@ def test_a_copy_that_answered_after_the_request_failed_is_the_replys_second_requ
     assert call._kame_facts["attempts"] == 2
 
 
-def test_a_copy_of_the_second_request_is_still_the_second_request(fresh):
-    """The first request is refused with no copy out (a quick model sends none at once); the next key is the second
+def test_a_copy_of_the_second_request_is_still_the_second_request(fresh, monkeypatch):
+    """The first request is refused with no copy out; the next key is the second
     request, and the copy of that one that answers is no third."""
     free(fresh)
-    usually(ENTRY, 0.3)
+    monkeypatch.setattr(decide, "_race_leg", timetable((0.3,)))
     call = Fan({MAIN: SILENT})
     real, first = call._create, []
 
