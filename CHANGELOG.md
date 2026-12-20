@@ -29,6 +29,8 @@ Released together with Agent Zero 1.9.1.5. 1.9.1.4 was never published on its ow
   then the others by how soon they usually answer, then the ones never measured, then the ones that keep failing.
 - **An answer cut by an overload goes on at once.** Its model was asked again only after ten seconds, with half an
   answer on the screen.
+- **The chat says it when a provider's keys are not rotated.** On Hermes 1.0 or newer Gemini needs the small companion
+  `hermes-kame-provider`; without it only `/kame` told. The chat now says it once, with the command to install it.
 - A request and its copies are told apart by line breaks before the first tool's description, so a provider that
   refuses identical requests sent too soon does not refuse a copy. The text the model reads does not change.
 

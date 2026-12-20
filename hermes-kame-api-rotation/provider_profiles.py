@@ -336,5 +336,7 @@ def problems() -> List[str]:
 
 
 def notices() -> List[str]:
-    """Every sentence the readouts (``/kame``, the panel, the chat line) owe the user about this package."""
-    return [text for text in (isolation_notice(), old_provider_notice()) if text]
+    """Every sentence the readouts (``/kame``, the panel, the chat line) owe the user about this package. 1.9.1.5: the
+    chat says once when a provider's keys are not rotated, too: an update from 1.9.1.3 without the companion stopped
+    Gemini's rotation and only ``/kame`` told."""
+    return problems()

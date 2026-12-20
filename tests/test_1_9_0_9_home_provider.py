@@ -194,6 +194,12 @@ def test_not_rotated_notice_gives_the_install_command(pp, bare):
     assert "gemini" in notice and "NOT rotated" in notice and pp.PROVIDER_INSTALL in notice
 
 
+def test_the_chat_is_told_too_when_gemini_is_not_rotated(pp, bare):
+    """1.9.1.5: who updated from 1.9.1.3 without the companion lost Gemini's rotation and only ``/kame`` said so."""
+    pp.install()
+    assert any(pp.PROVIDER_INSTALL in text for text in pp.notices())
+
+
 def test_an_old_companion_is_told_to_update(pp, bare, tmp_path, monkeypatch):
     (tmp_path / "plugins" / "hermes-kame-provider").mkdir(parents=True)
     (tmp_path / "plugins" / "hermes-kame-provider" / "plugin.yaml").write_text('version: "1.9.0.4"\n')

@@ -222,7 +222,8 @@ def test_a_daily_429_takes_the_next_key_at_once_and_the_key_rests_on_that_model_
     again.kwargs["messages"][-1]["content"] = "another question"
     out2, err2, stuck2, _s, _ = run(fresh, again)
     assert not stuck2 and not err2, err2
-    assert spent not in [k for _t, _m, k in again.asked], "the spent key rests on its own model"
+    # 1.9.1.5: the refusal also said the keys are free, so another model is asked beside, and this key has a day there
+    assert spent not in [k for _t, m, k in again.asked if m == "gemini-3.5-flash"], "the spent key rests on its own model"
 
 
 def test_an_identical_refusal_holds_google_while_another_provider_answers_at_once(fresh, tmp_path):
