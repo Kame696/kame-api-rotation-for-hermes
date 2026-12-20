@@ -1005,7 +1005,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
-| **1.9.1.5** | No wait on one slow key | On free keys a reply asks two models of your list at once, and the rest when both stay silent; every model gets its speed measured; an answer cut by an overload goes on at once |
+| **1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; an answer cut by an overload goes on at once |
 | **1.9.1.4** | Public names only, Events errors (shipped in 1.9.1.5) | Gemini rotated on Hermes 1.0+ by the companion `hermes-kame-provider` through Hermes' public provider functions (no private names, for the plugin catalog); a yellow Events row opens only when the provider said something; Aux in the mini menu lists the background jobs' last replies |
 | **1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; names saved without `:global`; a shorter mini menu with an Events link; the ring marks the model really asked |
 | **1.9.1.2** | Same number as Agent Zero | No change in this port (Agent Zero's mini menu fix). |
