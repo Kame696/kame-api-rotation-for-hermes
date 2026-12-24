@@ -3624,13 +3624,15 @@ class KameTransport:
     # them (found by test_transport_1819 and test_1_9_0_3_surfaced_rows). The words are 1.8.1.8's and 1.9.0.6's.
     def _say_attempt(self, call: "Call", identity: str, keys: Sequence[str], attempt: int) -> None:
         """At every request the walk sends: the pool's health, and a word when it is not the first plain try. A long
-        wait that ends here says so ("back up after"). Never raises."""
+        wait that ends here says so ("back up after"), but not with every key still out: a day called over that is asked
+        again is a try, nothing is back (1.9.1.7). Never raises."""
         try:
             vigil = getattr(call, "_kame_vigil", None)
+            healthy = self.engine.healthy_count(identity, keys)
             if vigil is not None:
                 setattr(call, "_kame_vigil", None)
-                vigil.done()
-            healthy = self.engine.healthy_count(identity, keys)
+                if healthy:
+                    vigil.done()
             resting = attempt > 1 or healthy < len(keys)
             _Spinner.update(call.status_owner(), status_line(
                 healthy, len(keys), "trying the next key" if resting else "", subject=model_label(identity),

@@ -6,7 +6,7 @@
 
 ### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.6+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/hermes-kame-api-rotation.yaml)
@@ -632,7 +632,10 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.6</b></summary>
+<summary><b>📣 What's new in 1.9.1.7</b></summary>
+
+**1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
+could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
 
 **1.9.1.6 — The agent knows its keys:** ask it "how are my keys?" and it answers from KAME itself (a short line with each message and the read-only
 tool `kame_state`). KAME reads in the provider's own words whether a limit closes one model, a key's free models or the whole key. With one key or one model a
@@ -1043,6 +1046,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; a frozen tool call gives way after 6 s; fewer wasted copies in a burst; almost no writing at rest |
 | **1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; an answer cut by an overload goes on at once |
 | **1.9.1.4** | Public names only, Events errors (shipped in 1.9.1.5) | Gemini rotated on Hermes 1.0+ by the companion `hermes-kame-provider` through Hermes' public provider functions (no private names, for the plugin catalog); a yellow Events row opens only when the provider said something; Aux in the mini menu lists the background jobs' last replies |

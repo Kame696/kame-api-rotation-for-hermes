@@ -2,7 +2,7 @@
 # second install there. Same code as the separate hermes-kame-provider, which Hermes 1.0 still needs.
 name: kame_home_providers
 kind: model-provider
-version: "1.9.1.6"
+version: "1.9.1.7"
 manifest_version: 1
 api_version: 1
 author: Kame696

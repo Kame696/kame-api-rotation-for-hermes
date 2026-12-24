@@ -7,6 +7,18 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.7] - 2026-12-24 - It keeps asking when every model is busy and spent
+
+Released together with Agent Zero 1.9.1.7.
+
+- **A reply no longer goes silent when every model is busy and every key's day is over.** Google often serves a free key a few times more after calling its day over, so KAME asks such keys again, one at a time, 20 seconds after the refusal and then
+  less and less often. But when every model of your list had also answered "overloaded" in the same reply, none was asked again until the first key ended its hour of rest. Seen in real use: 19 minutes without a request, while a new message got its answer
+  from the third key. A reply that waits now goes on asking as a new one would.
+- **With one key, that silence could last the whole hour.** One "overloaded" after the day was called over was enough. The key is now asked again when its short rest ends (30 seconds by default).
+- **The same after Google refuses a request as "identical".** The reply waits the 40 seconds that refusal needs, and goes on.
+- **"Back up after 3 min" is said only when a key is back.** The notice of a long wait ended with those words also when KAME was only trying a used-up key again.
+- Nothing else changed. The pauses after an "overloaded" are the ones of 1.9.1.6, one used-up key is asked at a time, and it only concerns keys your provider called free.
+
 ## [1.9.1.6] - 2026-12-22 - The agent knows its keys; a frozen tool call no longer holds the reply
 
 Released together with Agent Zero 1.9.1.6.

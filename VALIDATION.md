@@ -1,3 +1,23 @@
+# 1.9.1.7 validation
+
+Tested on 2026-12-24, Windows 11, Hermes Desktop 2026.8563.939.0 from the Store, free Google keys and six Gemini models, on an evening when every key had used up its free day.
+
+| Check | Result |
+|---|---|
+| The silence, seen on 1.9.1.6 in real use the same evening | one reply sent nothing for 1,132 s (19 minutes) while a new message was answered in 5 s; another waited 107 s |
+| The same case as a test (every model overloaded, every key's day over) | 1.9.1.6: no request ever again in 25 simulated minutes; 1.9.1.7: it goes on asking, one key at a time |
+| New tests, run on both versions | 1.9.1.6 fails them, 1.9.1.7 passes |
+| **1.9.1.7 in the real Hermes, two chats, 11 replies of the model, every key's day over** | 11 of 11 answered, 103 requests, 88 of them refused; 16.3 s a reply on average, worst 41.3 s; longest time with no request open 1.8 s |
+| Every test file that touches the changed code | green. A few with limits of milliseconds failed while the PC was busy with other work; each was repeated on 1.9.1.6 and 1.9.1.7 and gave the same on both |
+| Time until the first request leaves (24 times a version, in turns) | the same: median 54 ms on 1.9.1.6 and 58 ms on 1.9.1.7, slowest tenth 80 and 79 ms |
+
+What to know: a key whose day is over is asked again after 20 seconds, then after twice as long each time, up to 10 minutes. So late on such a day two tries can be up to about nine minutes apart. That is as in 1.9.1.5 and 1.9.1.6.
+
+Not tested: the exact moment of the silence (all six models overloaded in one reply) did not come back in the live runs, so it is proved by tests and by the log of 1.9.1.6; any provider
+other than Google with a real key; macOS and Linux by hand.
+
+---
+
 # 1.9.1.6 validation
 
 Tested from 2026-12-22 to 2026-12-24, Windows 11, Hermes Desktop 2026.8478.2506.0 from the Store, free Google keys and six Gemini models.
