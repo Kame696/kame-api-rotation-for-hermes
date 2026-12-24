@@ -60,7 +60,7 @@ Released together with Agent Zero 1.9.1.6.
 - **A reply no longer waits on silent requests while other models rest.** When every other model of your list was marked busy from an earlier storm, a reply could stay half a minute on one or two
   requests. Now, while everything it asked stays silent, one model more is asked: after 7 seconds with one model out, 14 with two, 21 with three, as long as your free keys have room for the day.
 - **After a restart the keys are counted as they are.** KAME remembers on disk which keys are out for the day and kept obeying it, but until a key was refused again the page, `/kame-quota` and the line your
-  agent reads said "14 of 14 keys ready". Now they count what KAME really uses, from the moment Hermes opens, before your first message too.
+  agent reads said every key was ready. Now they count what KAME really uses, from the moment Hermes opens, before your first message too.
 - **The fallback list saves in plain sight.** After a change, "Save" was a white box without its word in the dark theme, and the old order came back for a second or two after you pressed it. Both fixed.
 - **The page's first sentences tell a busy moment as it is.** While a model was asked beside another the Overview said "Nothing is ready right now", and with every model overloaded it said it was waiting for a key,
   with the keys free. Now it says which model is asked beside which, or that every model is busy and KAME keeps asking.
