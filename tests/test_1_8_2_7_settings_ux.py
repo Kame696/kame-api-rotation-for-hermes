@@ -46,12 +46,12 @@ def test_four_settings_are_visible_to_every_user_and_the_rest_are_advanced():
     # the fallback list is automatic and every key is its own account)
     # 1.8.2.8 (decisions/0028): three choices replace guessed numbers; each
     # number is shown only under its "my time" answer (depends_on).
+    # 1.9.1.6 (owner point 281): Fallback and its seconds left the page; the list's own switch says it
     assert set(visible_main) == {
-        settings.MODEL_SWITCH, settings.FAILOVER_AFTER,
         settings.HEDGE_MODE, settings.FIRST_TOKEN_WAIT, settings.STREAM_SILENCE_TIMEOUT,
         settings.REPLY_NOTICE,
     }
-    assert rows()[settings.FAILOVER_AFTER]["depends_on"]["value"] == "timed"
+    assert rows()[settings.STREAM_SILENCE_TIMEOUT]["depends_on"]["value"] == "timed"
     assert rows()[settings.STREAM_SILENCE_TIMEOUT]["depends_on"]["key"] == settings.FIRST_TOKEN_WAIT
 
 
@@ -76,7 +76,7 @@ def test_shelves_come_out_in_reading_order_and_only_one_shows_the_fallback_chain
 def test_every_title_is_short_and_the_two_cross_references_name_titles_that_exist():
     titles = {row["title"] for row in settings.describe_all()}
     assert all(len(t) <= 40 for t in titles)
-    detail = rows()[settings.FAILOVER_AFTER]["detail"] + rows()[settings.MAX_TOTAL_WAIT]["help"]
+    detail = settings.describe(settings.FAILOVER_AFTER)["detail"] + rows()[settings.MAX_TOTAL_WAIT]["help"]
     assert "Hand over to Hermes' fallback models after" not in detail
     assert "Never fall back to another model" not in detail
     assert "Ignore my fallback list" in titles

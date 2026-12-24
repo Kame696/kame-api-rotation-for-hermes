@@ -1,0 +1,11 @@
+# Loaded by Hermes 1.1 and later together with API Rotation (`provides_model_providers` in ../plugin.yaml), so Gemini needs no
+# second install there. Same code as the separate hermes-kame-provider, which Hermes 1.0 still needs.
+name: kame_home_providers
+kind: model-provider
+version: "1.9.1.6"
+manifest_version: 1
+api_version: 1
+author: Kame696
+license: MIT
+homepage: https://github.com/Kame696/kame-api-rotation-for-hermes
+description: "Part of hermes-kame-api-rotation. Re-registers the API-key provider profiles of this home's plugins (Gemini), unchanged except for their client factories, through Hermes' public register_provider, so API Rotation rotates their keys. With API Rotation off, Hermes does not load it."

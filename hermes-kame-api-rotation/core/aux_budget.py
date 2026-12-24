@@ -16,7 +16,8 @@ from typing import Any, NamedTuple, Optional
 
 #: A closed list. Anything else - an unknown task, the host's generic "auxiliary" label, a name guessed
 #: from the model - is "important": a wrong guess toward cosmetic would starve a job that matters.
-COSMETIC = frozenset({"title_generation", "profile_describer", "background_review"})
+#: 1.9.1.6: ``prompt_suggestion``, Hermes' guess of the next message (``events.host_guess_task``).
+COSMETIC = frozenset({"title_generation", "profile_describer", "background_review", "prompt_suggestion"})
 
 FLOOR_S = 5.0
 #: After a stop, the same model and class answer "stopped" for this long without a request: the host's

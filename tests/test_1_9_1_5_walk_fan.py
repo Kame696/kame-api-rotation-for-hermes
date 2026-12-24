@@ -489,6 +489,7 @@ def test_the_copies_are_one_row_in_events_and_no_rescue(fresh, monkeypatch):
     about = [r for _k, r in rows if "free key" in r]
     assert len(about) == 1, rows
     assert call._kame_facts["attempts"] == 1, "answered on its first request: no 'answered on request 5'"
+    assert call._kame_facts["sent"] == 5, "1.9.1.6: the agent is told every request that left"
     assert fresh.recovered == 0 and fresh.rotations == 0
     assert not [r for k, r in rows if k in ("switch", "recovery")], rows
 
@@ -527,6 +528,18 @@ def test_a_copy_of_the_second_request_is_still_the_second_request(fresh, monkeyp
     assert R.shown(out) == MAIN + " here" and call.ns()[:2] == [0, 0] and len(call.ns()) >= 3, call.copies
     own = [r["role"] for r in rows_of(call) if r["role"] not in ("fan", "try")]
     assert own.count("lead") == 2 and call._kame_facts["attempts"] == len(own), f"the reply's own requests were {own}"
+
+
+def test_the_agent_is_told_every_request_that_left(fresh, monkeypatch):
+    """1.9.1.6: the number the agent reads is held against the requests the provider received, the copies too."""
+    view = importlib.import_module(f"{R.PACKAGE}.self_view")
+    times = importlib.import_module(f"{R.PACKAGE}.core.awareness").Turns()
+    monkeypatch.setattr(view, "TURNS", times)
+    monkeypatch.setattr(view, "_chat", lambda: "c")
+    free(fresh)
+    call = Fan({MAIN: SILENT, (MAIN, 4): ("fast", 0.1)})
+    run(fresh, call)
+    assert len(call.copies) > 3 and times.last("c")[0]["requests"] == len(call.copies), (len(call.copies), times.last("c"))
 
 
 def test_the_panel_counts_the_copies_as_extra_requests(fresh):

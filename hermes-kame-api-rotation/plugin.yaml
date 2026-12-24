@@ -1,5 +1,5 @@
 name: hermes-kame-api-rotation
-version: "1.9.1.5"
+version: "1.9.1.6"
 # 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): the Hermes versions this build was checked on, an upper bound
 # included; the catalog entry says the same. 1.9.0.9: checked on Hermes 1.0.0 (2e0157dd, 2026-12-11), where the
 # old bound <0.27.0 made Hermes skip the whole plugin from 2026-12-09, silently. The bound is the next major: a
@@ -79,11 +79,11 @@ config_schema:
   unsized_throttle_rest_seconds:
     type: int
     default: 30
-    description: "How long a key rests after a rate-limit refusal that names no wait at all. Measured on real traffic: a refused key retried within 30 seconds answered 0 of 73 times, and the fastest recovery seen was 34 seconds. Set to 0 to offer the key again at once. Not used for Gemini's bare RESOURCE_EXHAUSTED while unsized_throttle_backoff is on. Clamped to 0-300. Same as KAME_UNSIZED_REST."
+    description: "How long a key rests after a rate-limit refusal that names no wait at all. Measured on real traffic: a refused key retried within 30 seconds answered 0 of 73 times, and the fastest recovery seen was 34 seconds. Set to 0 to offer the key again at once; Gemini's bare RESOURCE_EXHAUSTED then follows unsized_throttle_backoff's 1, 2, 4... seconds. Clamped to 0-300. Same as KAME_UNSIZED_REST."
   unsized_throttle_backoff:
     type: bool
     default: true
-    description: "Applies to one error only: HTTP 429 with status RESOURCE_EXHAUSTED and no retry delay and no quotaId - Gemini's bare refusal. That key rests 1s, then 2, 4, 8, 16, 32 and up to unsized_backoff_max_seconds on each repeat, instead of the flat unsized_throttle_rest_seconds. It resets the moment the key answers, and a number the provider states is always obeyed, never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly. Same as KAME_UNSIZED_BACKOFF."
+    description: "Applies to one error only: HTTP 429 with status RESOURCE_EXHAUSTED and no retry delay and no quotaId - Gemini's bare refusal. Each repeat doubles that key's rest: 1s, then 2, 4, 8, 16, 32 and up to unsized_backoff_max_seconds, never less than unsized_throttle_rest_seconds (at its default 30: five times 30s, then 32 and 64; at 0: from 1s). It resets the moment the key answers, and a number the provider states is always obeyed, never multiplied. Off, the rest never grows. Same as KAME_UNSIZED_BACKOFF."
   live_chat_line:
     type: bool
     default: true
@@ -91,7 +91,7 @@ config_schema:
   unsized_backoff_max_seconds:
     type: int
     default: 64
-    description: "Where the RESOURCE_EXHAUSTED ladder stops growing. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64. max_hold_seconds still bounds it. Clamped to 1-3600. Same as KAME_UNSIZED_BACKOFF_MAX."
+    description: "Where the RESOURCE_EXHAUSTED ladder stops growing. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64; the steps under unsized_throttle_rest_seconds last as long as that rest. max_hold_seconds still bounds it. Clamped to 1-3600. Same as KAME_UNSIZED_BACKOFF_MAX."
   max_total_wait_seconds:
     type: int
     default: 0
@@ -99,7 +99,7 @@ config_schema:
   failover_after_seconds:
     type: int
     default: 60
-    description: "Read only when model_switch is timed, and setting it (any value above 0) switches model_switch to timed; leave model_switch on auto and this number does nothing. Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked, as never. Any other number works as auto: your next model is asked beside a late reply at a time KAME learns from the model. Clamped to 0-3600. Same as KAME_FAILOVER_AFTER."
+    description: "No longer used and on no screen: fallback is on or off (model_switch). Kept so an older configuration still loads: with model_switch timed, 0 still turns fallback off, and any other number works as auto. Clamped to 0-3600. Same as KAME_FAILOVER_AFTER."
   stream_silence_timeout_seconds:
     type: int
     default: 0
@@ -204,7 +204,7 @@ config_schema:
     type: str
     default: "auto"
     choices: ["auto", "timed", "never"]
-    description: "With fallback models set in Hermes: auto asks your next model at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late (about twice the model's usual first word, at most 22 s, 30 s for a model that thinks); the first to answer is shown. timed: since 1.9.0.7 the same as auto, except failover_after_seconds 0, which turns switching off as never. never always waits for your keys. Same as KAME_MODEL_SWITCH."
+    description: "With fallback models set in Hermes: auto asks your next model at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late (about twice the model's usual first word, at most 22 s, 30 s for a model that thinks); the first to answer is shown. never always waits for your keys. On screen it is the on/off switch of your list. An older timed still loads and works as auto (with failover_after_seconds 0, as never). Same as KAME_MODEL_SWITCH."
   first_token_wait:
     type: str
     default: "auto"
@@ -219,7 +219,7 @@ config_schema:
     type: str
     default: "adaptive"
     choices: ["adaptive", "max", "off"]
-    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word; on free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, as long as the day has requests to spare, sixteen at most. Since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
+    description: "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. adaptive (Balanced) learns each model's usual first word; on free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, as long as the day has requests to spare, sixteen at most, not counting one refused for its quota. Since 1.9.0.7 max (Faster) does the same: one decision sets when, for both. off (Saver) sends one request at a time. Same as KAME_HEDGE_MODE."
   pacing_rpm_overrides:
     type: str
     default: ""
@@ -236,12 +236,20 @@ config_schema:
     type: str
     default: ""
     description: "Keys listed here are used only when every other key of that model cannot answer, and are never used for a backup request. Put your paid keys here to spend your free quota first. A comma list of the keys as the panel shows them (e.g. 'key:a1b2c3, key:d4e5f6'; the six characters alone also work). Same as KAME_KEY_RESERVE."
+# 1.9.1.6: Hermes 1.1 and later load this package with API Rotation, so Gemini (a plugin of the home since Hermes 1.0) is
+# rotated with one install. An older Hermes ignores the field and needs the separate hermes-kame-provider.
+provides_model_providers:
+  - kame_home_providers
+# 1.9.1.6: the agent's read-only look at KAME (self_view.py). `hermes plugins validate` refuses a tool not named here.
+provides_tools:
+  - kame_state
 hooks:
   - transform_api_error_classification
   - post_api_request
   - pre_llm_call
   - on_session_reset
   - pre_transcription
+  - post_tool_call
 # Declared separately from `hooks` because `hermes plugins doctor` validates
 # registrations against this list, not against `hooks`.
 provides_hooks:
@@ -250,3 +258,4 @@ provides_hooks:
   - pre_llm_call
   - on_session_reset
   - pre_transcription
+  - post_tool_call

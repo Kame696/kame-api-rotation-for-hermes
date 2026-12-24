@@ -75,7 +75,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 #: Bumped only if the document's shape changes incompatibly. A file this
 #: build does not recognise is ignored rather than guessed at (decisions/0006,
@@ -603,6 +603,22 @@ class SharedHealth:
         ``provider:model`` bench — across every profile writing this file.
         """
         return self._entry("model", identity, fingerprint_key, now)
+
+    def model_kind(self, identity: str, fingerprint_key: str) -> str:
+        """1.9.1.6: the word of the event ``model_entry`` just read (``daily``, ``server``), or ``""``. Never raises."""
+        row = (self._cache.get("model", {}).get(identity) or {}).get(fingerprint_key)
+        return str(row.get("kind") or "") if isinstance(row, dict) else ""
+
+    def held_models(self, now: float) -> List[str]:
+        """1.9.1.6: the ``identity`` names with a key held back now, in the order of the file. Never raises."""
+        if not self.active():
+            return []
+        try:
+            self._reload_if_needed(now)
+            return [name for name, rows in self._cache.get("model", {}).items()
+                    if any(isinstance(r, dict) and float(r.get("until") or 0.0) > now for r in rows.values())]
+        except Exception:
+            return []
 
     def account_entry(self, provider: str, fingerprint_key: str, now: Optional[float] = None) -> Tuple[float, float]:
         """``(until, at)`` for ``(provider, fingerprint)``, or ``(0.0, 0.0)``.

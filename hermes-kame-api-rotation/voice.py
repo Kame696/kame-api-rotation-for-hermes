@@ -33,6 +33,7 @@ import base64
 import binascii
 import hashlib
 import io
+import json
 import logging
 import os
 import threading
@@ -41,6 +42,8 @@ import wave
 from typing import Any, Iterator, List, Optional
 
 import httpx
+
+from .core.redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +69,12 @@ SENTENCE_BUDGET_S = 60
 #: The usual per-request timeouts (read/write/pool, connect), in seconds.
 REQUEST_TIMEOUT_S = 90.0
 CONNECT_TIMEOUT_S = 15.0
+
+#: 1.9.1.6: a streamed sentence is handed over in half seconds of sound. Google sends 126 to 265 pieces a sentence
+#: (measured 2026-12-23) and Hermes' player holds 64 of each sentence while the one before plays, then drops the rest.
+PIECE_BYTES = SAMPLE_RATE * 2 // 2
+#: A gateway without ``streamGenerateContent`` says so with one of these: the sentence is asked whole.
+_NO_SUCH_WAY = (404, 405, 501)
 
 #: Gemini's prebuilt voices.
 VOICES = (
@@ -106,8 +115,7 @@ def _detail(response: httpx.Response) -> str:
         text = error.get("message") if isinstance(error, dict) else ""
     except Exception:
         text = ""
-    text = str(text or "").strip()
-    return text[:400] if text else "no detail"
+    return redact(text, limit=400) or "no detail"       # 1.9.1.6: Hermes shows it, and Google repeats a refused key
 
 
 # --- keys -----------------------------------------------------------------------------------------
@@ -123,21 +131,22 @@ def _facade() -> Any:
 
 
 def _resolve_raw() -> str:
-    """Hermes' own answer for the Gemini speech key, else the environment's. May hold several keys."""
+    """Hermes' own answer for the Gemini speech key, else the profile's variable. May hold several keys."""
     try:
         from tools.tool_backend_helpers import resolve_provider_secret
 
         return str(resolve_provider_secret("GEMINI_API_KEY", "gemini")
                    or resolve_provider_secret("GOOGLE_API_KEY", "gemini") or "").strip()
     except Exception:
-        return str(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+        secret = _facade().profile_secret
+        return secret("GEMINI_API_KEY") or secret("GOOGLE_API_KEY")
 
 
 def _keys() -> List[str]:
     """Every key speech may use: the resolved line split into keys, plus the pool's own rows."""
     global _SOURCE
     raw = _resolve_raw()
-    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{_facade()._home()}\n{raw}".encode("utf-8")).hexdigest()     # one per profile
     with _SOURCE_LOCK:
         if _SOURCE is None or _SOURCE[0] != digest:
             _SOURCE = (digest, _facade()._KeySource("gemini", raw))
@@ -306,15 +315,81 @@ def _no_speech(response: httpx.Response) -> bool:
     return response.status_code == 400 and _NO_SPEECH_400 in _detail(response)
 
 
-def _speak(text: str, voice: str, model: str) -> bytes:
+def _refused(response: httpx.Response) -> Exception:
+    if _no_speech(response):
+        return SpeechError("Gemini speech wrote text instead of speaking this sentence")
+    return SpeechHTTPError(response)
+
+
+def _pcm_in(event: str) -> bytes:
+    """The sound in one event of a stream; none in the events that only close it. An event may carry an error."""
+    try:
+        said = json.loads(event)
+        error = said.get("error")
+        parts = [] if error else said["candidates"][0]["content"]["parts"]
+        sound = b"".join(base64.b64decode((p.get("inlineData") or p.get("inline_data") or {}).get("data", "")) for p in parts)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return b""
+    if error:
+        code = error.get("code") if isinstance(error, dict) else None
+        raise _refused(httpx.Response(code if isinstance(code, int) and 400 <= code < 600 else 500, json=said))
+    return sound
+
+
+def _ask(base: str, model: str, key: str, body: dict, left: float, whole: bool) -> Iterator[bytes]:
+    """One request's sound: whole, or as Google makes it, in pieces of ``PIECE_BYTES`` (1.9.1.6)."""
+    way = "generateContent" if whole else "streamGenerateContent?alt=sse"
+    with _http(base).stream(
+            "POST", f"{base}/models/{model}:{way}", json=body,
+            timeout=httpx.Timeout(min(REQUEST_TIMEOUT_S, left), connect=min(CONNECT_TIMEOUT_S, left)),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key}) as response:
+        if response.status_code != 200:
+            response.read()
+            raise _refused(response)
+        if "event-stream" not in response.headers.get("content-type", ""):
+            response.read()
+            yield _pcm_of(response)
+            return
+        sound, silent = b"", True
+        for line in response.iter_lines():
+            sound += _pcm_in(line[5:]) if line.startswith("data:") else b""
+            if len(sound) >= PIECE_BYTES:
+                silent = False
+                yield sound
+                sound = b""
+        if sound:
+            yield sound
+        elif silent:
+            raise SpeechError("Gemini speech returned no audio")
+
+
+def _free_key(engine: Any, identity: str, keys: List[str], waited: bool) -> str:
+    """The next key, or ``""`` after the one short wait a sentence allows itself. Raises when no key can speak now."""
+    from .core.carousel import format_duration
+
+    key, status = engine.select(identity, keys)
+    if status == "EMPTY" or not key:
+        raise SpeechUnavailable("no Gemini key")
+    if status != "EXHAUSTED":
+        return key
+    back = engine.next_recovery_seconds(identity, keys)
+    if back is not None and back < SHORT_WAIT_S and not waited:
+        _sleep(max(0.0, back) + 0.05)
+        return ""
+    when = format_duration(back) if back is not None else "a moment"
+    raise SpeechUnavailable(f"every Gemini key is resting; the first is back in {when}")
+
+
+def _speak(text: str, voice: str, model: str, whole: bool = False) -> Iterator[bytes]:
     """One sentence as 24 kHz mono 16-bit PCM, on as many keys as it takes (at most one try per key).
 
     One sentence has one budget (``SENTENCE_BUDGET_S``, the short wait included), and a second
     transport error in the same sentence ends it at once: the endpoint cannot be reached, and
     fourteen more keys would not change that. A refusal is not a transport error: those keep the
-    one-try-per-key walk."""
-    from .core.carousel import format_duration
+    one-try-per-key walk.
 
+    1.9.1.6: the sound is given as it is made, unless ``whole``. A request that breaks after the first sound is
+    asked of the next key, and what was heard already is left out of its answer."""
     transport = _facade().TRANSPORT
     # F9: the rotation switch stops speech too. The host does not ask ``is_available`` before it
     # calls ``synthesize`` in voice mode, so the provider cannot rely on being skipped.
@@ -327,9 +402,8 @@ def _speak(text: str, voice: str, model: str) -> bytes:
     if not keys:
         raise SpeechUnavailable("no Gemini key")
     deadline = _monotonic() + SENTENCE_BUDGET_S
-    url = f"{base}/models/{model}:generateContent"
     language = _language()
-    framing = 0
+    framing = heard = 0
     attempt, waited, last, unreachable = 0, False, "", 0
     # A reframed try is not a key's turn (F12): the key was not at fault. The framings and the
     # sentence's budget bound it.
@@ -337,33 +411,25 @@ def _speak(text: str, voice: str, model: str) -> bytes:
         left = deadline - _monotonic()
         if left <= 0:
             raise SpeechUnavailable("no Gemini key answered in time")
-        key, status = engine.select(identity, keys)
-        if status == "EMPTY" or not key:
-            raise SpeechUnavailable("no Gemini key")
-        if status == "EXHAUSTED":
-            back = engine.next_recovery_seconds(identity, keys)
-            if back is not None and back < SHORT_WAIT_S and not waited:
-                waited = True
-                _sleep(max(0.0, back) + 0.05)
-                continue
-            when = format_duration(back) if back is not None else "a moment"
-            raise SpeechUnavailable(f"every Gemini key is resting; the first is back in {when}")
+        key = _free_key(engine, identity, keys, waited)
+        if not key:
+            waited = True
+            continue
         attempt += 1
         _count_request(transport, identity)
         body = _payload(_FRAMINGS[framing](text), voice, language)
-        sent_at = _monotonic()
+        sent_at, audio_at, again = _monotonic(), None, heard
         try:
-            left = max(0.001, deadline - _monotonic())
-            response = _http(base).post(
-                url, json=body,
-                timeout=httpx.Timeout(min(REQUEST_TIMEOUT_S, left), connect=min(CONNECT_TIMEOUT_S, left)),
-                headers={"Content-Type": "application/json", "x-goog-api-key": key})
-            if response.status_code != 200:
-                response.read()
-                if _no_speech(response):
-                    raise SpeechError("Gemini speech wrote text instead of speaking this sentence")
-                raise SpeechHTTPError(response)
-            pcm = _pcm_of(response)
+            for sound in _ask(base, model, key, body, max(0.001, deadline - _monotonic()), whole):
+                audio_at = _monotonic() if audio_at is None else audio_at
+                new, again = sound[again:], max(0, again - len(sound))
+                heard += len(new)
+                if new:
+                    yield new
+        except GeneratorExit:       # the listener stopped it: the key did its part
+            engine.mark(identity, key, True)
+            _row(identity, key, attempt, "answered", sent_at, audio_at)
+            raise
         except SpeechError as error:
             # F12: the key answered; the sentence was not spoken. The key is not at fault and does not
             # rest; the next try (the next key, inside this sentence's budget) is framed differently.
@@ -374,6 +440,9 @@ def _speak(text: str, voice: str, model: str) -> bytes:
                 raise SpeechError(f"Gemini speech gave no audio for this sentence ({error})") from None
             continue
         except (SpeechHTTPError, httpx.HTTPError) as error:
+            if not whole and getattr(error, "status_code", None) in _NO_SUCH_WAY:
+                whole, attempt = True, attempt - 1
+                continue
             try:
                 verdict = transport._on_failure(identity, key, error, "speech", attempt, streamed=False)[0]
             except Exception:
@@ -392,8 +461,8 @@ def _speak(text: str, voice: str, model: str) -> bytes:
                 continue
             raise
         engine.mark(identity, key, True)
-        _row(identity, key, attempt, "answered", sent_at, _monotonic())
-        return pcm
+        _row(identity, key, attempt, "answered", sent_at, audio_at)
+        return
     raise SpeechUnavailable("every Gemini key refused this sentence" + (f": {last}" if last else ""))
 
 
@@ -588,7 +657,7 @@ def make_provider() -> Optional[Any]:
             return models
 
         def synthesize(self, text, output_path, *, voice=None, model=None, speed=None, format="mp3", **extra) -> str:
-            pcm = _speak(str(text), voice or DEFAULT_VOICE, model or self.default_model())
+            pcm = b"".join(_speak(str(text), voice or DEFAULT_VOICE, model or self.default_model(), whole=True))
             root, extension = os.path.splitext(str(output_path))
             written = str(output_path) if extension.lower() == ".wav" else root + ".wav"
             with open(written, "wb") as handle:
@@ -602,6 +671,6 @@ def make_provider() -> Optional[Any]:
 
         @staticmethod
         def _chunks(text: str, voice: str, model: str) -> Iterator[bytes]:
-            yield _speak(text, voice, model)
+            yield from _speak(text, voice, model)
 
     return KameGeminiSpeech()

@@ -468,10 +468,13 @@ def save_preset(name: str, preset: Any, old_name: str = "") -> Tuple[bool, str]:
         return False, "a preset needs a name"
     data = _copy()
     if old_name and old_name != label:
-        data["presets"].pop(str(old_name), None)
+        # renamed, it keeps its place in the list
+        data["presets"] = {label if k == str(old_name) else k: v for k, v in data["presets"].items()}
         if data.get("active_preset") == old_name:
             data["active_preset"] = label
     data["presets"][label] = preset if isinstance(preset, dict) else {}
+    if not old_name:        # 1.9.1.6: what is saved is the setup in use, so the preset reads "in use" at once
+        data["active_preset"] = label
     ok, detail = save(data)
     return ok, (f"preset {label} saved" if ok else detail)
 
@@ -486,15 +489,16 @@ def delete_preset(name: str) -> Tuple[bool, str]:
     return ok, (f"preset {name} deleted" if ok else detail)
 
 
-def apply_preset(name: str) -> Tuple[bool, str]:
+def apply_preset(name: str, lists_only: bool = False) -> Tuple[bool, str]:
     """Make a preset the setup: its main model and list go to Hermes (the model as ``/model --global`` writes it, the
     list in ``fallback_providers``), its secondaries' lists here. 2026-12-07: the page used to set the chat's model
     through ``config.set``, which this Hermes refuses for a model (``use_session_mutation_model``): the model never
-    moved. Defect of 1.9.0.9's own code, caught before release."""
+    moved. Defect of 1.9.0.9's own code, caught before release. ``lists_only`` (1.9.1.6, owner point 276) leaves the
+    main model as it is."""
     preset = (load().get("presets") or {}).get(str(name))
     if preset is None:
         return False, "no such preset"
-    model = preset.get("model") if isinstance(preset.get("model"), dict) else {}
+    model = preset.get("model") if isinstance(preset.get("model"), dict) and not lists_only else {}
     if model.get("model") and model.get("provider"):
         ok, detail = set_main_model(model["model"], model["provider"])
         if not ok:
@@ -507,7 +511,8 @@ def apply_preset(name: str) -> Tuple[bool, str]:
         data["secondary"][task] = clean_list(rows)
     data["active_preset"] = str(name)
     ok, detail = save(data)
-    return ok, (f"preset {name} in use" if ok else detail)
+    done = f"the fallbacks of {name} are in use; your main model stays" if lists_only else f"preset {name} in use"
+    return ok, (done if ok else detail)
 
 
 def _view_tasks(data: Dict[str, Any], config: Dict[str, Any], fallback_chain: Any):

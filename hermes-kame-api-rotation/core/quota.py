@@ -294,6 +294,7 @@ _PER_WEEK_MARKERS = ("perweek", "weekly", "requestsperweek", "/week", "rpw")
 _PER_DAY_MARKERS = (
     "perday", "daily", "requestsperday", "tokensperday", "/day", "rpd",
     "quotaexceededperday", "dailylimit",
+    "tpdlimit",  # "TPD limit reached" (Kimi, 1.9.1.6); bare, "tpd" is in "httpd"
 )
 _PER_HOUR_MARKERS = ("perhour", "hourly", "requestsperhour", "/hour", "rph")
 _PER_MINUTE_MARKERS = (

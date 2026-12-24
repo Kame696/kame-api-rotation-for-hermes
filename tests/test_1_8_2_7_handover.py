@@ -281,7 +281,8 @@ def test_a_chain_that_cannot_be_read_means_waiting_as_before(fresh, tmp_path):
 
 
 def test_the_setting_is_declared_everywhere_the_panel_looks(fresh):
-    rows = {row["key"]: row for row in settings.describe_all()}
-    row = rows["failover_after_seconds"]
+    row = settings.describe("failover_after_seconds")
+    # 1.9.1.6 (owner point 281): declared and readable, on no screen: Fallback is the list's own switch
+    assert "failover_after_seconds" not in {shown["key"] for shown in settings.describe_all()}
     assert row["default"] == 60.0 and row["min"] == 0.0 and row["max"] == 3600.0
     assert row["title"] and row["help"] and row["impact"] and row["when"]

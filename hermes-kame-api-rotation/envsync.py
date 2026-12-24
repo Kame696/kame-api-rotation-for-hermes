@@ -376,4 +376,18 @@ def describe_removal(results: List[Dict[str, Any]]) -> str:
             lines.append(f"  {row['var']} holds {row['held']} keys; keep one of them in Hermes' .env, or Hermes reads "
                          "the list as one key.")
     lines.append("Keys you added by hand or in Hermes were not touched. API Rotation can now be uninstalled.")
-    return "\n".join(lines)
+    return "\n".join([*lines, *_copies_left()])
+
+
+def _copies_left() -> List[str]:
+    """1.9.1.6: the copies of auth.json made before each change of the pool still hold the keys in plain text, and nothing
+    of API Rotation will be there to replace them. The user deletes them: one may be the only copy of a key."""
+    from . import commands
+
+    try:
+        path = commands._auth_store_path()
+        left = len(list(path.parent.glob("auth.json.kame-*.bak"))) if path is not None else 0
+        return [f"{left} earlier copy(ies) of auth.json, with your keys in plain text, stay in {path.parent} as "
+                "auth.json.kame-*.bak. Delete them when you no longer need them."] if left and path is not None else []
+    except Exception:  # noqa: BLE001
+        return []

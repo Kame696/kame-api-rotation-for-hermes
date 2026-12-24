@@ -49,7 +49,8 @@ class TestEverySettingSaysHowMuchItMatters(unittest.TestCase):
         high = {row["key"] for row in settings.describe_all() if row["impact"] == "high"}
         # 1.8.2.7 (decisions/0027): the switch time matters; "ignore my list" is advanced now
         # 1.8.2.8: the choice is what a user decides; its number is "medium"
-        self.assertEqual(high, {settings.HEDGE_MODE, settings.MODEL_SWITCH, settings.MAX_TOTAL_WAIT})
+        # 1.9.1.6 (owner point 281): fallback on or off is the list's own switch, not a row
+        self.assertEqual(high, {settings.HEDGE_MODE, settings.MAX_TOTAL_WAIT})
 
     def test_every_escape_hatch_is_marked_as_one(self):
         for key in settings.DISABLE_FLAGS:
@@ -100,7 +101,9 @@ class TestThePanelUsesOnlyWhatItDefines(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr[-2000:])
             with open(out, encoding="utf-8") as fh:
                 html = fh.read()
-        for text in ("Everything works without changing anything here", "High", "When to change it", "Made by KAME", "Star on GitHub"):
+        # 1.9.1.6 (owner point 280): the long text, "When to change it" with it, opens behind each setting's "i"
+        for text in ("Everything works without changing anything here", "High", "What this does and when to change it", "Maintenance",
+                     "Made by KAME", "Star on GitHub"):
             self.assertIn(text, html)
         # Folded unless one of them is already changed in this environment.
         self.assertTrue("Show the" in html or "Hide these switches" in html)

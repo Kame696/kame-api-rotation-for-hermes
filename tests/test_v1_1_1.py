@@ -1056,9 +1056,11 @@ class TestTheReleaseIsConsistent:
         assert "hermes plugins install" in readme
         assert "MIT" in readme
         # The two views a reader needs before installing: the status chip and
-        # the panel. Both are shown as layout blocks, so look for their content.
+        # the panel. The chip is a layout block, so look for its content; the
+        # page is its picture (1.9.1.6: no screen has the title "POOL HEALTH"
+        # any more, and the README was the last place that said so).
         assert "KAME  gemini:" in readme
-        assert "POOL HEALTH" in readme
+        assert "assets/panel-overview.png" in readme
 
     def test_the_licence_is_a_file_and_not_a_claim(self):
         licence = (ROOT / "LICENSE").read_text(encoding="utf-8")

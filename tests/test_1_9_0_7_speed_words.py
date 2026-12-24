@@ -148,10 +148,12 @@ def test_the_switching_sentence_says_a_set_time_works_as_automatic_and_zero_is_o
     assert view["why"].startswith("Switching: automatic - when your provider is busy, Hermes answers with the next "
                                   "model below at once; the same when your model is out of today's quota or every "
                                   "key is resting")
-    assert view["why"].endswith(" A set time other than 0 works as Automatic since 1.9.0.7."), view["why"]
+    assert view["why"].endswith("is always tried first."), view["why"]      # 1.9.1.6 (owner point 281)
+    assert view["held"] is False
     _set(env, settings.FAILOVER_AFTER, 0)
     view = state._fallback_view([])
-    assert (view["state"], view["why"]) == ("off_by_zero", "Switching: off - your time is 0.")
+    assert (view["state"], view["why"]) == ("off_by_zero", "Fallback: off - turn it on with the switch of your list.")
+    assert view["held"] is True
     _set(env, settings.MODEL_SWITCH, "auto")
     assert "set time" not in state._fallback_view([])["why"]
 

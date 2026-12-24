@@ -355,7 +355,7 @@ SWITCH: Dict[str, Tuple[str, str]] = {HEDGE_MODE: ("off", "adaptive")}
 #: (least to most). The stored values never change; only the words do.
 CHOICE_LABELS: Dict[str, Tuple[Tuple[str, str], ...]] = {
     HEDGE_MODE: (("adaptive", "Off"), ("off", "On")),         # 1.9.1.1: one switch; "max" still loads as "Off"
-    MODEL_SWITCH: (("auto", "Automatic"), ("timed", "Set time"), ("never", "Never")),
+    MODEL_SWITCH: (("auto", "On"), ("never", "Off")),
     FIRST_TOKEN_WAIT: (("auto", "Automatic"), ("timed", "Set time"), ("off", "Off")),
     REPLY_NOTICE: (("always", "Every reply"), ("switches", "Only another model"), ("never", "Never")),
 }
@@ -1343,24 +1343,25 @@ META = {
         "Short ladder: bare RESOURCE_EXHAUSTED",
         "Applies to one error only: an HTTP 429 whose structured status is "
         "RESOURCE_EXHAUSTED and that carries no retry number and no quotaId "
-        "(Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, "
-        "32... on each consecutive repeat on the same key and model, up to "
-        "the cap below, instead of the flat rest. Every other throttle keeps "
-        "the flat rest. It resets to 1s the moment that key answers, or when "
-        "a refusal carries a number the provider stated; a stated number is "
-        "never multiplied. In real use it made fewer calls per minute than "
-        "the flat rest (24 against 29) without answering less. Off restores "
-        "the flat rest exactly.",
+        "(Gemini's bare refusal). On, each consecutive repeat on the same key "
+        "and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to "
+        "the cap below, and never less than 'Rest after an unsized throttle'. "
+        "With that rest at its 30s default the key rests 30s for the first "
+        "five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, "
+        "4... It resets the moment that key answers, or when a refusal "
+        "carries a number the provider stated; a stated number is never "
+        "multiplied. Every other throttle keeps the flat rest. Off, the rest "
+        "never grows.",
     ),
     UNSIZED_BACKOFF_MAX: (
         "Where the ladder stops",
         "The longest rest the bare RESOURCE_EXHAUSTED ladder above will "
         "reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and "
-        "then holds at 64: the fastest measured recovery for this error is "
-        "23-34s, so going far past 64 only keeps a key out longer than it "
-        "needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up "
-        "to an hour). The ceiling on any hold still bounds it. Clamped to "
-        "1-3600.",
+        "then holds at 64 (the steps under 'Rest after an unsized throttle' "
+        "last as long as that rest): the fastest measured recovery for this "
+        "error is 23-34s, so going far past 64 only keeps a key out longer "
+        "than it needed. Set it to 3600 for the uncapped doubling, up to an "
+        "hour. The ceiling on any hold still bounds it. Clamped to 1-3600.",
     ),
     MAX_HOLD: (
         "Ceiling on any hold",
@@ -1385,12 +1386,11 @@ META = {
         "Hand over to fallback models after",
         # 1.9.0.7: the walk times a late reply itself; only 0 is still read (``switching_off``).
         "Works only when you have set fallback models in Hermes (hermes "
-        "fallback add); with no list nothing ever switches. Read only with "
-        "Fallback set to 'Set time', and since 1.9.0.7 only as 0: a time of 0 "
-        "keeps every reply on the model you picked, as Never. Any other number "
-        "works as Automatic: your next model is asked beside a late reply at a "
-        "time API Rotation learns from the model. API Rotation itself never "
-        "chooses a model.",
+        "fallback add); with no list nothing ever switches. An older setting, "
+        "read only as 0, which keeps every reply on the model you picked, as "
+        "Fallback off. Any other number changes nothing: your next model is "
+        "asked beside a late reply at a time API Rotation learns from the "
+        "model. API Rotation itself never chooses a model.",
     ),
     UNSIZED_THROTTLE_REST: (
         "Rest after an unsized throttle",
@@ -1400,8 +1400,9 @@ META = {
         "0 of 73 times, and over the whole recorded corpus 30s avoids 388 of "
         "413 avoidable refused calls while delaying 6 answers - the best "
         "return of any rest tried. Set to 0 to offer the credential again "
-        "immediately instead. Clamped to 0-300; past 300 this is no longer "
-        "an unsized throttle's business.",
+        "immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows "
+        "the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 "
+        "this is no longer an unsized throttle's business.",
     ),
     PACING_INTERVAL: (
         "Pacing interval (no longer used)",
@@ -1536,20 +1537,18 @@ META = {
     MODEL_SWITCH: (
         "Fallback",
         "Uses the fallback models you set in Hermes (hermes fallback add), as one "
-        "big pool where your best model always comes first. Every reply starts on "
-        "your best model and uses all of its keys. Your next model is asked at "
+        "big pool where your best model comes first. A reply starts on your best "
+        "model while it answers well, and uses all of its keys. Your next model is asked at "
         "once when your model says it is busy, is out of today's quota or has "
         "every key resting, and beside a reply that is late; the first to answer "
-        "is shown. Automatic: late is about twice the model's usual first word, "
+        "is shown. Late is about twice the model's usual first word, "
         "at most 22 s (30 s for a model that thinks), learned on this computer "
-        "(6 s before it is measured, 12 s for a model that thinks). Set time: "
-        "since 1.9.0.7 the same as Automatic, except a time of 0, which turns "
-        "switching off as Never. Never: "
+        "(6 s before it is measured, 12 s for a model that thinks). Off: "
         "always wait for this model's keys. The next reply starts on your best "
-        "model again; one API Rotation knows is still busy or resting is passed down "
-        "without spending a request. Nothing switches after part of an answer is "
+        "model again; one API Rotation knows is still busy, resting or much slower than "
+        "the next is passed down without spending a request. Nothing switches after part of an answer is "
         "on screen.",
-        "Leave on Automatic.",
+        "Leave it on.",
     ),
     FIRST_TOKEN_WAIT: (
         "Wait for the first token",
@@ -1602,9 +1601,8 @@ _PLAIN: Dict[str, Tuple[Optional[str], str]] = {
     ),
     FAILOVER_AFTER: (
         "Fallback after (seconds)",
-        "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it "
-        "keeps every reply on the model you picked. Any other number works as "
-        "Automatic.",
+        "No longer used: Fallback is on or off. Kept for an older configuration, "
+        "where 0 still turns Fallback off; any other number changes nothing.",
     ),
     MAX_TOTAL_WAIT: (
         "Give up after (seconds)",
@@ -1690,6 +1688,16 @@ def bounds(key: str) -> Optional[Tuple[float, float]]:
     return _NUMBER_RANGE.get(key)
 
 
+def _as_typed(text: str) -> str:
+    """What was typed, to say it back; a long word may be an API key pasted in the wrong field (1.9.1.6)."""
+    return repr(text) if len(text) < 16 else "what was typed"
+
+
+def name_typed(name: str) -> str:
+    """A setting's name nobody knows, to say it back: it is small letters and ``_``. Anything else may be a key (1.9.1.6)."""
+    return name if name.replace("_", "").isalpha() and name.islower() and len(name) < 48 else "that"
+
+
 def parse(key: str, raw: object) -> Tuple[Optional[str], str]:
     """``(value_for_the_environment, error)`` — one of the two is always empty.
 
@@ -1704,14 +1712,14 @@ def parse(key: str, raw: object) -> Tuple[Optional[str], str]:
     """
     key = canonical(key)
     if not known(key):
-        return None, f"{key} is not an API Rotation setting"
+        return None, f"{name_typed(key)} is not an API Rotation setting"
     text = str(raw).strip() if raw is not None else ""
     if key in ALL_STRINGS:
         lowered = text.lower()
         valid = _STRING_VALID.get(key, frozenset())
         if valid and lowered not in valid:
             valid_str = ", ".join(sorted(v for v in valid if v))
-            return None, f"{key} accepts {valid_str}; {text!r} is not one of them"
+            return None, f"{key} accepts {valid_str}; {_as_typed(text)} is not one of them"
         return lowered, ""
     if key in ALL_NUMBERS:
         try:
@@ -1722,7 +1730,7 @@ def parse(key: str, raw: object) -> Tuple[Optional[str], str]:
             # "nan" parses as a float and then passes every range check,
             # because every comparison with it is false.
             unit = UNITS.get(key, "seconds")
-            return None, f"{key} takes a number of {unit}; {text!r} is not one"
+            return None, f"{key} takes a number of {unit}; {_as_typed(text)} is not one"
         low, high = _NUMBER_RANGE.get(key, (float("-inf"), float("inf")))
         if number < low or number > high:
             return None, (
@@ -1742,7 +1750,7 @@ def parse(key: str, raw: object) -> Tuple[Optional[str], str]:
         return "1", ""
     if lowered in _FALSE:
         return "0", ""
-    return None, f"{key} takes true or false; {text!r} is neither"
+    return None, f"{key} takes true or false; {_as_typed(text)} is neither"
 
 
 def speed_multipliers() -> Tuple[float, float]:
@@ -1788,8 +1796,9 @@ CHOICE_FOOTNOTE: Dict[str, str] = {
                  'and a reply whose every request stays silent far past its usual time up to three more '
                  'times, one at a time. On free keys (the provider told their daily limit) a silent '
                  'reply also asks other models of your list, or other keys of the same one, the likeliest to '
-                 'answer first, as long as the day has requests to spare: sixteen at most - the line below shows '
-                 'what was really spent.'),
+                 'answer first, and when your model is sometimes very late one or two of them leave together '
+                 'with the reply, as long as the day has requests to spare: sixteen at most, not counting one '
+                 'refused for its quota - the line below shows what was really spent.'),
 }
 
 
@@ -1817,8 +1826,7 @@ def describe(key: str) -> Dict[str, object]:
         "consequential": key in CONSEQUENTIAL,
         "choices": sorted(_STRING_VALID[key]) if (is_string and key in _STRING_VALID) else None,
         "choice_order": [value for value, _label in CHOICE_LABELS[key]] if key in CHOICE_LABELS else None,
-        "switch": list(SWITCH[key]) if key in SWITCH else None,      # 1.9.1.1: [value when on, value when off]
-        # 1.8.2.8: the words each choice is shown with, and the choice a number
+        "switch": list(SWITCH[key]) if key in SWITCH else None,      # 1.9.1.1: [value when on, value when off]        # 1.8.2.8: the words each choice is shown with, and the choice a number
         # belongs to (the panel shows the number only under that answer).
         "choice_labels": choice_labels_now(key),
         "choice_help": choice_help_now(key),          # 1.8.2.9: one plain sentence per choice
@@ -1888,17 +1896,17 @@ IMPACT: Dict[str, str] = {
 #: says what a setting does; this says whether you are the person who needs it.
 _WHEN: Dict[str, str] = {
     HEDGE_MODE: 'Leave off. Turn on only if every extra request costs you money.',
-    MODEL_SWITCH: "Leave on Automatic. Never if you would rather always wait for the model you picked.",
+    MODEL_SWITCH: "Leave it on. Off if you would rather always wait for the model you picked.",
     FIRST_TOKEN_WAIT: "Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.",
     REPLY_NOTICE: "Only another model, if a notice after every reply is too much.",
     NO_MODEL_FALLBACK: "Only if you keep a fallback list in Hermes but want API Rotation to wait for your keys anyway.",
     MAX_TOTAL_WAIT: "Change only if you would rather get an error than wait for your keys to come back.",
-    FAILOVER_AFTER: "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
+    FAILOVER_AFTER: "Leave it: Fallback has its own switch.",
     ROTATION_DISABLED: "Only to check whether API Rotation is behind a problem. Everything goes back to plain Hermes.",
     SHARE_POOL_HEALTH: "Keep on when several Hermes profiles use the same keys.",
     LIVE_CHAT_LINE: "Leave on. Turn off only if a line in the conversation while API Rotation works gets in your way.",
     STREAM_SILENCE_TIMEOUT: "Only with 'Set time'. 60 is a safe number for most providers.",
-    UNSIZED_THROTTLE_BACKOFF: "Keep on. It retries a bare 'rate limit' after 1, 2, 4… seconds instead of a fixed wait.",
+    UNSIZED_THROTTLE_BACKOFF: "Keep on. A key refused again and again with a bare 'rate limit' rests a little longer each time.",
     HEDGE_BUDGET_PCT: "Never: nothing reads it since 1.9.0.7.",
     HEDGE_MAX_LEGS: "Lower to 2 to allow at most one request beside a reply.",
     PROBE_BURST: "Never: nothing reads it since 1.9.0.7.",
@@ -1915,8 +1923,8 @@ _WHEN: Dict[str, str] = {
     HEDGE_MAX_PROMPT_TOKENS: "Never: nothing reads it since 1.9.0.7.",
     PACING_RPM_OVERRIDES: "Only if you know a model's per-minute limit and API Rotation keeps hitting it.",
     STREAM_RESUME_LIMIT: "Rarely. Caps how often one cut answer is continued.",
-    UNSIZED_THROTTLE_REST: "Rarely. The wait for a rate limit that states no time, when the ladder is off.",
-    UNSIZED_BACKOFF_MAX: "Rarely. Where the 1, 2, 4… ladder stops.",
+    UNSIZED_THROTTLE_REST: "Rarely. The wait for a rate limit that states no time. 0 tries Gemini's bare refusal after 1, 2, 4… seconds.",
+    UNSIZED_BACKOFF_MAX: "Rarely. Where the growing rest stops.",
     KEY_REGION_OVERRIDES: "Only if one key must be treated as a different region (Vertex, Bedrock).",
     PACING_INTERVAL: "Never — no longer used. Kept so an older config still loads.",
 }
@@ -1976,7 +1984,7 @@ GROUPS: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
         "If your model cannot answer",
         "When your provider is busy, every key of your model is resting, or a reply "
         "takes too long.",
-        (MODEL_SWITCH, FAILOVER_AFTER, REPLY_NOTICE, LIVE_CHAT_LINE, MAX_TOTAL_WAIT, NO_MODEL_FALLBACK),
+        (REPLY_NOTICE, LIVE_CHAT_LINE, MAX_TOTAL_WAIT, NO_MODEL_FALLBACK),
     ),
     (
         "speed",
@@ -2055,8 +2063,11 @@ def groups() -> Tuple[Dict[str, object], ...]:
 #: shown: one does nothing since 1.8.2.3 (``PACING_INTERVAL``), one asks a
 #: question the plugin's own design answers (``KEY_QUOTA_GROUPS``, see its comment).
 #: 1.8.4.0: ``KEY_RESERVE`` too, a box to fill in before it does anything (see its comment).
+#: 1.9.1.6 (owner point 281): ``MODEL_SWITCH`` and ``FAILOVER_AFTER``. Fallback is on or off, by the switch of the list
+#: itself (the small menu and the Overview draw the same one); "Set time" worked as Automatic since 1.9.0.7, and how
+#: long to wait is "Wait for the first token". An older "timed" is still read: 0 seconds is off (``switching_off``).
 #: ``/kame get`` still reads them.
-HIDDEN = frozenset({KEY_QUOTA_GROUPS, PACING_INTERVAL, KEY_RESERVE})
+HIDDEN = frozenset({KEY_QUOTA_GROUPS, PACING_INTERVAL, KEY_RESERVE, MODEL_SWITCH, FAILOVER_AFTER})
 
 
 def describe_all() -> Tuple[Dict[str, object], ...]:
@@ -2074,7 +2085,6 @@ def describe_all() -> Tuple[Dict[str, object], ...]:
 
 
 DEPENDS_ON.update({
-    FAILOVER_AFTER: (MODEL_SWITCH, "timed"),
     STREAM_SILENCE_TIMEOUT: (FIRST_TOKEN_WAIT, "timed"),
 })
 

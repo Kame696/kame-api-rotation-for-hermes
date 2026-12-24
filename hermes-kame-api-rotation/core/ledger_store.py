@@ -100,7 +100,7 @@ def _merge(disk: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str, Any]:
         sends = {(round(float(t), 3), str(e), str(k)): [t, e, k] for t, e, k in list(a[4]) + list(b[4])}
         return [a[0], a[1], max(refused) if refused else None, max(float(a[3]), float(b[3])),
                 sorted(sends.values(), key=lambda s: float(s[0]))]
-    out["locks"] = by_first("locks", lock_pick)
+    out["locks"] = _live_locks(by_first("locks", lock_pick), mine)
 
     rests: Dict[Tuple[str, str], List[Any]] = {}
     for row in _rest_rows(disk, mine):
@@ -123,6 +123,20 @@ def _merge(disk: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str, Any]:
     out["window_le"] = windows
     out["legs"] = dict(table(disk, "legs"), **table(mine, "legs"))
     out["free"], out["day_limits"] = decide.later_said(disk, mine)     # 1.9.1.5: the later word of a provider stands
+    return out
+
+
+def _live_locks(rows: List[Any], mine: Dict[str, Any]) -> List[Any]:
+    """1.9.1.6: a lock older than ``LOCK_MEMORY_S`` at this save means nothing (the ledger drops its own), but each save
+    took the void ones back from the file: 171 of them since 2026-11-30, 203 of his file's 211 KB."""
+    out: List[Any] = []
+    for row in rows:
+        try:
+            last = max(float(t) for t in (row[2], row[3]) if t is not None)
+            if float(mine.get("saved_at") or 0.0) - last < decide.LOCK_MEMORY_S:
+                out.append(row)
+        except Exception:  # noqa: BLE001 - a malformed row is skipped
+            continue
     return out
 
 
@@ -252,12 +266,9 @@ class LedgerStore:
                 ledger, path = self._ledger, self._path
                 self._dirty = False
             with self._io_lock:
-                merged = _merge(self._read(path), ledger.to_json())
-                try:
-                    ledger.from_json(merged)        # what another profile learned joins this process too
-                except Exception:  # noqa: BLE001
-                    logger.debug("kame: could not merge ledger.json", exc_info=True)
-                if self._put(path, merged):
+                disk = self._read(path)
+                # what another profile learned joins this process too, and nothing the walk learns meanwhile is lost
+                if self._put(path, ledger.join(lambda mine: _merge(disk, mine))):
                     self.writes += 1
             with self._lock:
                 self._last_save = time.monotonic()

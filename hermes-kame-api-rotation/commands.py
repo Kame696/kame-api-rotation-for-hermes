@@ -531,9 +531,10 @@ def _cmd_import(rest: str) -> str:
         # file Notepad saved and every key of one PowerShell redirected.
         text = decode_text(path.read_bytes())
     except FileNotFoundError:
-        return f"File not found: {path}"
+        # 1.9.1.6: never the path: a key typed in its place would stay in the chat a second time
+        return "File not found. `/kame-keys import` takes the path of a file; to give the keys themselves use `add`."
     except Exception as exc:
-        return f"Could not read {path}: {exc}"
+        return f"Could not read that file ({type(exc).__name__}). `/kame-keys import` takes the path of a text file."
 
     try:
         pool = _load_pool(provider)
@@ -689,7 +690,9 @@ def handle(raw_args: str) -> str:
 
         handler = _SUBCOMMANDS.get(verb)
         if handler is None:
-            return f"Unknown subcommand `{verb}`.\n\n{_HELP}"
+            # 1.9.1.6: a long word here is most likely a key pasted without its verb: it is not said back
+            named = f"Unknown subcommand `{verb}`." if len(verb) < 16 else "Unknown subcommand (to add keys, write `add` first)."
+            return f"{named}\n\n{_HELP}"
         return handler(rest.strip())
     except Exception as exc:
         # Deliberately reports the exception type and message but never the

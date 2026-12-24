@@ -184,6 +184,21 @@ _put(
     "slow_down",
 )
 
+# OpenRouter (1.9.1.6): a 402 that is a wait, not an empty balance; the credit is held by the requests still running.
+# https://openrouter.ai/docs/api_reference/limits
+_put(Reading(THROTTLE, scope=QuotaScope.ACCOUNT, billing_context_only=True,
+             why="the credit is held by requests still running"), "in_flight_budget_exhausted")
+# Moonshot / Kimi (1.9.1.6, as Agent Zero kame_evidence.py): its own two names, each for the whole organization; the Chinese
+# site says them with Chinese words, so the name is all there is to read. https://platform.kimi.ai/docs/api/errors
+_put(Reading(BILLING, window=QuotaWindow.ACCOUNT, scope=QuotaScope.ACCOUNT, why="the account is out of credit"),
+     "exceeded_current_quota_error")
+_put(Reading(THROTTLE, scope=QuotaScope.ACCOUNT, why="a limit of the whole organization"),
+     "rate_limit_reached_error",
+     # Perplexity: requests a second, "shared across all models"; its token limits are each model's
+     # (https://docs.perplexity.ai/docs/admin/rate-limits-usage-tiers).
+     "request_rate_limit_exceeded")
+_put(Reading(THROTTLE, scope=QuotaScope.PER_MODEL, why="a token limit of this model"), "token_rate_limit_exceeded")
+
 # --- the provider is busy. The credential is fine. ------------------------
 _put(
     Reading(SERVER, why="the provider is busy, not the credential spent"),

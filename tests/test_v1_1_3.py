@@ -458,7 +458,8 @@ class TestThePanelOrder:
     def test_the_silence_timeout_comes_first(self):
         rows = settings.describe_all()
         # 1.8.2.7: the first shelf is "If your keys run out"; the safety choice leads.
-        assert rows[0]["key"] == settings.MODEL_SWITCH  # 1.8.2.8 (decisions/0028): the choice leads
+        # 1.8.2.8 (decisions/0028): the choice led; 1.9.1.6 (owner point 281): it is the list's own switch, no row
+        assert rows[0]["key"] == settings.REPLY_NOTICE
 
     def test_the_numbers_come_before_the_switches(self):
         rows = [row["key"] for row in settings.describe_all()]

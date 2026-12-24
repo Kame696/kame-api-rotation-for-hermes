@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import re
 import json
-from typing import Any
+from typing import Any, Dict
 
 #: Everything past this is not the error any more. Provider errors that echo a
 #: prompt do it after saying what went wrong, so the cut keeps the diagnosis
@@ -120,6 +120,32 @@ def _scrub_fields(value: Any) -> Any:
     return value
 
 
+#: 1.9.1.6: the keys KAME asks with, and each part of one written in two (``id.secret``): a provider that repeats one leaves
+#: nothing of it, whatever its shape (Fireworks', a gateway's 20 letters, the second half of a z.ai key have none the rules
+#: above know). In memory only, the newest ones.
+_HELD: Dict[str, None] = {}
+_HELD_MOST = 1024
+_HELD_SHORTEST = 12
+
+
+def hold(key: Any) -> None:
+    """Take this exact key out of everything ``redact`` sees from now on (``carousel.fingerprint`` calls it: no key is asked
+    with before it is named there). Never raises."""
+    whole = str(key or "")
+    for part in (whole, *whole.split(".")):
+        if len(part) >= _HELD_SHORTEST and part not in _HELD:
+            for oldest in tuple(_HELD)[:len(_HELD) + 1 - _HELD_MOST] if len(_HELD) >= _HELD_MOST else ():
+                _HELD.pop(oldest, None)
+            _HELD[part] = None
+
+
+def _without_held(raw: str) -> str:
+    for part in tuple(_HELD):
+        if part in raw:
+            raw = raw.replace(part, _PLACEHOLDER)
+    return raw
+
+
 def redact(text: Any, limit: int = DEFAULT_LIMIT) -> str:
     """Scrub a provider payload of anything that must never be stored.
 
@@ -151,7 +177,7 @@ def redact(text: Any, limit: int = DEFAULT_LIMIT) -> str:
                     raw = json.dumps(_scrub_fields(json.loads(raw)), ensure_ascii=False, default=str)
                 except (ValueError, TypeError):
                     pass
-        raw = _QUERY_SECRET.sub(lambda m: m.group(1) + _PLACEHOLDER, raw)
+        raw = _QUERY_SECRET.sub(lambda m: m.group(1) + _PLACEHOLDER, _without_held(raw))
         raw = _SECRET_FIELD.sub(r'\1"%s"' % _PLACEHOLDER, raw)
         raw = _NAMED_TEXT.sub(lambda m: m.group(1) + '"' + _PLACEHOLDER + '"', raw)
         raw = _PREFIXED.sub(_PLACEHOLDER, raw)

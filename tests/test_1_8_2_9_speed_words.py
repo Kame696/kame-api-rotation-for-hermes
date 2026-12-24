@@ -68,7 +68,7 @@ def test_each_choice_has_one_plain_sentence_with_the_live_percentage(env):
 def test_other_choice_settings_have_no_speed_words(env):
     row = settings.describe(settings.MODEL_SWITCH)
     assert row["choice_help"] == {} and row["choice_footnote"] == ""
-    assert row["choice_labels"] == {"auto": "Automatic", "timed": "Set time", "never": "Never"}
+    assert row["choice_labels"] == {"auto": "On", "never": "Off"}      # 1.9.1.6 (owner point 281)
 
 
 def test_no_text_in_the_package_still_says_fastest():

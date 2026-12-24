@@ -452,7 +452,7 @@ def record(
             "body": body_full[:TEXT_LIMIT],
             "response": response_full[:TEXT_LIMIT],
         }
-        fields = _quota_fields(body_full, response_full, error_message)
+        fields = _quota_fields(body_full, response_full, _safe_text(error_message, limit=1_000_000))
         if fields:
             row["fields"] = fields
 

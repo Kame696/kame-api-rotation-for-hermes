@@ -7,6 +7,90 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.6] - 2026-12-22 - The agent knows its keys; a frozen tool call no longer holds the reply
+
+Released together with Agent Zero 1.9.1.6.
+
+- **On free keys, a reply no longer waits alone on a model that is sometimes very late.** When about one reply in ten of your model comes far later than usual, and your keys still have at least twice the requests a busy
+  day needs, one or two more requests leave together with the reply: to another model of your list first, then to another key. The first to answer is shown and the others are cut. It never happens on paid keys or a subscription
+  login, or with "Save requests" on, and a small set of keys keeps its day.
+- **One install for every provider, Gemini too (Hermes 1.1 or newer).** Hermes 1.0 made Gemini a plugin of its own, and its keys rotated only after a second command. Hermes 1.1.0 lets a plugin carry that part inside, and
+  API Rotation does: install it, paste your keys, done. On Hermes 1.0 the small companion `hermes-kame-provider` is still needed; where you have both, nothing changes. Checked on Hermes 1.1.0 (2026-12-23).
+- **Gemini keeps rotating when API Rotation is updated while Hermes is open.** Hermes updates plugins by itself once a day and loads the new code at once. Gemini then went back to Hermes' own client, one key and no
+  rotation, until a restart. Fixed.
+- **Hermes' guess of your next message no longer spends your keys.** Once a chat is under way Hermes may ask the model once more after a reply, to suggest what you may type next. KAME treated that as your chat: in a busy minute one guess took 8 to 12
+  requests on the best model, just before you wrote. Now it is a background job, with 3 requests at most. To turn the suggestions off in Hermes: `display.prompt_suggestions: false`.
+- **A tool call that begins and freezes no longer holds the reply 45 seconds.** After 6 seconds of silence another request leaves beside it, and the
+  first whole call wins.
+- **Any provider: KAME knows how far a limit reaches.** A refusal may close one model on a key, or the whole key. KAME now reads it in the
+  provider's own words: of 193 documented limits, 164 are read as the provider means them (107 before), 26 say nothing at all, and the other 3 come by
+  a route Hermes does not use. When a provider says nothing, a key refused on two models is asked last, never set aside. A key with no money left rests for every
+  model, not for one, and what KAME knows of a provider's address now holds on the errors real clients raise.
+- **One key or one model is enough again.** Three refusals ended a reply that could still be answered, and a list of models hid it. "This key may not use
+  this model" now closes that model only: your other models of the same key are asked (before, the reply ended with "Retrying will not help"). A failure that
+  OpenRouter or another gateway passes on from the host behind it ("Provider returned error") is that model being busy, so KAME goes on instead of ending the reply. And when a model writes an answer the provider cannot read (Google's "malformed response", Groq's `failed_generation`), the next model answers, or
+  the same one is asked once more.
+- **A key's free models and its paid ones are no longer rested together.** OpenRouter and NagaAI give the models whose name ends in `:free` a daily limit
+  of their own. When that day was over, KAME also rested the paid models of the key, up to an hour; when the credit was over, also the free ones.
+- **More providers read today:** Z.AI (all its plan codes, and its Chinese address), Kimi, Alibaba (every address, its plans' too), MiniMax, Azure, Perplexity,
+  GigaChat, Command Code, Aion, NagaAI and the gateways that run new-api. Among them, errors that look like "no money" and are a wait of a minute, and the reverse.
+- **A wait the provider states is obeyed again, from every provider.** Since 1.9.0.7 only Google's way of writing it was read: "try again in 20s" (OpenAI, Groq) or a `Retry-After` header (Anthropic, Mistral) became 30 seconds.
+- **Two settings do what they say again.** "Ceiling on any hold" is really the longest a key rests, whatever the provider asked for. "Rest after an unsized throttle" may go under 30 seconds: at 0, Gemini's
+  bare `RESOURCE_EXHAUSTED` is tried again after 1, 2, 4, 8 seconds. By default it rests 30 (measured: a key asked again sooner answered 0 times in 73). Both had stopped working in 1.9.0.7.
+- **The agent knows how KAME is doing.** With each message it gets one short line (keys free, models overloaded, where the last reply's time went), and a
+  read-only tool, `kame_state`, has the detail. Ask it "how are my keys?" and it answers from KAME itself instead of searching files. It never sees a key.
+  It can also tell which model gave each answer, which model used each tool and which one did the background jobs, from KAME's record and not from the
+  model's own idea of its name. That detail is read only when the agent asks for it, so it adds nothing to a message.
+  The line adds about 100 tokens to a message; `KAME_NO_AGENT_LINE=1` in the environment turns it off and leaves the tool.
+- **Each provider has its colour.** On the Overview and in the mini menu a model's ring is drawn in its provider's colour, with the names beside "Your
+  models"; your order stays. A ring in slices has one slice a key; a ring in one piece, marked "shared limit", means the provider said the limit is the
+  key's and its models share it. Point at one and the others that share it light up. KAME marks it only after the provider's own words said so, and learns it again after a
+  restart. A local model (Ollama, llama.cpp and others) has a colour too, and says "local model" instead of "not used yet".
+- **One Hermes that serves several profiles: each reply uses its own profile's list and keys.** KAME read the fallback list, and the key of a list model of
+  another provider, from the profile Hermes was started with, so a second profile could be answered by the first one's models and on its key. The voice could do
+  the same. With one profile, nothing changes. Found by the review of the Hermes catalog: thank you.
+- **Fewer requests wasted in a burst.** Three requests of one model that said nothing yet are enough: the next copy waits three seconds, the time
+  a refusal takes to arrive, so an overloaded model no longer takes a request from every key at once.
+- **The page no longer says "Ready" while your first reply is awaited.** Hermes names a new chat at its first message, beside the reply. The end of that small job cleared KAME's live line, and for a moment the
+  line named the model of the title instead of yours. Now a background job leaves the line of a reply alone, and with no reply on its way it is called a background job.
+- **In a busy hour, your model that answers is asked again sooner.** When every model had refused and the reply was held by one silent request to a model that almost never answered, KAME left the
+  one that usually does alone for 30 to 120 seconds. Now it is asked again 10 seconds after its last refusal. Nothing changes in a calm hour.
+- **A key whose day is over no longer leaves the reply alone on the next one.** When the model you wait for had just refused one key for the day, KAME went on with its next key but
+  sent no other request beside it, however many keys were free: a reply once waited 45 seconds so. Now that request has company as any other.
+- **A reply no longer waits on silent requests while other models rest.** When every other model of your list was marked busy from an earlier storm, a reply could stay half a minute on one or two
+  requests. Now, while everything it asked stays silent, one model more is asked: after 7 seconds with one model out, 14 with two, 21 with three, as long as your free keys have room for the day.
+- **After a restart the keys are counted as they are.** KAME remembers on disk which keys are out for the day and kept obeying it, but until a key was refused again the page, `/kame-quota` and the line your
+  agent reads said "14 of 14 keys ready". Now they count what KAME really uses, from the moment Hermes opens, before your first message too.
+- **The fallback list saves in plain sight.** After a change, "Save" was a white box without its word in the dark theme, and the old order came back for a second or two after you pressed it. Both fixed.
+- **The page's first sentences tell a busy moment as it is.** While a model was asked beside another the Overview said "Nothing is ready right now", and with every model overloaded it said it was waiting for a key,
+  with the keys free. Now it says which model is asked beside which, or that every model is busy and KAME keeps asking.
+- **The model's own name in every sentence of the page.** While a reply was on its way the Overview said "Answering with gemini-3.8-flash:global"; the last part is
+  Hermes' own mark and is not shown any more.
+- **A key only goes to its own address.** A fallback model whose provider had no address KAME knew was asked at OpenAI's, with that provider's key; a gateway address of your own (`<PROVIDER>_BASE_URL`) was not read;
+  and keys of one provider that belong to different addresses were all used at the chat's. Now each key goes only where it belongs, and a model with no known address is not asked. If you only use the main providers with their
+  own keys, nothing changes for you.
+- **Your keys stay out of every text.** Some providers repeat the key in their error. KAME removed the shapes it knew; now it removes the exact keys it uses, whatever they look like, from its logs, its page and the voice errors. A key pasted
+  in the wrong place of `/kame-keys` or of a setting is not repeated or written down, and `remove-all` tells you where the copies of `auth.json` are, so you can delete them.
+- **The voice starts in under a second.** KAME waited for a whole sentence of speech before a sound was heard. Now it is played as Google makes it: the first sound came after 0.7 s instead of 3.0 s
+  (three sentences, live, 2026-12-23). A sentence cut halfway goes on with the next key.
+- **Computer use: a screenshot no longer counts as a book.** KAME measured a picture by its bytes, about fifty times what it takes of a model's memory. After one refusal "too long", every step
+  with screenshots looked too long for that model; when it looked so for every model, the reply ended with nothing asked. Now a picture counts as a picture, and a size alone never ends a reply.
+- **A model that cannot see pictures is not an overloaded one.** Local servers (llama.cpp, Ollama) say so with an error 500, and KAME asked again for ever. Now the next model answers, or their own
+  error comes back at once.
+- **A reply no longer waits with nothing left to ask.** When your last free key gave an empty answer while another model had refused the request, or when some keys were bad and the others were not allowed the
+  model, KAME waited for ever. Now it asks what can still answer, and when no key can, it ends with the provider's own error.
+- **Fallback presets you can see.** They have their own card on the Fallback models tab: each one shows its models in order and says whether it is in use. One click uses all of it, another only its fallbacks and leaves your main model; update,
+  rename and delete are on the same row. In the mini menu they are one line that opens with a click, with "+ Create a preset" at its end.
+- **The small menu is never cut off** in a low window, and **right after a restart every model shows its keys** (some were an empty ring with a dash).
+- **Fallback is on or off.** "Automatic / Set time / Never" and "Fallback after (seconds)" are gone from every screen: a set time had worked as Automatic since 1.9.0.7, and how long to wait is "Wait for the first token". One switch, on the
+  list, the same on the Overview and in the mini menu. A configuration that says "never", or a set time of 0, still loads and shows as off.
+- **The screens in the order you need them.** Fallback models: your list first, with one switch that says the truth (it stayed green with "Fallback" set to Never, and now turning it on also undoes that), then the presets, then the fine
+  settings. Settings: the settings first, one short line each and the rest behind the "i"; the buttons that clear or reset moved to the end, under Maintenance. In a narrow window a row wraps and the model's name stays whole. A model
+  your provider does not know is named again above the list. "All settings" and "All events" open the other tab from its top. Keys of two models are no longer added up in one number.
+- **What KAME learns while it saves is kept.** A key refused in the very moment KAME wrote its memory to disk was forgotten and asked again.
+- **Lighter when nobody talks.** The file the panel reads was written every 5 seconds, all day; at rest it is now written every 45, and still at once when
+  something it shows changes. The saved state no longer keeps locks that ended weeks ago (203 of 211 KB on one real installation).
+
 ## [1.9.1.5] - 2026-12-20 - A reply no longer waits on one slow key
 
 Released together with Agent Zero 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
@@ -19,7 +103,7 @@ Released together with Agent Zero 1.9.1.5. 1.9.1.4 was never published on its ow
 - **The day is made to last.** The less a model's day has left for your next replies, the less KAME sends beside
   this one; with few keys or few models KAME keeps them for the replies to come. Models that share one daily limit at the
   provider are counted as one. A model the provider calls overloaded gets one request, never copies on other keys: in a
-  storm they are refused together. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
+  storm they are refused together. Never more than sixteen requests beside a reply, not counting one refused for its quota; paid keys are never used for this. "Save
   requests", or fewer than 3 in "Most parallel requests per call", turns it all off; the panel counts each one as an
   extra request, and each one counts in its key's daily limit, also when it is cut.
 - **A key called used up for the day is tried again.** A provider's daily limit does not always close at once. When no key

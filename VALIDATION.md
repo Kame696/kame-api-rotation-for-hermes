@@ -1,3 +1,27 @@
+# 1.9.1.6 validation
+
+Tested from 2026-12-22 to 2026-12-24, Windows 11, Hermes Desktop 2026.8478.2506.0 from the Store, free Google keys and six Gemini models.
+
+| Check | Result |
+|---|---|
+| Plugin suite, four parts, Python 3.14, on the released code | green |
+| Hermes seams, read on the installed Hermes (commit `a6a7059`) and on Hermes 1.1.0 (`v1.1.0`, 2026-12-23) | all present in both; the 53 names KAME imports have the same shape in both |
+| **Hermes 1.1.0, one install, no companion, free Google keys** (2026-12-24) | loads complete, all keys found, Gemini rotated, two of two replies answered while Google was refusing requests |
+| Hermes' own plugin validator | passes |
+| Two profiles in one Hermes, with Hermes' own code | before: the second profile used the first one's list and key; now each uses its own |
+| **1.9.1.6 against 1.9.1.5 in the real Hermes program, in turns (2026-12-24, 12 chats each, all answered, an hour when Google was slow, four of the six models)** | wait for the model, a step: 39.0 s -> 13.6 s (median 30.9 -> 13.0, worst 148 -> 30); whole chat 226 s -> 53 s; requests a step 3.7 -> 3.6. Lower in each of the four rounds. Part of the size is Google's own minute: single requests also spoke sooner in the minutes 1.9.1.6 had |
+| An earlier build of 1.9.1.6 against 1.9.0.9 in the real Hermes, in turns, an hour in which Google refused most requests (seven chats each) | whole chat 251 s -> 123 s; wait for the model, a step, 87.6 s -> 38.2 s; requests a step 22.2 -> 8.8. 1.9.1.6 was the faster of the two in four of the seven pairs |
+| An earlier build against 1.9.1.5 in the real Hermes, in turns (2026-12-22) | whole task 113.2 s -> 83.5 s; wait a step 24.3 s -> 8.0 s; requests a step 3.9 -> 1.4 |
+| Weight on the PC (8 cores, the real Hermes, percent of one core) | its service at rest 5.1%, in a reply 9.7%; the window at rest 1.4% with the plugin's page open. With and without the plugin: memory 458 against 451 MB, loading 7 against 6 s, at rest 1.7% against 1.2% |
+| Limits the providers document | 193 read again: 164 as the provider means them, 26 say nothing, 3 are not used by Hermes, 0 wrong |
+
+One isolated test of the new rule alone (does a second request leaving with the reply help?), on 2026-12-24 in an hour of refusals, did not reach the mark set for it beforehand; the whole version did, in both apps.
+
+Not tested: any provider other than Google with a real key (they were checked against the providers' own documents); macOS and Linux by hand; one Hermes that
+really serves several profiles over a gateway (its own code was used, with made-up profiles).
+
+---
+
 # 1.8.2.2 validation
 
 1.8.2.2 fixes three things the author found by using 1.8.2.1 side by side with 1.8.1.8:

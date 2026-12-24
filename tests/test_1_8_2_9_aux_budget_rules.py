@@ -29,7 +29,9 @@ budget_for = lambda *a, **k: _module().budget_for(*a, **k)  # noqa: E731
 
 def test_the_cosmetic_list_is_closed_and_small():
     m = _module()
-    assert m.COSMETIC == frozenset({"title_generation", "profile_describer", "background_review"})
+    # 1.9.1.6 added "prompt_suggestion": Hermes' guess of the next message (failure 0050).
+    assert m.COSMETIC == frozenset({"title_generation", "profile_describer", "background_review",
+                                    "prompt_suggestion"})
 
 
 def test_a_title_is_cosmetic_three_requests_no_waiting():

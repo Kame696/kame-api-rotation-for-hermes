@@ -60,15 +60,15 @@ _lock = threading.Lock()
 
 
 def _home() -> Optional[Path]:
-    value = os.environ.get("HERMES_HOME")
-    if value:
-        return Path(value)
-    try:  # the plugin's own notion of the home, which already handles Windows
-        from .. import state
+    """The home of the profile this reply belongs to. 1.9.1.6: asked of Hermes first; the process' own HERMES_HOME is
+    the launch profile's, so a gateway serving several profiles gave them all the launch profile's list."""
+    try:
+        from hermes_constants import get_hermes_home
 
-        return Path(str(state._hermes_home()))
+        return Path(get_hermes_home())
     except Exception:
-        return None
+        value = os.environ.get("HERMES_HOME", "").strip()
+        return Path(value) if value else None
 
 
 def _identity(provider: Any, model: Any) -> Optional[str]:

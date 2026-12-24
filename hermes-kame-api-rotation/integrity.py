@@ -52,6 +52,8 @@ from typing import Dict, List, Tuple
 REQUIRED_MODULES: Tuple[str, ...] = (
     "transport.py",
     "chat_line.py",  # 1.9.0.5: transport imports it at module level
+    "self_view.py",  # 1.9.1.6: the same
+    "core/awareness.py",  # self_view imports it at module level
     "facade.py",
     "journal_keeper.py",
     "settings.py",

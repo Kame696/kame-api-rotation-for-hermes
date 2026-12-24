@@ -704,7 +704,8 @@ await check('the three sentences at the top say what is happening, what is wrong
   const idle = P.nowSentences(world([model('gemini:gemini-3.8-flash', ['r', 'r']), model('gemini:gemini-3.7-flash', ['r'])]), PANEL_NOW_MS)
   assert.ok(idle.line1.startsWith('Ready — your next reply goes to gemini-3.8-flash'), idle.line1)
   assert.equal(idle.line2, 'Nothing wrong.')
-  assert.equal(idle.line3, 'Next reply: gemini-3.8-flash.')
+  // 1.9.1.6 (owner point 280): the first line has just named it; nothing is said twice
+  assert.equal(idle.line3, '')
 
   const answering = P.nowSentences(world([model('gemini:gemini-3.8-flash', ['r'])], {
     activity: { attempt: 1, identity: 'gemini:gemini-3.8-flash', key: 'key:a1b2c3', kind: 'calling', model: 'gemini-3.8-flash', started_at: PANEL_NOW_S - 2.4 }

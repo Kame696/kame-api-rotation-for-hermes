@@ -282,6 +282,36 @@ def host_aux_task() -> str:
     return task if task and task != "unknown" else "auxiliary"
 
 
+def host_guess_task(request: Any) -> str:
+    """``"prompt_suggestion"`` when ``request`` is Hermes' own guess of the user's next message, else ``""``.
+
+    1.9.1.6. Hermes sends it after a finished reply through a copy of the chat's agent
+    (``agent.side_question_request``), which binds no auxiliary marker, so it looked like the chat: on
+    2026-12-21 one guess made 8 requests in 15 s and another 12, on the user's best model. Its question is
+    the constant ``agent.prompt_suggestion.PROMPT``, always in the last user message. Never raises.
+    """
+    try:
+        import sys
+
+        prompt = getattr(sys.modules.get("agent.prompt_suggestion"), "PROMPT", None)
+        items = request.get("messages") or request.get("input")
+        if not (isinstance(prompt, str) and prompt.strip() and isinstance(items, list)):
+            return ""
+        # The question is the last item; Hermes may add one "effort" item, which is no message, after it.
+        last = next((i for i in reversed(items[-2:]) if isinstance(i, dict) and i.get("role")), {})
+        content = last.get("content") if last.get("role") == "user" else ""
+        parts = content if isinstance(content, list) else [{"text": content}]
+        text = " ".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+        return "prompt_suggestion" if prompt.strip() in text else ""
+    except Exception:
+        return ""
+
+
+def host_job(request: Any) -> str:
+    """The background job Hermes sends ``request`` for: its own marker first, then the guess; ``""`` = the chat."""
+    return host_aux_task() or host_guess_task(request)
+
+
 class InFlight:
     """The calls that have not finished yet — for the "still waiting" line.
 

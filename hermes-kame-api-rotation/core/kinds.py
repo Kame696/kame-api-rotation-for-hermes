@@ -14,6 +14,7 @@ import re
 from typing import Any, NamedTuple, Optional, Tuple
 
 from . import decide
+from .provider_quirks import names_broken_answer, names_one_model, quota_reach
 
 #: The words a provider uses for a refusal of the payload itself (Google, 2026-11-24). Lower-case substrings.
 IDENTICAL_PAYLOAD_INDICATORS = (
@@ -30,7 +31,8 @@ CACHE_MARKERS = ("cachedcontent", "cachecontrol", "explicitcaching", "cachingisn
 #: A provider's own timeout statuses (the provider answered, so the MODEL is slow, not the key): ``model_busy``.
 PROVIDER_TIMEOUT_STATUSES = frozenset({408, 499, 504, 524})
 
-#: A 429 that names no window: today's unsized rest.
+#: A 429 that names no window: the user's "Rest after an unsized throttle" (``Walk.__init__`` reads it), 30 s by default.
+#: It is a floor under the owner's ladder for the bare ``RESOURCE_EXHAUSTED`` (``core.carousel``): 0 gives 1, 2, 4 ... s.
 UNSIZED_REST_S = 30.0
 
 #: The port's own kinds (``_on_failure``, ``vocabulary``) and the core kind each one is.
@@ -50,21 +52,19 @@ _INTERNAL = {
     "insufficient_quota": decide.BILLING,
     "billing": decide.BILLING,
     "content_filter": decide.REQUEST_FAULT,
-    "upstream_error": decide.REQUEST_FAULT,
+    "upstream_error": decide.MODEL_BUSY,        # an aggregator relays the failure of the model's host (1.9.1.6)
     "host_breaker": decide.REQUEST_FAULT,
     "empty": decide.EMPTY,
 }
 
+#: 1.9.1.6: the statuses on which the port's word means the REQUEST was refused though the status alone says a key or a
+#: server: a relayed failure of these, and a terminal "other" on those (llama.cpp's full context is a 500, a safety
+#: refusal a 403). Never a 503: "no available channel" is nobody serving the model now.
+_OF_THE_REQUEST = {"upstream_error": (400, 404, 413, 422), "other": (401, 403, 500)}
+
 _TOO_BIG_WORDS = ("context_length_exceeded", "maximum context length", "context length", "context window",
                   "too many tokens", "prompt is too long", "input is too long", "exceeds the maximum number of tokens",
                   "request entity too large", "payload too large")
-_DEAD_WORDS = ("connection reset", "connection aborted", "connection refused", "remote end closed",
-               "server disconnected", "stream closed", "incomplete chunked read", "peer closed connection",
-               "broken pipe", "eof occurred")
-_DEAD_TYPES = ("connecterror", "connecttimeout", "readtimeout", "readerror", "remoteprotocolerror",
-               "writeerror", "writetimeout", "pooltimeout", "networkerror", "apiconnectionerror", "apitimeouterror",
-               "protocolerror", "timeout", "timeouterror", "connectionerror", "connectionreseterror",
-               "connectionabortederror", "brokenpipeerror", "chunkedencodingerror")
 _RETRY_DELAY = re.compile(r'"?retry_?delay"?\s*[:=]\s*"?(\d+(?:\.\d+)?)s', re.I)
 #: B0.6: "Please retry in 7h32m10.5s" - the return a daily refusal states, kept for display only
 _RETRY_IN = re.compile(r"retry in\s+(?:(\d+)\s*h\s*)?(?:(\d+)\s*m(?!s)\s*)?(?:(\d+(?:\.\d+)?)\s*s)?", re.I)
@@ -104,6 +104,18 @@ def quota_said(exc: Any, clean: Any) -> Tuple[str, int]:
         return decide.quota_words(_texts(exc, clean=clean))
     except Exception:  # noqa: BLE001 - not read: not known
         return "", 0
+
+
+def of_one_model(kind: str, exc: Any, clean: Any) -> bool:
+    """1.9.1.6: a "this key may not", or an allowance that is over, whose own words are about one model (``kind``: the
+    failure's; ``clean`` as in ``quota_said``)."""
+    try:
+        words = _texts(exc, clean=clean)
+        if kind in ("insufficient_quota", "billing"):
+            return quota_reach("insufficient_quota", "", words, "") == "per_model"
+        return kind == "denied" and names_one_model(words)
+    except Exception:  # noqa: BLE001 - not read: the whole key, as before
+        return False
 
 
 def _texts(exc: Any, text: str = "", clean: Any = None) -> str:
@@ -211,15 +223,6 @@ def _stated_return(exc: Any, texts: str, verdict: Any) -> Optional[float]:
     return None
 
 
-def _is_dead(exc: Any, low: str) -> bool:
-    if exc is None:
-        return False
-    names = [cls.__name__.lower() for cls in _safe(lambda: type(exc).__mro__, ()) or ()]
-    if any(name in _DEAD_TYPES for name in names):
-        return True
-    return any(word in low for word in _DEAD_WORDS)
-
-
 def _compact(low: str) -> str:
     return re.sub(r"[\s_\-]", "", low)
 
@@ -231,15 +234,16 @@ def to_kind(exc: Any, verdict: Any = None, *, status: Any = None, text: str = ""
     ``verdict`` is the port's reading: a ``core.classify.Verdict`` or the internal kind ``_on_failure`` returned
     (``daily``, ``per_minute``, ``server``, ``timeout``, ``payload_repeat`` ...); ``None`` reads the refusal alone.
     ``terminal`` says the port found the REQUEST refused (``is_terminal``): with no finer kind it is a
-    ``request_fault``. ``stream_started`` / ``first_byte`` say how far a stream got. Never raises."""
+    ``request_fault``. ``stream_started`` / ``first_byte`` say how far a stream got: taken for the callers, and no
+    reading depends on them (whatever has no name is a dead connection, the next key). Never raises."""
+    del stream_started, first_byte
     try:
-        return _to_kind(exc, verdict, status=status, text=text, stream_started=stream_started,
-                        first_byte=first_byte, terminal=terminal)
+        return _to_kind(exc, verdict, status=status, text=text, terminal=terminal)
     except Exception:  # noqa: BLE001 - the adapter never fails a reply
         return Kind(decide.DEAD_CONNECTION)
 
 
-def _to_kind(exc, verdict, *, status, text, stream_started, first_byte, terminal) -> Kind:
+def _to_kind(exc, verdict, *, status, text, terminal) -> Kind:
     if isinstance(exc, (InterruptedError, KeyboardInterrupt, GeneratorExit)):
         return Kind(decide.USER_STOP)
     texts = _texts(exc, text)
@@ -251,6 +255,9 @@ def _to_kind(exc, verdict, *, status, text, stream_started, first_byte, terminal
     # the identical-payload lock is about the request, whatever else the reading said
     if internal == "payload_repeat" or is_identical_refusal(low):
         return Kind(decide.IDENTICAL_LOCK)
+    # what the model wrote is quoted in it, so it is read before any other word
+    if names_broken_answer(code, texts):
+        return Kind(decide.BROKEN_ANSWER)
     # a refusal that names the explicit cache: once more without it
     if (code is None or 400 <= code < 500) and any(m in _compact(low) for m in CACHE_MARKERS):
         return Kind(decide.CACHE_REFUSED)
@@ -259,6 +266,8 @@ def _to_kind(exc, verdict, *, status, text, stream_started, first_byte, terminal
     if code == 413 or ((terminal or internal in ("other", "")) and code in (400, 413, 422, None)
                        and any(word in low for word in _TOO_BIG_WORDS)):
         return Kind(decide.TOO_BIG)
+    if terminal and code in _OF_THE_REQUEST.get(internal, ()):
+        return Kind(decide.REQUEST_FAULT)
 
     # quota: a day is not a minute (the quotaId says which; the retryDelay of a day says nothing)
     daily = (internal == "daily" or window == "per_day" or "perday" in _compact(low)
@@ -296,6 +305,4 @@ def _to_kind(exc, verdict, *, status, text, stream_started, first_byte, terminal
         return Kind(decide.REQUEST_FAULT)
     # a connection that died, a stream that closed before its first byte, a leg silent past its ceiling, or any
     # other failure the port rotates on: the next key of the same model
-    if _is_dead(exc, low) or (stream_started and not first_byte):
-        return Kind(decide.DEAD_CONNECTION)
     return Kind(decide.DEAD_CONNECTION)

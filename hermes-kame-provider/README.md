@@ -1,7 +1,9 @@
 # hermes-kame-provider
 
-The Gemini half of [KAME API Rotation](https://github.com/Kame696/kame-api-rotation-for-hermes) on Hermes 1.0 and
-newer.
+The Gemini half of [KAME API Rotation](https://github.com/Kame696/kame-api-rotation-for-hermes) on Hermes 1.0.
+
+**On Hermes 1.1 or newer you do not need it:** API Rotation 1.9.1.6 carries the same code inside and Hermes loads it with
+the plugin. If you have both, nothing changes; you can remove this one (`hermes plugins remove hermes-kame-provider`).
 
 From Hermes 1.0, Gemini's provider profile comes from a plugin installed in each Hermes home. Hermes lets a
 `model-provider` plugin of that home replace a profile through its public `register_provider`, while it scans the

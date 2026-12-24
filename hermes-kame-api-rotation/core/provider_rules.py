@@ -20,10 +20,20 @@ SCOPED_RULES = (
          why="Exact documented token-rate message; no fixed second/minute window inferred")},
     *({"surface": "zai_chat", "path": ("error", "code"), "value": code,
        "source": "https://docs.z.ai/api-reference/api-code",
-       "reading": catalog.Reading(catalog.THROTTLE,
+       "reading": catalog.Reading(catalog.THROTTLE, scope=QuotaScope.ACCOUNT,
            billing_context_only=True,
-           why="Subscription limit can recover at its supplied reset despite unavailable extra billing")}
+           why="Subscription limit, of every model together, can recover at its supplied reset despite unavailable extra billing")}
       for code in ("1308", "1310", "1316", "1317", "1318", "1319", "1320", "1321")),
+    *({"surface": "zai_chat", "path": ("error", "code"), "value": code,
+       "source": "https://docs.z.ai/api-reference/api-code", "reading": told}
+      for code, told in (
+          ("1305", catalog.Reading(catalog.SERVER, why="The model is overloaded, not the key")),
+          ("1311", catalog.Reading(catalog.DENIAL, scope=QuotaScope.PER_MODEL, why="The plan does not include this model")),
+          ("1313", catalog.Reading(catalog.THROTTLE, scope=QuotaScope.ACCOUNT, why="The account's requests are held back")))),
+    {"surface": "gigachat_chat", "path": ("error", "status"), "value": 402,
+     "source": "https://developers.sber.ru/docs/ru/gigachat/api/errors-description",
+     "reading": catalog.Reading(catalog.BILLING, scope=QuotaScope.PER_MODEL,
+         why="The tokens of the model that was asked ran out, the others go on")},
     *({"surface": "zai_chat", "path": ("error", "code"), "value": code,
        "source": "https://docs.z.ai/api-reference/api-code",
        "reading": catalog.Reading(catalog.BILLING,
@@ -42,6 +52,11 @@ SCOPED_RULES = (
      "source": "https://docs.anthropic.com/en/api/rate-limits",
      "reading": catalog.Reading(catalog.THROTTLE, window=QuotaWindow.PER_MONTH,
          scope=QuotaScope.ACCOUNT, why="Messages API names the organization monthly spend cap")},
+    {"surface": "sambanova_chat", "path": ("error", "code"), "value": "insufficient_quota",
+     "source": "https://docs.sambanova.ai/docs/en/models/rate-limits",
+     "reading": catalog.Reading(catalog.THROTTLE, scope=QuotaScope.PER_MODEL,
+         billing_context_only=True,
+         why="SambaNova documents this code as a model's rate limit, not an empty balance")},
 )
 
 TIMING_RULES = (
@@ -49,6 +64,26 @@ TIMING_RULES = (
      "sources": ("header.retry-after", "exception.retry_after", "header.x-ratelimit-reset-requests"),
      "source": "https://console.groq.com/docs/rate-limits"},
 )
+
+
+#: Exact documented routes, host and path, whose codes have a meaning of their own.
+_ROUTES = {
+    ("api.anthropic.com", "/v1/messages"): "anthropic_messages",
+    ("api.sambanova.ai", "/v1/chat/completions"): "sambanova_chat",
+    ("api.xiaomimimo.com", "/v1/chat/completions"): "xiaomi_chat",
+    ("dashscope-intl.aliyuncs.com", "/compatible-mode/v1/chat/completions"): "alibaba_chat",
+    ("dashscope.aliyuncs.com", "/compatible-mode/v1/chat/completions"): "alibaba_chat",
+    ("coding-intl.dashscope.aliyuncs.com", "/v1/chat/completions"): "alibaba_chat",
+    ("coding.dashscope.aliyuncs.com", "/v1/chat/completions"): "alibaba_chat",
+    ("api.groq.com", "/openai/v1/chat/completions"): "groq_chat",
+    ("api.z.ai", "/api/paas/v4/chat/completions"): "zai_chat",
+    ("api.z.ai", "/api/coding/paas/v4/chat/completions"): "zai_chat",
+    ("open.bigmodel.cn", "/api/paas/v4/chat/completions"): "zai_chat",
+    ("open.bigmodel.cn", "/api/coding/paas/v4/chat/completions"): "zai_chat",
+    ("gigachat.devices.sberbank.ru", "/api/v1/chat/completions"): "gigachat_chat",
+    ("api.giga.chat", "/v1/chat/completions"): "gigachat_chat",
+    ("api.giga.chat", "/api/v1/chat/completions"): "gigachat_chat",
+}
 
 
 def _attr(obj, name):
@@ -82,24 +117,23 @@ def api_surface(error):
                         return "google_native"
             if host == "aiplatform.googleapis.com" or host.endswith("-aiplatform.googleapis.com"):
                 return "google_vertex"
-            if host == "api.anthropic.com" and path.rstrip("/") == "/v1/messages":
-                return "anthropic_messages"
-            if host == "api.xiaomimimo.com" and path.rstrip("/") == "/v1/chat/completions":
-                return "xiaomi_chat"
-            if host == "dashscope-intl.aliyuncs.com" and path.rstrip("/") == "/compatible-mode/v1/chat/completions":
-                return "alibaba_chat"
-            if host == "api.groq.com" and path.rstrip("/") == "/openai/v1/chat/completions":
-                return "groq_chat"
-            if host == "api.z.ai" and path.rstrip("/") in (
-                    "/api/paas/v4/chat/completions", "/api/coding/paas/v4/chat/completions"):
-                return "zai_chat"
+            if host.endswith(".maas.aliyuncs.com"):         # a workspace's or a token plan's own host, in any region
+                host = "dashscope.aliyuncs.com"
+            if (host, path.rstrip("/")) in _ROUTES:
+                return _ROUTES[(host, path.rstrip("/"))]
         except Exception:
             continue
     return ""
 
 
+def _whole(body):
+    """1.9.1.6: the OpenAI client hands over only what is inside ``error``, so no rule here held in real use."""
+    return {"error": body} if isinstance(body, dict) and "error" not in body else body
+
+
 def reading(surface, body):
     """Read only an exact documented code on its identified API surface."""
+    body = _whole(body)
     for rule in SCOPED_RULES:
         if surface != rule["surface"]:
             continue

@@ -108,6 +108,31 @@ def _pool_name(provider: str, base_url: str = "") -> str:
     return name
 
 
+def _host_of(address: Any) -> str:
+    """The host (and port) of an address, ``""`` when it names none. Two paths of one host are one place for a key."""
+    try:
+        from urllib.parse import urlsplit
+
+        return urlsplit(str(address or "").strip()).netloc.rsplit("@", 1)[-1].lower()
+    except Exception:
+        return ""
+
+
+def _row_host(row: Any) -> str:
+    """Where Hermes says a pool row's key belongs; ``""``: the row names no address."""
+    return _host_of(getattr(row, "runtime_base_url", None) or getattr(row, "base_url", None))
+
+
+def _rows_of(rows: List[Any], base_url: str) -> List[Any]:
+    """1.9.1.6: the rows whose key may go to ``base_url``. Once a row names that host, a row that names another is
+    another company's or gateway's key (Hermes refuses the same swap: ``credential_pool_entry_serves_endpoint``). When
+    none does, the address is a relay the user set for the chat and every row still goes to it."""
+    here = _host_of(base_url)
+    if not here or not any(_row_host(row) == here for row in rows):
+        return rows
+    return [row for row in rows if _row_host(row) in ("", here)]
+
+
 def _pool_keys(provider: str, base_url: str = "") -> Tuple[List[str], Dict[str, Any]]:
     """``(keys, entry_by_key)`` from Hermes' own pool for ``provider``. Never raises."""
     keys: List[str] = []
@@ -117,7 +142,7 @@ def _pool_keys(provider: str, base_url: str = "") -> Tuple[List[str], Dict[str, 
         from agent.credential_pool import load_pool
 
         pool = load_pool(provider)
-        rows = list(pool.entries()) if pool is not None else []
+        rows = _rows_of(list(pool.entries()) if pool is not None else [], base_url)
     except Exception:
         logger.debug("kame: could not read the %s pool", provider, exc_info=True)
         return keys, entries
@@ -187,6 +212,9 @@ def _note_shape(provider: str, rows: List[Any], keys: List[str]) -> None:
         if len(SEEN_POOLS) > 32:  # pragma: no cover — bounded, never hit
             oldest = min(SEEN_POOLS, key=lambda name: SEEN_POOLS[name]["at"])
             SEEN_POOLS.pop(oldest, None)
+        from .core.carousel import ENGINE
+
+        ENGINE.recall(provider, keys)
     except Exception:  # pragma: no cover - a readout
         logger.debug("kame: could not note the pool shape", exc_info=True)
 
@@ -306,12 +334,13 @@ class _FacadeCall(Call):
         slot = ""
         host_task = ""
         try:
-            from .core.events import get_aux_slot, host_aux_task
+            from .core.events import get_aux_slot, host_job
             slot = get_aux_slot()
             # 1.8.2.6: Hermes' own per-call marker — the signal that actually
             # reaches here (see ``core.events.host_aux_task``). Before it,
             # nothing ever tagged a call and every aux row landed on Main.
-            host_task = host_aux_task()
+            # 1.9.1.6: the guess of the next message carries no marker, only its own question.
+            host_task = host_job(self.kwargs)
         except Exception:
             slot = host_task = ""
         # 1.8.2.9 (decisions/0032 A2): a task NAMED by the client, a ContextVar or the host's own
@@ -452,9 +481,26 @@ def _profile_of(provider: str) -> Any:
         return None
 
 
+def _provider_address(provider: str) -> str:
+    """Where a provider's keys go when the list entry names no address: the user's own (Hermes' ``<PROVIDER>_BASE_URL``),
+    then the profile's, then the one Hermes' registry holds. ``""`` when nobody knows (1.9.1.6: such an entry is Hermes'
+    to serve; until then its key went to the client's default, ``api.openai.com``)."""
+    known: Any = None
+    try:
+        from hermes_cli.auth import PROVIDER_REGISTRY
+
+        known = PROVIDER_REGISTRY.get(provider)
+    except Exception:
+        logger.debug("kame: could not read Hermes' registry for %s", provider, exc_info=True)
+    variable = str(getattr(known, "base_url_env_var", "") or "")
+    own = profile_secret(variable) if variable else ""
+    return (own or str(getattr(_profile_of(provider), "base_url", "") or "")
+            or str(getattr(known, "inference_base_url", "") or "")).rstrip("/")
+
+
 def entry_spot(entry: str) -> Optional[Tuple[str, str, str]]:
     """``(provider, model as written, base_url)`` of a list entry (``provider:model``), from the user's config;
-    the profile's own endpoint when the entry names none. ``None`` when the entry is not in the config."""
+    the provider's own address when the entry names none. ``None`` when the entry is not in the config."""
     try:
         from .core import fallback_chain
 
@@ -463,10 +509,7 @@ def entry_spot(entry: str) -> Optional[Tuple[str, str, str]]:
         if source is None:
             return None
         written, base_url = source
-        if not base_url:
-            profile = _profile_of(provider)
-            base_url = str(getattr(profile, "base_url", "") or "") if profile is not None else ""
-        return provider, written, base_url
+        return provider, written, base_url or _provider_address(provider)
     except Exception:
         return None
 
@@ -490,7 +533,7 @@ def servable(entry: str, wire: str, *, home_provider: str = "", home_base_url: s
                 not base_url or not home_base_url
                 or base_url.rstrip("/").lower() == str(home_base_url).rstrip("/").lower()):
             return True
-        if spot is None:
+        if spot is None or not base_url:
             return False
         profile = _profile_of(provider)
         if profile is None or not type(profile).__name__.startswith("Kame"):
@@ -504,17 +547,33 @@ def servable(entry: str, wire: str, *, home_provider: str = "", home_base_url: s
         return False
 
 
+def profile_secret(name: str) -> str:
+    """A key variable of the profile this reply belongs to, by Hermes' public reader. 1.9.1.6 (the catalog's review):
+    ``os.environ`` is the launch profile's, so a gateway serving several could lend its keys to another. A read Hermes
+    refuses (no profile bound) is no key. Never raises."""
+    try:
+        from agent.secret_scope import get_secret
+    except Exception:
+        return str(os.environ.get(name) or "").strip()      # no such reader: a process has one profile
+    try:
+        return str(get_secret(name) or "").strip()
+    except Exception:
+        return ""
+
+
 def entry_keys(entry: str) -> List[str]:
-    """Every key of another provider's entry: Hermes' pool for it, else the profile's own variables. Never raises."""
+    """Every key of another provider's entry: Hermes' pool for it, else the profile's own variables. Never raises.
+    1.9.1.6: here KAME chose the address, so a key that Hermes keeps for another host is never one of them."""
     try:
         spot = entry_spot(entry)
         provider = str(entry or "").split(":", 1)[0]
-        keys, _entries = _pool_keys(provider, spot[2] if spot else "")
+        base_url = spot[2] if spot else ""
+        keys, rows = _pool_keys(provider, base_url)
         if keys:
-            return keys
+            return [k for k in keys if _row_host(rows.get(k)) in ("", _host_of(base_url))]
         profile = _profile_of(provider)
         for name in tuple(getattr(profile, "env_vars", ()) or ()) if profile is not None else ():
-            value = str(os.environ.get(name) or "").strip()
+            value = profile_secret(name)
             if value:
                 parts, _rejected = multikey.split_value(value)
                 return [p for p in parts if p] or [value]
@@ -535,9 +594,11 @@ def _entry_inner(provider: str, base_url: str, key: str) -> Any:
             own = base.create_client(profile, api_key=key, base_url=base_url)
             if own is not None:
                 return own
+    if not base_url:
+        raise ValueError(f"no address is known for {provider}")      # never the client's default, another company's
     from openai import OpenAI
 
-    kwargs: Dict[str, Any] = {"api_key": key, "base_url": base_url or None, "max_retries": 0}
+    kwargs: Dict[str, Any] = {"api_key": key, "base_url": base_url, "max_retries": 0}
     http = _keepalive_http(str(base_url or ""))
     if http is not None:
         kwargs["http_client"] = http

@@ -296,10 +296,9 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
                                  "Add some with hermes fallback add and switching is automatic.")
         elif flag_on:
             state, why = "off_by_flag", "Switching: off - \"Ignore my fallback list\" is on, so API Rotation waits for your keys."
-        elif mode == "never":
-            state, why = "off_by_zero", "Fallback: off - 'Fallback' is set to Never."
-        elif mode == "timed" and threshold <= 0:
-            state, why = "off_by_zero", "Switching: off - your time is 0."
+        elif mode == "never" or (mode == "timed" and threshold <= 0):
+            # 1.9.1.6 (owner point 281): one switch on screen, on or off; an older set time of 0 is off
+            state, why = "off_by_zero", "Fallback: off - turn it on with the switch of your list."
         else:
             # 1.9.0.7: a model whose every key rests is passed at once (the core's R5), and a set time other than 0
             # works as Automatic (``settings.switching_off``); the old words said "after a few seconds" and "once you
@@ -309,8 +308,6 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
                                 "is resting, and the next model races a reply that is late (API Rotation learns how "
                                 "long your model usually takes). Your model comes back as soon as it can answer, "
                                 "and the first model in the list is always tried first.")
-            if mode == "timed":
-                why += " A set time other than 0 works as Automatic since 1.9.0.7."
         # 1.8.2.7: Hermes switches at most agent.api_max_retries times in one message (default 3).
         # 1.9.0.6 (decisions/0037 C5): KAME never spends the last switch and answers with the models of the same
         # provider itself, so the reply is no longer ended; what the limit still costs is the number of PROVIDER
@@ -331,7 +328,8 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
                            f"ordinary error that many times).")
         # 1.9.0.6 (decisions/0037 C13): one line per model of the list the provider does not know
         missing = [row["line"] for row in _missing_models()]
-        return {"state": state, "why": why, "threshold_s": threshold, "entries": entries,
+        # "held" (1.9.1.6): a setting keeps every reply on its model, a list or not (the page's `mainFallbackOff`)
+        return {"state": state, "why": why, "held": settings.switching_off(), "threshold_s": threshold, "entries": entries,
                 "switch_limit": limit, "warning": warning, "missing": missing}
     except Exception:
         logger.debug("kame: could not build the fallback view", exc_info=True)
@@ -441,6 +439,7 @@ def _pool_rows() -> List[Dict[str, Any]]:
             {
                 "identity": identity,
                 "key_states": key_states,          # 1.8.2.9: [fingerprint, code, until_epoch|None, kind]
+                "limit_group": row.get("limit_group", ""),      # 1.9.1.6: display only (core/carousel.py)
                 "in_flight": sum(1 for state_row in key_states if state_row[1] == "f"),
                 "keys": int(row.get("keys", 0)),
                 "healthy": int(row.get("healthy", 0)),
@@ -1493,6 +1492,16 @@ def note_reply_start() -> None:
         logger.debug("kame: could not note the start of a reply", exc_info=True)
 
 
+def reply_on_its_way() -> bool:
+    """1.9.1.6: a reply of this conversation is awaited now (``note_reply_start`` to ``note_reply_end``). Never raises."""
+    try:
+        sid = session_id()
+        with _pending_lock:
+            return sid in _started
+    except Exception:  # pragma: no cover - a readout must never cost a reply
+        return False
+
+
 def note_reply_end(reason: str = "") -> None:
     """1.9.0.6 (decisions/0037 C21): this conversation's reply is over. An answer (no ``reason``) clears its line at
     once; a reply that ended WITHOUT an answer publishes ``ended`` (the page shows ``✕ no answer - <reason>`` for ten
@@ -1568,6 +1577,41 @@ def take_pending() -> Optional[Tuple[Any, Optional[Dict[str, Any]]]]:
 
 def current_activity() -> Optional[Dict[str, Any]]:
     return _current_activity
+
+
+#: 1.9.1.6: what the heartbeat's last write showed, and when (wall clock: a Mac's monotonic clock stops while it sleeps).
+_shown: Any = None
+_shown_at = 0.0
+
+
+def _running() -> bool:
+    """Whether a reply or a background call is under way. An "ended" line is a reply that is over."""
+    lines = [_current_activity, *_activities_view().values()]
+    return any(isinstance(a, dict) and a.get("kind") != "ended" for a in lines) or bool(_inflight_rows())
+
+
+def _look(stamp: Any) -> Any:
+    """What the panel shows that can change with no reply running: the keys (without the two times it counts itself),
+    the model the next reply starts on, the keys Hermes holds, ``config.yaml`` and ``.env`` (``stamp``)."""
+    from .core import fallback_chain
+
+    home = fallback_chain._home()
+    pools = [{k: v for k, v in row.items() if k not in ("soonest_s", "idle_for_s")} for row in _pool_rows()]
+    return [pools, _next_model(_binding), _credential_rows(), stamp,
+            None if home is None else fallback_chain._stamp_of(home / "config.yaml")]
+
+
+def beat(rest_s: float, stamp: Any = None) -> bool:
+    """The heartbeat's own write. 1.9.1.6: at rest and with nothing new to show, once in ``rest_s`` instead of at every
+    beat (178 KB each 5 s were 3 GB a day on his disk). Never raises what ``publish`` does not."""
+    global _shown, _shown_at
+    look = None if _running() else _look(stamp)
+    now = time.time()
+    if look is not None and look == _shown and 0 <= now - _shown_at < rest_s:
+        return False
+    _shown, _shown_at = look, now
+    # The live activity is kept, so 'Right now' does not fall back to idle every five seconds during a long call.
+    return publish(force=True, activity=current_activity())
 
 
 def drain_pending() -> bool:

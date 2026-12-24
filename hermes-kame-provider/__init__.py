@@ -1,4 +1,8 @@
-"""hermes-kame-provider: Hermes' own provider profiles from this home's plugins, with KAME's client (since 1.9.1.4).
+"""Hermes' own provider profiles from this home's plugins, with KAME's client (since 1.9.1.4).
+
+The same file in two places: ``hermes-kame-api-rotation/kame_home_providers``, which Hermes 1.1 and later load by
+themselves with API Rotation (``provides_model_providers`` in its manifest), and ``hermes-kame-provider``, the
+separate package a Hermes 1.0 still needs. With both, the profile is taken once.
 
 Hermes 1.0 ships Gemini as a plugin installed in every ``$HERMES_HOME`` (``plugins/google``). A profile a home
 plugin registers lives in that home's own layer, which Hermes reads before the process-wide registry, so the
@@ -138,15 +142,18 @@ def take_home_profiles() -> List[str]:
             own, _shared = resolve(name)
             if own is None or own is not profile:      # not from a plugin of this home: the rotation plugin's
                 continue
-            if type(own).__name__.startswith("Kame"):  # already KAME's
-                continue
+            base = type(own)
+            if base.__name__.startswith("Kame"):
+                # KAME's copy from an earlier load: Hermes reloads an updated plugin while it runs, and a profile
+                # the new load does not register goes back to Gemini's own plugin. Take it again, from its class.
+                base = base.__mro__[1]
             if getattr(own, "auth_type", "") not in _ROTATABLE_AUTH:
                 continue
             if (getattr(own, "api_mode", "") or "chat_completions") not in _ROTATABLE_WIRES:
                 continue
             if not dataclasses.is_dataclass(own):
                 continue
-            register_provider(_copy_as(own, _kame_profile_class(type(own))))
+            register_provider(_copy_as(own, _kame_profile_class(base)))
             taken.append(name)
         except Exception:
             logger.debug("kame: left %s with its plugin's own profile", name or "?", exc_info=True)

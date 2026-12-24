@@ -18,7 +18,9 @@ Free, open source, no telemetry. Gemini, OpenAI, OpenRouter, Anthropic, NVIDIA, 
    ```
    GOOGLE_API_KEY=AIza...key1,AIza...key2,AIza...key3
    ```
-3. **Restart Hermes once.** Done. The API Rotation settings page has a step-by-step keys guide and checks each key you add.
+   **Only on Hermes 1.0:** Gemini's keys rotate after you update Hermes to 1.1 or newer, or add a small companion:
+   `hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider`
+3. **Restart Hermes once.** Type `/kame` to see your keys and how many are ready. The API Rotation settings page has a step-by-step keys guide and checks each key you add.
 
 ## Commands
 
@@ -34,7 +36,10 @@ Free, open source, no telemetry. Gemini, OpenAI, OpenRouter, Anthropic, NVIDIA, 
 
 - **Extra requests:** a slow reply may be raced by your next model, and while every key rests one of them is asked
   again after 20 s, 40 s, 80 s, 160 s, then every 5 minutes. Providers do not bill refused requests.
-- **Privacy:** keys stay in Hermes' own files; nothing is sent anywhere but to your provider; no key is ever printed.
+- **Privacy:** keys stay in Hermes' own files; nothing is sent anywhere but to your provider; KAME takes its own keys out of every error it writes or shows.
+- **What your agent is told:** each message carries one line about KAME (keys free, models overloaded, the last reply's
+  time; about 100 tokens, sent to your provider with the message, never a key). `KAME_NO_AGENT_LINE=1` turns it off. The
+  read-only tool `kame_state` has the detail when the agent asks: ask it "how are my keys?" or "which model answered?".
 - **What it writes:** with `/kame-keys add|import`, or a key field holding several keys, one pool row per key in
   `auth.json` through Hermes' pool API (a backup first, last 5 kept); settings as `KAME_*` lines in `.env`; small
   local logs, a status file and per-model health counters in the profile (no key, prompt or text). The Desktop page

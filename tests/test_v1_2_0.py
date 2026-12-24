@@ -88,9 +88,7 @@ class TestTheShelves:
         # 1.8.2.8 (decisions/0028): the choice first, its number under it, and
         # the notice naming the model that answered.
         assert extra[0]["keys"] == [
-            settings.MODEL_SWITCH,
-            settings.FAILOVER_AFTER,
-            settings.REPLY_NOTICE,
+            settings.REPLY_NOTICE,     # 1.9.1.6 (owner point 281): the choice and its number are the list's own switch now
             settings.LIVE_CHAT_LINE,   # 1.9.0.5 (C1): the line in the chat, next to the notice after a reply
             settings.MAX_TOTAL_WAIT,   # 1.8.2.8 (owner): advanced, with the other rarely-wanted one
             settings.NO_MODEL_FALLBACK,
@@ -239,7 +237,7 @@ class TestTheChatCommandAgrees:
         text = menu.MenuCommand().handle("get")
         first_flag = min(text.index(key) for key in settings.ALL_FLAGS)
         first_hatch = min(text.index(key) for key in settings.DISABLE_FLAGS)
-        assert text.index(settings.FAILOVER_AFTER) < first_hatch
+        assert text.index(settings.MAX_TOTAL_WAIT) < first_hatch      # 1.9.1.6: failover_after is on no shelf any more
 
     def test_it_prints_every_setting(self):
         text = menu.MenuCommand().handle("get")

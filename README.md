@@ -1,105 +1,67 @@
 <div align="center">
 
-<img src="assets/kame-cover.png" alt="KAME — free API key rotation for Hermes Agent" width="340" />
+<img src="assets/kame-cover.png" alt="KAME: API key rotation for Hermes Agent" width="340" />
 
-# 🐢⚡ KAME — free API key rotation for Hermes Agent
+# 🐢⚡ KAME: your Hermes keeps answering when a key hits its limit
 
-### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
+### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.5-blue.svg)](CHANGELOG.md)
-[![Hermes](https://img.shields.io/badge/Hermes-0.21.4+-purple.svg)](#verified)
+[![Version](https://img.shields.io/badge/version-1.9.1.6-blue.svg)](CHANGELOG.md)
+[![Hermes](https://img.shields.io/badge/Hermes-0.21.6+-purple.svg)](#verified)
 [![Tests](https://img.shields.io/badge/local_tests-4000%2B_passing-brightgreen.svg)](#verified)
-[![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/pull/146460)
+[![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/hermes-kame-api-rotation.yaml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Kame696/kame-api-rotation-for-hermes?style=social)](https://github.com/Kame696/kame-api-rotation-for-hermes/stargazers)
 
-**Free and open source** · Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA, DeepSeek and any other provider · made by **[KAME](https://github.com/Kame696)**
+**Free · runs inside Hermes · no telemetry** · Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA, DeepSeek and any other provider · made by **[KAME](https://github.com/Kame696)**
 
-**[⚡ Install](#install-fast) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Agent Zero version →](https://github.com/Kame696/kame-api-rotation-for-agent-zero)**
+**[⚡ Install](#install-fast) · [🤖 For your agent](#agents) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Agent Zero version →](https://github.com/Kame696/kame-api-rotation-for-agent-zero)**
 
 </div>
 
 ---
 
-## 🎯 Two jobs in one plugin
-
-Most key rotators only do the first one.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🔁 Rotation — more quota
-All your keys, projects and accounts become **one pool** (14 Gemini projects = 14× the free quota). A `429`, a daily quota or a dead key moves the call to the **next healthy key at once**, and the refused key rests **exactly as long as the provider says**.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Racing — less waiting
-A reply that is **late**, **stops mid-thought** or **goes silent half-way** is sent again to another key or your **next model**. The first to answer is shown, the rest is cut. Extra requests only when a reply is stuck.
-
-</td>
-</tr>
-</table>
-
-Also: 🔀 **your model leads** — every reply starts on the model you picked; your fallback list takes over only when it is busy, spent or slow · 🧠 **reads every error** — 82 providers learned from their own docs · 👀 **you see everything** — which model answered each reply, and how long it took.
-
-<a id="vs"></a>
-## 🆚 KAME vs round-robin
-
-Most key rotators cycle keys in order and retry on a timer. KAME decides from the refusal itself.
-
-| | Round-robin rotator | **KAME** |
-|---|---|---|
-| Which key is next | the next one in the list | **the least-loaded healthy key** (60-second window) |
-| After a 429 | retry on a fixed backoff | **the provider's own `retryDelay` / `Retry-After`, to the second** |
-| Per-minute vs daily quota | same treatment | **told apart** (`quotaId`, reset headers, the pool's own behaviour) |
-| Gemini bare `RESOURCE_EXHAUSTED` | fixed backoff or hammering | **1 → 2 → 4 → 8s … ladder, reset the moment the key answers** |
-| Outage (5xx) | punishes every key | **1s, never escalates** — the key was never at fault |
-| A key spent on one model | benched everywhere | **still used on your other models** |
-| All keys resting | error, turn over | **waits for the first one back, and says so** |
-| Longest a healthy key can be lost | whatever the provider claimed | **1 hour** (`max_hold_seconds`) |
-
 <a id="install-fast"></a>
-## ⚡ Install in 1 minute
+## ⚡ Install in 3 steps
 
-<table>
-<tr>
-<td width="33%" valign="top">
+1. **Install.** In the Hermes app: **Capabilities → Plugins → API Rotation → Install**. That also turns on its page and status bar. (Installed another way? Switch **Desktop** on for it, in Capabilities → Plugins.)
+2. **Add your keys.** Where your provider's key already is, paste all of them, separated by commas: `GOOGLE_API_KEY=key1,key2,key3`.
+3. **Restart Hermes** once. Then type `/kame`: it shows your keys and which ones are ready.
 
-### 1️⃣ Install
+That is all on Hermes 1.1 or newer. Still on Hermes 1.0? For **Gemini**, update Hermes or add [the small companion](#install).
 
-In the Hermes app open **Capabilities -> Plugins** and press **Install** on **API Rotation** (that also turns on its status bar and panel).
+⭐ If KAME saved you a wait, a star helps others find it.
 
-On the command line: `hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-api-rotation`.
+## Before and after
 
-On Hermes 1.0 or newer, to rotate **Gemini** add its small companion: `hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider`.
+| | Hermes alone | With KAME |
+|---|---|---|
+| A slow or silent reply | you wait (a dead stream is dropped after 3 minutes) | your next model or another key is asked too; the first answer is shown |
+| One model of a key is refused | the whole key rests (Anthropic aside) | the key still works on your other models |
+| Every key is resting | your fallback list, then an error | it waits for the first one back, and says so |
+| Adding keys | one variable or one command for each key | one field, separated by commas |
 
-</td>
-<td width="33%" valign="top">
+<sub>Hermes read at its source on 2026-12-24 (1.1.0).</sub>
 
-### 2️⃣ Enable + restart
+## Is it for you?
 
-```bash
-hermes plugins enable hermes-kame-api-rotation
-```
+- ✅ Free keys that hit limits (on Gemini, each project has its own quota).
+- ✅ One key that sometimes stalls: it gets a second try.
+- ✅ Several providers: your model leads, your list follows.
+- ➖ Not needed with one paid key that never hits a limit and no second model.
 
-Then restart Hermes once. (The Install button in the app enables it for you.)
+<a id="agents"></a>
+## 🤖 Made for you, and for your agent
 
-</td>
-<td width="33%" valign="top">
+Your agent is a user of KAME too:
 
-### 3️⃣ Add your keys
+- **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key; `KAME_NO_AGENT_LINE=1` turns it off.
+- **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
+- **You can just ask:** "how are my keys?"
 
-Where your provider's key already is, put **all your keys in that one field, separated by commas**:
+An agent that is setting this up for someone finds the short version in [`llms.txt`](https://github.com/Kame696/kame-api-rotation/blob/main/llms.txt).
 
-`key1,key2,key3`
-
-No command needed (details below the table). Everything else is **automatic**.
-
-</td>
-</tr>
-</table>
+## Details
 
 > **🔑 All your keys in one field, no command**
 >
@@ -109,7 +71,7 @@ No command needed (details below the table). Everything else is **automatic**.
 >
 > ```
 > GOOGLE_API_KEY=AIza...key1,AIza...key2,AIza...key3
-> OPENROUTER_API_KEY=sk-or-...key1,sk-or-...key2
+> NVIDIA_API_KEY=nvapi-...key1,nvapi-...key2
 > ```
 >
 > KAME turns that one line into one pooled key each, by itself. Prefer the chat? `/kame-keys add gemini KEY1,KEY2,KEY3` does the same.
@@ -133,19 +95,21 @@ hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-api-rota
 hermes plugins enable hermes-kame-api-rotation
 ```
 
-API Rotation does the rotation, the commands, the panel and the status-bar chip. On Hermes 1.0 or newer Gemini comes as a plugin of its own, and Hermes lets only another plugin of that kind take its profile through its public names, so Gemini is rotated by the small companion `hermes-kame-provider`:
+API Rotation does the rotation, the commands, the panel and the status-bar chip, for every provider, Gemini too. One install is enough on Hermes 1.1 or newer.
+
+**Only on Hermes 1.0:** there Gemini is a plugin of its own, and Hermes lets only another plugin of that kind take its profile. Update Hermes, or install the small companion `hermes-kame-provider`:
 
 ```bash
 hermes plugins install Kame696/kame-api-rotation-for-hermes/hermes-kame-provider
 ```
 
-Without it every other provider still rotates and Gemini uses Hermes' own client; `/kame` says so with this command. A companion from 1.9.0.4 or older must be updated (`hermes plugins update hermes-kame-provider`). Both folders are also in the release zip.
+Without it every other provider still rotates and Gemini uses Hermes' own client; `/kame` says so with this command. From Hermes 1.1 on, a companion you already have does no harm and can be removed (`hermes plugins remove hermes-kame-provider`). One from 1.9.0.4 or older must be updated or removed. Both folders are also in the release zip.
 
 Then **restart Hermes** once. For the Desktop panel and the status-bar chip, turn on **KAME API Rotation** in Desktop **Settings → Plugins** (the panel ships inside the package at `desktop/plugin.js`; Desktop keeps it off until you say so — [step by step, with a screenshot](#panel)).
 
 | | |
 |---|---|
-| **Needs** | Hermes 0.21.4 or newer, and nothing else — no third-party package |
+| **Needs** | Hermes 0.21.6 or newer, and nothing else — no third-party package |
 | **Works without the Desktop** | yes; rotation is CLI- and gateway-safe, the panel is extra |
 | **Turn it off without uninstalling** | `KAME_ROTATION_DISABLED=1`, or the first switch in the panel |
 <a id="keys"></a>
@@ -177,6 +141,45 @@ Commas, spaces, newlines, semicolons and pipes all separate keys. Keys already p
 
 `add`, `import` and `split` write the new keys to `~/.hermes/auth.json` (Hermes' own credential store). Before each write KAME saves a plaintext copy of the previous file beside it as `auth.json.kame-<timestamp>.bak`, keeping the last 5 — those backups hold your keys in plain text, like `auth.json` itself.
 </details>
+
+## 🎯 Two jobs in one plugin
+
+Most key rotators only do the first one.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔁 Rotation — more quota
+All your keys, projects and accounts become **one pool** (on Gemini each project brings its own free quota). A `429`, a daily quota or a dead key moves the call to the **next healthy key at once**, and the refused key rests **as long as the provider says**, never more than an hour.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Racing — less waiting
+A reply that is **late**, **stops mid-thought** or **goes silent half-way** is sent again to your **next model** or another key. The first to answer is shown, the rest is cut. Extra requests leave only while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late.
+
+</td>
+</tr>
+</table>
+
+Also: 🔀 **your model leads** — a reply starts on the model you picked while it answers well; your fallback list takes over when it is busy, spent or slow · 🧠 **reads every error** — 76 providers learned from their own docs · 👀 **you see everything** — which model answered each reply, and how long it took.
+
+<a id="vs"></a>
+## 🆚 KAME vs round-robin
+
+Most key rotators cycle keys in order and retry on a timer. KAME decides from the refusal itself.
+
+| | Round-robin rotator | **KAME** |
+|---|---|---|
+| Which key is next | the next one in the list | **the least-loaded healthy key** (60-second window) |
+| After a 429 | retry on a fixed backoff | **the provider's own `retryDelay` / `Retry-After`, to the second** |
+| Per-minute vs daily quota | same treatment | **told apart** (`quotaId`, reset headers, the pool's own behaviour) |
+| Gemini bare `RESOURCE_EXHAUSTED` | fixed backoff or hammering | **your next key at once; the refused one rests 30 s, longer only if it keeps refusing** |
+| Outage (5xx) | punishes every key | **1s, never escalates** — the key was never at fault |
+| A key spent on one model | benched everywhere | **still used on your other models** |
+| All keys resting | error, turn over | **waits for the first one back, and says so** |
+| Longest a healthy key can be lost | whatever the provider claimed | **1 hour** (`max_hold_seconds`) |
 <a id="panel"></a>
 
 ### Turn on the panel (optional)
@@ -198,25 +201,31 @@ Rotation works as soon as your keys are in. The Desktop panel and the sidebar en
 popover with the state in one sentence, your models, the last five replies and a button to the full page:
 
 ```
-●  KAME  gemini:gemini-3.8-flash 11/14 4s   openrouter:deepseek/deepseek-v4 3/3
+●  KAME  gemini:gemini-3.8-flash 4/5 4s   openrouter:deepseek/deepseek-v4 3/3
 ```
 
-**The in-chat line** above the Desktop message box while a call waits or is being continued — `⏳ waiting on gemini:gemini-3.8-flash — KAME 13/15 keys healthy`. (CLI, TUI and gateway clients have no plugin channel for it; the chip, `/kame` and `/kame-quota` show the same state.)
+**The in-chat line** above the Desktop message box while a call waits or is being continued — `⏳ waiting on gemini:gemini-3.8-flash — API Rotation 4/5 keys ready`. (CLI, TUI and gateway clients have no plugin channel for it; the chip, `/kame` and `/kame-quota` show the same state.)
 
-**The panel** (`/kame`, or *KAME API Rotation* in the sidebar) — **POOL HEALTH** per provider and model, what each key is doing, every decision and where its number came from:
+**The page** (`/kame`, or *KAME API Rotation* in the sidebar): one ring per model in its provider's colour, one slice per key, in the order your models are asked:
 
-<p align="center"><img src="assets/panel-overview.png" alt="KAME panel — overview with pool health" width="90%" /></p>
+<p align="center"><img src="assets/panel-overview.png" alt="KAME in Hermes, Overview: one ring per model, one slice per key, and the order the models are asked" width="90%" /></p>
+
+<table><tr><td width="38%" valign="top"><img src="assets/panel-menu.png" alt="KAME's small menu in the status bar: models, free keys, fallback switch, presets and the last replies" /></td><td valign="top">
+
+**The small menu**, one click on the status bar: every model with its free keys, the fallback switch, your presets and how long the last replies took.
+
+</td></tr></table>
 
 <details>
-<summary><b>Events — every rotation, and where each wait came from</b></summary>
+<summary><b>Fallback models: your list in order, and presets</b></summary>
 
-<p align="center"><img src="assets/panel-events.png" alt="KAME panel — events" width="90%" /></p>
+<p align="center"><img src="assets/panel-fallback.png" alt="KAME in Hermes, Fallback models: the list in order, one switch, saved presets" width="90%" /></p>
 </details>
 
 <details>
-<summary><b>Settings — three labelled shelves, live, no restart</b></summary>
+<summary><b>Settings: works without touching them, live, no restart</b></summary>
 
-<p align="center"><img src="assets/panel-settings.png" alt="KAME panel — settings" width="90%" /></p>
+<p align="center"><img src="assets/panel-settings.png" alt="KAME in Hermes, Settings" width="90%" /></p>
 </details>
 
 <sub>Rendered from the plugin's own panel code with sample data. Keys appear only as fingerprints, so every screen is safe to share.</sub>
@@ -229,12 +238,12 @@ flowchart TD
     A([🤖 Your agent asks for a reply]) --> B[🔑 Pick the healthiest key<br/>least loaded, not resting]
     B --> C{{📡 What happens?}}
     C -->|✅ first word in time| OK([✨ Reply shown<br/>with the model and the time])
-    C -->|⏱ late| E[🏁 Race a backup key,<br/>then your next model]
+    C -->|⏱ late| E[🏁 Race your next model<br/>or another key]
     E --> OK
-    C -->|❌ 429| G[💤 Rest that key as long<br/>as the provider says]
+    C -->|❌ 429| G[💤 Rest that key as long as the<br/>provider says, 1 hour at most]
     G -.->|next key| B
     C -->|❌ 503 or far too slow| I[🔀 Next model of your list]
-    I --> J([🎯 The next reply starts on<br/>the model you picked again])
+    I --> J([🎯 Your model leads again<br/>when it answers well])
 
     style B fill:#10b981,color:#fff
     style OK fill:#10b981,color:#fff
@@ -247,17 +256,21 @@ flowchart TD
 <table>
 <tr><th>Step</th><th>What KAME does</th></tr>
 <tr><td>🔑 Pick</td><td>The key with the fewest requests in the last 60 s; a key is marked busy the moment it is handed out, so parallel agents spread across keys.</td></tr>
-<tr><td>🏁 Race</td><td>Silent at about 2× the usual first word: a backup key of the same model. The fastest model of your list that is not failing also gets it: at its own usual first word when it is faster than the first model, otherwise at about 3×. A reply that thinks and then goes quiet is asked again; one that stops half-way is continued. First to answer wins.</td></tr>
-<tr><td>💤 Rest</td><td>Exactly as long as the provider says, never more than an hour. A spent key still works on your other models.</td></tr>
-<tr><td>🔀 Fallback</td><td>Your Hermes fallback list (`hermes fallback add`). Only models <b>you</b> listed, never after part of the reply is on screen, for any model a reply starts on (that model, then your main model, then the rest of the list), and every new reply starts on the model you picked.</td></tr>
+<tr><td>🏁 Race</td><td>Silent at about 2× its usual first word: your next model gets the request too (another key of the same model when no other can answer), and a third one if both stay silent. On keys whose provider stated a free daily limit it may leave earlier, to the model or key expected to answer sooner, while the day has requests to spare. A reply that thinks and then goes quiet is asked again; one that stops half-way is continued. First to answer wins.</td></tr>
+<tr><td>💤 Rest</td><td>As long as the provider says, never more than an hour. A spent key still works on your other models.</td></tr>
+<tr><td>🔀 Fallback</td><td>Your Hermes fallback list (`hermes fallback add`). Only models <b>you</b> listed, never after part of the reply is on screen, for any model a reply starts on (that model, then your main model, then the rest of the list), and the model you picked comes back as soon as it answers well.</td></tr>
 </table>
 
 <a id="privacy"></a>
 ## 🔒 Privacy
 
 - **KAME never prints, logs or sends a key.** Screens and files carry fingerprints and counts only.
-- **No telemetry, no network call of its own, no third-party package.**
+- **No telemetry, no third-party package.** The only call of its own: `/kame-keys add` checks each new Gemini key with one request to Google.
 - **It asks Hermes for no special permission** — no tool override, no model override, nothing to grant.
+- **What your agent is told (1.9.1.6).** Each message carries one line about KAME: how many keys are free, which models of your list are overloaded, how
+  long the last reply took. It goes to your provider with the message (about 100 tokens) and never holds a key. `KAME_NO_AGENT_LINE=1` in the environment
+  turns it off; the agent keeps the read-only tool `kame_state`, which also tells which model answered and which tools it used (the tools' names only,
+  kept in memory).
 - Its local logs (`refusals.jsonl`, `calls.jsonl`) hold provider refusals and timings with keys redacted, and each can be switched off.
 
 <a id="faq"></a>
@@ -267,6 +280,26 @@ flowchart TD
 <summary><b>Is it free?</b></summary>
 
 Yes, completely: MIT license, no account, no telemetry, nothing to upsell. You keep paying only your provider, as before — and it works on free tiers such as Gemini's.
+</details>
+
+<details>
+<summary><b>Can you show me a complete setup?</b></summary>
+
+This is the author's own, on Gemini's free tier (models offered in December 2026):
+
+| | Model | Fallback list, in this order |
+|---|---|---|
+| Chat | `gemini-helium` | `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.7-flash` → `gemini-3.6-flash` → `gemini-3.5-flash` |
+| Auxiliary tasks (titles, compression) | `gemini-3.5-flash-lite` | `gemini-3.1-flash-lite` |
+
+Where: the **Fallback** tab of the API Rotation page, one list for each role (`hermes fallback add` edits the chat's). An auxiliary task left on *auto* follows the chat's model: give it the Lite model in Hermes to use the second list.
+
+- **Every model you add brings its own allowance:** Google counts the free daily limit per model. It also counts per project, so two keys of one project share it. AI Studio shows your numbers.
+- **Auxiliary tasks on the Lite models** never spend the allowance of the chat's models.
+- **Want the chat to go on even when all six are used up or busy?** Put the two Lite models at the end of the first list. Their answers are simpler, and a model in both lists has one allowance for the two.
+- **Only two models?** That works too: one as the model, the other alone in its list.
+
+The order is a matter of taste: put the model you like best first.
 </details>
 
 <details>
@@ -280,7 +313,7 @@ The whole carousel runs inside the call on every API-key wire: chat completions 
 <details>
 <summary><b>Why does Gemini say <code>RESOURCE_EXHAUSTED</code> on every key at once?</b></summary>
 
-Gemini's quotas are per Google Cloud project, and a bare `429 RESOURCE_EXHAUSTED` with no `quotaId` and no `retryDelay` often arrives on many keys at the same moment and clears on all of them together — which points at a busy model rather than at your quota. KAME retries those keys on a short 1-2-4-8s ladder instead of benching them, and the first key that answers resets its own ladder.
+Gemini's quotas are per Google Cloud project, and a bare `429 RESOURCE_EXHAUSTED` with no `quotaId` and no `retryDelay` often arrives on many keys at the same moment and clears on all of them together — which points at a busy model rather than at your quota. KAME asks your next key at once and rests the refused one for 30 seconds (up to 64 while it keeps refusing), instead of benching it for the day; an answer clears it.
 </details>
 
 <details>
@@ -292,7 +325,7 @@ Only a confirmed daily quota or an empty balance rests a key that long. A daily 
 <details>
 <summary><b>Does KAME send extra requests to make replies faster?</b></summary>
 
-Only when a reply is stuck. A reply silent for twice its model's usual wait gets one backup on another key (a third if it is still silent). A reply that thinks and then goes quiet is asked at most twice more (another key, or the same key when it is your only one, then your next model). An answer that goes silent half-way costs one continuation. The first that works wins and the others are cut. A subscription login (Anthropic, ChatGPT) is never asked twice. Racing stops by itself when rate limits appear; turn it off with `hedging_disabled`.
+While a reply keeps you waiting, and on free keys sometimes with the reply itself. A reply silent for about twice its model's usual first word is also asked on your next model (another key of the same model when no other can answer), and on a third if it is still silent. On keys whose provider stated a free daily limit the extra request may leave earlier, to the model or key expected to answer sooner, and only while the day has requests to spare; when your model is sometimes very late (one reply in ten), one or two leave together with the reply. A reply that thinks and then goes quiet is asked at most twice more (another key, or the same key when it is your only one, then your next model). An answer that goes silent half-way costs one continuation. The first that works wins and the others are cut. A subscription login (Anthropic, ChatGPT) is never asked twice. Every reply has a ceiling of extra requests; turn them off with `hedging_disabled`.
 </details>
 
 <details>
@@ -316,7 +349,7 @@ Yes: the right wait for each error, stream continuation, the live countdown and 
 <details>
 <summary><b>How is KAME different from LiteLLM or another gateway?</b></summary>
 
-A gateway is a server you run in front of your clients. KAME is a plugin inside the agent: nothing else to start, and it knows the model you picked, your fallback list and the reply already on screen — so it can race a slow reply, which no gateway we searched does. Gateways are ahead on cost tracking and on serving any client. The full comparison is under [More details](#gateways).
+A gateway is a server you run in front of your clients. KAME is a plugin inside the agent: nothing else to start, and it knows the model you picked, your fallback list and the reply already on screen — so it can ask a second model only when the first is late. We found no gateway that does that (searched December 2026; some ask several models at once from the start). Gateways are ahead on cost tracking and on serving any client. The full comparison is under [More details](#gateways).
 </details>
 
 ---
@@ -329,7 +362,7 @@ Optional reading — everything above is all you need. Click a line to open it.
 <details>
 <summary><b>🏎️ How fast? Measured live</b></summary>
 
-On the author's own Gemini free-tier keys (four models of one provider × 14 keys), November 2026:
+On the author's own Gemini free-tier keys (four models of one provider, several keys), November 2026:
 
 | Situation | What happens |
 |---|---|
@@ -354,7 +387,7 @@ sees what only the agent sees — the model you picked, your fallback list, the 
 | | Gateways | **KAME** |
 |---|---|---|
 | Runs inside the agent, nothing else to start | no | **yes** |
-| Tells throttle, daily quota, outage, dead key and no credit apart | partly (cooldowns in LiteLLM and Mirrowel's key proxy) | **yes, 82 providers mapped from their own docs** |
+| Tells throttle, daily quota, outage, dead key and no credit apart | partly (cooldowns in LiteLLM and Mirrowel's key proxy) | **yes, 76 providers mapped from their own docs** |
 | Waits the provider's own retry time | yes in CLIProxyAPI, LiteLLM and new-api | **yes** |
 | Races a second key when the first word is late | none found by a search of their code (Nov 2026) | **yes** |
 | Tokens and cost per key | **yes** | no |
@@ -375,7 +408,7 @@ Every refusal is sized from what the provider actually sent. Decisions are made 
 | The provider says | KAME does |
 |---|---|
 | **429 with a stated wait** (`retryDelay`, `Retry-After`, a reset header or time) | rests that key **exactly that long**, up to the 1-hour ceiling |
-| **Gemini `429 RESOURCE_EXHAUSTED`, no number at all** | rests it **1s, then 2, 4, 8, 16, 32, 64s** on each repeat; back to 1s the moment it answers |
+| **Gemini `429 RESOURCE_EXHAUSTED`, no number at all** | rests it **30 s**, then 32 and 64 s from the sixth refusal in a row; an answer clears it. With `unsized_throttle_rest_seconds` at 0: 1, 2, 4, 8 … 64 s |
 | **Any other throttle with no number** | a short flat rest, **20–30s** — measured: retried within 30s, a refused key answered 0 of 73 times |
 | **A daily quota** (e.g. `PerDay` in `quotaId`) | re-probes in **5 minutes** while other keys still answer; rests **1 hour** once the whole pool has been silent for 20 minutes |
 | **An account-wide limit** (a subscription cap) | benches that credential on **every model** of the provider, up to the ceiling |
@@ -401,12 +434,12 @@ Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ K
 |---|---|---|
 | `max_hold_seconds` | `3600` | No key sits out longer than this, whatever caused the hold |
 | `max_total_wait_seconds` | unset | *Give up after* (advanced). Unset: a chat waits for as long as it takes, and a cron run stops after 300 s with the provider's refusal. Set it to `0` for no bound anywhere, or to a number to bound both |
-| `unsized_throttle_backoff` | on | The 1-2-4-8s ladder for Gemini's bare `RESOURCE_EXHAUSTED` |
-| `unsized_backoff_max_seconds` | `64` | Where that ladder stops growing |
+| `unsized_throttle_backoff` | on | A key that keeps answering Gemini's bare `RESOURCE_EXHAUSTED` rests longer than the usual 30 s |
+| `unsized_backoff_max_seconds` | `64` | The longest of those rests, in seconds |
 | `unsized_throttle_rest_seconds` | `30` | Rest after any other throttle that names no wait |
 | `daily_quota_cooldown_seconds` | `3600` | Rest once a daily quota is confirmed by a silent pool |
-| `model_switch` | `auto` | *Fallback*. With a fallback list in Hermes, one pool with your best model first: your next model is asked at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned). The first to answer is shown; every reply starts on your best model again. `timed` ("Set time") works as `auto` since 1.9.0.7, except a time of 0, which turns switching off as `never`; `never` waits for your keys |
-| `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on the model you picked, as `never`. Any other number works as `auto` |
+| `model_switch` | `auto` | *Fallback*. With a fallback list in Hermes, one pool with your best model first: your next model is asked at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned). The first to answer is shown; the next reply starts on your best model again while it answers well. `never` waits for your keys. On screen it is the on/off switch of your list; an older `timed` still loads and works as `auto` |
+| `failover_after_seconds` | `60` | No longer used and on no screen. Kept for an older configuration with `model_switch: timed`, where `0` still turns fallback off |
 | `reply_notice` | `always` | After each reply, a Desktop notice naming the model and its time; `switches` only when a fallback model answered; `never` |
 | `never_fall_back_to_another_model` | off | On: ignore your Hermes fallback list and always wait for your keys |
 | `share_pool_health` | on | Several Hermes profiles with the same keys share one health file |
@@ -414,7 +447,7 @@ Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ K
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model; `timed` uses the number below; `off` |
 | `stream_silence_timeout_seconds` | `0` | With `first_token_wait: timed`: seconds a key may stay silent |
 | `hedging_disabled` | off | Stop every request beside a reply, everywhere (chat and background calls): one request at a time, as "Save requests" |
-| `hedge_mode` | `adaptive` | "Save requests (one at a time)" — off (`adaptive`, the default): a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit) another model of your list is asked with the request; on (`off`): one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)" — off (`adaptive`, the default): a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit), when your model is sometimes very late and the day has requests to spare, one or two requests to your list leave with the reply; on (`off`): one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent |
 | `hedge_budget_pct` | `10` | Not read since 1.9.0.7 (when a reply is late is learned from each model's own first words); kept so an older configuration still loads |
 | `hedge_max_legs` | `3` | 1 = no request beside a reply, 2 = one, 3 = a reply still silent may ask a third (your next models first) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst |
@@ -541,7 +574,7 @@ The panel explains every one of them in full, with its environment variable.
 | The owner's case, end to end | a model answering 503 "overloaded" on two keys hands the call to the next model of the list after those two requests, not after the whole pool; without a list the keys keep rotating one at a time |
 | Host assumptions | Hermes still reads the hand-over's `reset_at` as the cooldown and its retry backoff never does (4/4) |
 | Expected-decision gate (real recorded traffic) | family agreement 99.76 %, unchanged |
-| Live on the author's base profile, real Gemini free-tier keys, 4 fallback models × 14 keys (2026-10-18) | healthy first model: every reply on it, first word 2–4 s; first model out of quota: handed over in 0.2–0.3 s, reply in 6–7 s, and the next reply after it is back is its own again; first model slow (gemini-3.8-flash 1 m 46 s – 2 m 18 s for one word on every key, the next one 14–47 s): median reply **2.6 s** over 8 messages (7 of 8 at 2.2–2.8 s), was 46–120 s; a 503 "overloaded" storm: handed over in 6.3 s, answered at 8.3 s (1.8.2.7 never moved); no "⚠️ Model fallback" line in any reply |
+| Live on the author's base profile, real Gemini free-tier keys, 4 fallback models, several keys (2026-10-18) | healthy first model: every reply on it, first word 2–4 s; first model out of quota: handed over in 0.2–0.3 s, reply in 6–7 s, and the next reply after it is back is its own again; first model slow (gemini-3.8-flash 1 m 46 s – 2 m 18 s for one word on every key, the next one 14–47 s): median reply **2.6 s** over 8 messages (7 of 8 at 2.2–2.8 s), was 46–120 s; a 503 "overloaded" storm: handed over in 6.3 s, answered at 8.3 s (1.8.2.7 never moved); no "⚠️ Model fallback" line in any reply |
 
 **1.8.2.7** (2026-10-17):
 
@@ -549,19 +582,19 @@ The panel explains every one of them in full, with its environment variable.
 |---|---|
 | Plugin suite | **3,196 passing**, 0 failing |
 | Provider answer keys | 82 providers, 774 documented error shapes; regression floors in the suite |
-| Fallback list, live (Gemini 3.8 → 3.7 → 3.6 → 3.5 → 3, 14 keys each, real keys) | one spent model: switched in 0.2 s; four spent: all skipped in 0.2 s, the fifth answered; keys back: the first model answered again |
+| Fallback list, live (Gemini 3.8 → 3.7 → 3.6 → 3.5 → 3, several real keys each) | one spent model: switched in 0.2 s; four spent: all skipped in 0.2 s, the fifth answered; keys back: the first model answered again |
 | Dry pool, real refusal timings | first turn 58 → 27 s, hourly re-check 59 → 13 s, every next turn one request |
 | Two independent adversarial reviews | every finding fixed and pinned by a test |
 | Installed copies | four Hermes profiles, same build fingerprint, `live_daily` 13/13 on each |
 
-**1.8.2.5** (2026-10-12), see [BUILD-1.8.2.5-CONTRACT.md](BUILD-1.8.2.5-CONTRACT.md):
+**1.8.2.5** (2026-10-12):
 
 | Check | Result |
 |---|---|
 | Plugin suite | **3,067 passing** (the two load-sensitive gate tests pass alone) |
 | Stream race tests | 27, real threads, incl. the Anthropic Messages wire; stable over repeated runs |
 | Concurrency stress | 1,080 streamed calls on 12 threads with slow, empty, 429, 503 and cut replies: no internal error, no thread left behind |
-| Real keys, Gemini (14 keys) | alternating raced / unraced replies: worst first word 7.4 s vs 33.0 s (forced triggers), 16.5 s vs 27.1 s (learned) |
+| Real keys, Gemini (several keys) | alternating raced / unraced replies: worst first word 7.4 s vs 33.0 s (forced triggers), 16.5 s vs 27.1 s (learned) |
 | Real keys, NVIDIA (2 keys) | thinking replies are not raced; no slowdown |
 | Installed copies | three Hermes profiles, same build fingerprint, `live_daily` 13/13 on each |
 
@@ -599,7 +632,12 @@ evidence above still describes what runs.
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.5</b></summary>
+<summary><b>📣 What's new in 1.9.1.6</b></summary>
+
+**1.9.1.6 — The agent knows its keys:** ask it "how are my keys?" and it answers from KAME itself (a short line with each message and the read-only
+tool `kame_state`). KAME reads in the provider's own words whether a limit closes one model, a key's free models or the whole key. With one key or one model a
+reply no longer ends on a refusal that another model, or one more try, can answer (a model outside your plan, a busy host behind OpenRouter). A tool call that freezes no longer
+holds the reply, a burst sends fewer wasted requests, and KAME writes almost nothing while nobody talks.
 
 **1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit,
 a silent reply also asks other models of your list, or other keys, as long as the day has requests to spare; the first
@@ -671,7 +709,7 @@ KAME, and the reply keeps moving.
   quota; it never waits for a busy or spent list. Vision and memory may use your chat's models only while those
   have half of their day left.
 - **The panel says what blocks a waiting reply** (the identical-request lock, every model busy, the day spent,
-  every key resting), under the settings buttons, and whether Clear pool helps. Clear pool also forgets rests and
+  every key resting), under the Maintenance buttons, and whether Clear pool helps. Clear pool also forgets rests and
   busy marks, never the lock or the day's quota.
 - **The live line names the model answering and why it moved there:** overloaded, locked, out of today's quota,
   asked beside the reply, or your main model is slower right now.
@@ -964,7 +1002,7 @@ bad hours: fewer wasted requests, shorter waits behind silent models, a quieter 
   four spent models skipped in 0.2 s, the fifth answered.
 - **Fast when quota runs dry.** When keys start refusing for a spent daily quota, KAME asks
   4, then 8, then 16 keys at once instead of one by one: the hourly re-check of a spent
-  14-key pool went from ~59 s to ~13 s on real refusal timings.
+  pool of many keys went from ~59 s to ~13 s on real refusal timings.
 - **Honest timeouts.** A timeout says nothing about the key: no punishment, one quick
   rotation, then Hermes decides.
 - **A panel anyone can read**, and one that no longer goes blank: four settings on show,
@@ -1005,6 +1043,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; a frozen tool call gives way after 6 s; fewer wasted copies in a burst; almost no writing at rest |
 | **1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; an answer cut by an overload goes on at once |
 | **1.9.1.4** | Public names only, Events errors (shipped in 1.9.1.5) | Gemini rotated on Hermes 1.0+ by the companion `hermes-kame-provider` through Hermes' public provider functions (no private names, for the plugin catalog); a yellow Events row opens only when the provider said something; Aux in the mini menu lists the background jobs' last replies |
 | **1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; names saved without `:global`; a shorter mini menu with an Events link; the ring marks the model really asked |

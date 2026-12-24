@@ -43,6 +43,7 @@ assumed about which one works today: both are measured, every run.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import sys
 import uuid
@@ -245,6 +246,10 @@ def main() -> int:
     # are removed afterwards, one at a time, and a locked one is reported
     # instead of aborting the deploy that already succeeded.
     shutil.copytree(SOURCE, target, ignore=IGNORE, dirs_exist_ok=True)
+    # OneDrive marks a new folder read-only and copytree carries the mark: Hermes could not remove such a folder when the
+    # user uninstalls or updates the plugin (2026-12-24, seen on a scratch home).
+    for folder in (target, *(path for path in target.rglob("*") if path.is_dir())):
+        os.chmod(folder, 0o777)
 
     wanted = {
         path.relative_to(SOURCE).as_posix()

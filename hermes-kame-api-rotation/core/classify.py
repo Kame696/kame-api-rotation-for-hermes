@@ -391,6 +391,8 @@ def structured_error_values(
                 # normalised type is ``unmapped``.
                 take(code, metadata.get("provider_code"))
                 take(family, metadata.get("error_type"))
+                # OpenRouter's own reason for a refusal of its own (1.9.1.6).
+                take(reason, metadata.get("reason"))
             # ``google.rpc.ErrorInfo.reason`` — ``API_KEY_INVALID``,
             # ``RATE_LIMIT_EXCEEDED``, ``SERVICE_DISABLED``.
             details = inner.get("details")
@@ -526,6 +528,11 @@ def _matches(patterns, *texts: str) -> bool:
     if not haystack:
         return False
     return any(pattern.search(haystack) for pattern in patterns)
+
+
+def _names_a_limit(status: Any, by_a_field: bool, *texts: str) -> bool:
+    """The refusal is about a counter: its status, a field on a 402 (1.9.1.6, OpenRouter's in-flight budget) or its words."""
+    return status in _RATE_LIMIT_STATUSES or (status == 402 and by_a_field) or _matches(_QUOTA_PATTERNS, *texts)
 
 
 def _names_a_wait(
@@ -1251,10 +1258,7 @@ def classify(
     if status in _SERVER_STATUSES or (busy_prose and not contradicted):
         return None
 
-    if not (
-        status in _RATE_LIMIT_STATUSES
-        or _matches(_QUOTA_PATTERNS, message, body_text)
-    ):
+    if not _names_a_limit(status, catalog_throttle, message, body_text):
         return None
 
     decision: ResetDecision = compute_reset_at(

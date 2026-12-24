@@ -346,6 +346,8 @@ async function loadPlugin() {
     .replaceAll("from '@hermes/plugin-sdk'", "from './sdk.mjs'")
     .replace("from 'react/jsx-runtime'", "from './jsx.mjs'")
     .replace("from 'react'", "from './react.mjs'")
+    // a chip's id is made once in the app; here each draw is a first draw, so `--chip-open` needs the same id every time
+    .replace('`${kind}-${++chipSerial}`', 'kind')
 
   fs.writeFileSync(path.join(dir, 'plugin.mjs'), source)
   fs.writeFileSync(

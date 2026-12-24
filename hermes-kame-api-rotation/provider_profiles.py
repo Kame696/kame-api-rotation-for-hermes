@@ -26,6 +26,8 @@ replace it (Hermes' documented "User overrides", last writer wins), so the compa
 back: Hermes imports it right after ``google`` and it registers KAME's copy with the same client code as here.
 1.9.0.9 to 1.9.1.3 did it from this package through two private Hermes names, which the catalog does not allow.
 Without the companion such a profile is not rotated and ``/kame`` says so (:func:`not_rotated_notice`).
+1.9.1.6: the same code travels inside this plugin (``kame_home_providers``) and Hermes 1.1 and later load it with it
+(``provides_model_providers``): one install. Only a Hermes 1.0 still needs the separate companion.
 """
 
 from __future__ import annotations
@@ -197,10 +199,10 @@ def install() -> List[str]:
             if source not in ("bundled", "user"):
                 continue
             if type(profile).__name__.startswith("Kame"):
-                # Already KAME's: from this package (a second home's), or, for a home plugin's profile, from
-                # the companion hermes-kame-provider, which takes it inside Hermes' scan of this home.
+                # Already KAME's: from this package (a second home's), or, for a home plugin's profile, from the
+                # package that takes it inside Hermes' scan of this home (kame_home_providers or the companion).
                 if source == "user":
-                    if not provider_installed():
+                    if not (_from_inside(profile) or provider_installed()):
                         # A companion from 1.9.0.4 or older: its profile does not rotate (old_provider_notice).
                         _note_status("not_rotated", name)
                         continue
@@ -294,6 +296,12 @@ def _provider_version() -> Optional[tuple]:
         return None
 
 
+def _from_inside(profile: Any) -> bool:
+    """Whether a package that takes home plugins' profiles made this one: ``kame_home_providers``, which Hermes 1.1
+    loads from inside this plugin, or a companion from 1.9.1.4 on (an older one has no ``take_home_profiles``)."""
+    return hasattr(sys.modules.get(type(profile).__module__), "take_home_profiles")
+
+
 def provider_installed() -> bool:
     """Whether a companion that takes home plugins' profiles (1.9.1.4 or later) is installed in this home."""
     version = _provider_version()
@@ -326,8 +334,8 @@ def not_rotated_notice() -> str:
                 "until Hermes restarts")
     if old_provider_present():
         return ""  # old_provider_notice already says it, with the command
-    return (f"{which} comes from a plugin in this Hermes home: its keys are NOT rotated until the companion "
-            f"hermes-kame-provider is installed (`{PROVIDER_INSTALL}`, then restart Hermes)")
+    return (f"{which} comes from a plugin in this Hermes home: its keys are NOT rotated until you update Hermes to 1.1 "
+            f"or newer, or install the companion hermes-kame-provider (`{PROVIDER_INSTALL}`), then restart Hermes")
 
 
 def problems() -> List[str]:

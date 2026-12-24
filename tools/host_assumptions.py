@@ -332,9 +332,18 @@ def pre_llm_call_is_a_valid_hook_with_a_session_id(_=None):
     ]), True
 
 
+def post_tool_call_names_the_tool(_=None):
+    """1.9.1.6: the hook ``self_view.tool_used`` reads: the tool's name, and the ids it falls back to."""
+    return all([
+        _source_has("hermes_cli/plugins.py", r"VALID_HOOKS.*?\"post_tool_call\""),
+        any(_source_has(where, r'"post_tool_call", tool_name=function_name') for where in
+            ("tools/calls.py", "model_tools.py")),      # Hermes moved it between two builds of 2026-12-22
+    ]), True
+
+
 def the_stream_stale_timeout_is_180_seconds_and_kames_keepalive_is_far_inside_it(_=None):
     """KEEPALIVE_S must stay well under the host's silence watchdog."""
-    found = _source_has("agent/chat_completion_helpers.py", r'env_float\("HERMES_STREAM_STALE_TIMEOUT", 180\.0\)')
+    found = _source_has("agent/chat_completion_helpers.py", r'env_float\("HERMES_STREAM_STALE_TIMEOUT", (?:get_provider_default_stale_timeout\(provider\) or )?180\.0\)')
     try:
         text = (Path(__file__).resolve().parents[1] / "hermes-kame-api-rotation" / "core" / "walk.py").read_text(
             encoding="utf-8")
@@ -380,6 +389,8 @@ def the_plugin_registers_the_four_it_should(
         # resets (``transport._Spinner``, drawn through notify_turn_status).
         "on_session_reset",
         "post_api_request",
+        # 1.9.1.6: the name of the tool a step used, for "which model did what" (``self_view.tool_used``).
+        "post_tool_call",
         # 1.9.0.6 (decisions/0037 C2): a turn start resets the count of Hermes' model switches.
         "pre_llm_call",
         # 1.9.0.7 (H12 V1): the language of Hermes' own transcription.
@@ -1107,7 +1118,10 @@ def hermes_asks_the_profile_for_the_main_client_first(text=None):
     # (PR #160201). What KAME rests on is unchanged: the profile's client is returned before the
     # built-in ladder. So the Gemini branch, when it still exists, must come after the seam, and the
     # seam must return the profile's client at once.
-    returns = seam != -1 and "return provider_client" in joined[seam:seam + 400]
+    # 1.9.1.6: Hermes 1.1.0 hands the same client back through `install_llm_response_hook` (it adds a header listener to
+    # the client's own httpx client when it has one, and returns the client itself).
+    after = joined[seam:seam + 600] if seam != -1 else ""
+    returns = "return provider_client" in after or "return install_llm_response_hook(provider_client)" in after
     return bool(asks and seam != -1 and returns and (gemini == -1 or seam < gemini)), True
 
 
@@ -1147,6 +1161,27 @@ def a_home_plugin_after_google_replaces_its_profile_publicly(text=None):
                 and "for child in sorted(installed_dir.iterdir()):" in joined
                 and "if _declares_model_provider_kind(child):" in joined
                 and "return layer.registry.get(canonical) or _REGISTRY.get(canonical)" in joined), True
+
+
+def a_plugin_carries_its_own_provider_package(text=None):
+    """1.9.1.6: Hermes 1.1.0 loads the packages a plugin names in ``provides_model_providers`` in the same scan, in the
+    plugin's place by name (after ``google``), while the plugin is on. A Hermes 1.0 has no such field and passes: there
+    the separate companion does it."""
+    joined = _text_of(text)
+    if "provides_model_providers" not in joined:
+        return True, True
+    return bool("for companion in _companion_packages(layer, child):" in joined
+                and '_scan_package(layer, companion, f"{child.name}/{companion.name}", key, live, incomplete)' in joined
+                and "return [plugin_dir / name for name in manifest.provides_model_providers]" in joined), True
+
+
+def the_guess_of_the_next_message_is_known_by_its_question(text=None):
+    """1.9.1.6 (failure 0050): Hermes' guess of the next message carries no auxiliary marker; KAME knows it by the
+    constant ``PROMPT``, sent as the last user message (``core.events.host_guess_task``). A Hermes without it passes."""
+    joined = _text_of(text)
+    if "ask_text_only(" not in joined:
+        return True, True
+    return bool("\nPROMPT = (" in joined and "answer = ask_text_only(capture, PROMPT, " in joined), True
 
 
 def the_success_hook_still_carries_the_two_counts_1819(text=None):
@@ -1229,7 +1264,8 @@ def the_reset_can_bind_this_profiles_secret_scope(text=None):
     lines = text if text is not None else read("agent/secret_scope.py")
     body = "\n".join(lines)
     for needed in ("class UnscopedSecretError", "def build_profile_secret_scope(hermes_home",
-                   "def set_secret_scope(secrets", "profile_home", "def reset_secret_scope(token"):
+                   "def set_secret_scope(secrets", "profile_home", "def reset_secret_scope(token",
+                   "def get_secret(name"):          # 1.9.1.6: a list model's key (facade.profile_secret)
         if needed not in body:
             return f"agent/secret_scope.py lost {needed!r}", True
     control = (Path(__file__).resolve().parents[1] / "hermes-kame-api-rotation/control.py").read_text(encoding="utf-8")
@@ -1350,6 +1386,8 @@ CHECKS = (
     ("providers/__init__.py", "a home provider plugin replaces the bundled profile in that home", a_home_provider_plugin_replaces_the_bundled_one),
     # 1.9.1.4 (Hermes 1.0): Gemini is a home plugin; the companion replaces it in that home through public names only.
     ("providers/__init__.py", "a home plugin after google replaces its profile through public names", a_home_plugin_after_google_replaces_its_profile_publicly),
+    ("providers/__init__.py", "a plugin's own provider package is loaded with it (Hermes 1.1)", a_plugin_carries_its_own_provider_package),
+    ("agent/prompt_suggestion.py", "the guess of the next message is known by its question (1.9.1.6)", the_guess_of_the_next_message_is_known_by_its_question),
     ("agent/turn_response_intake.py", "the success hook still carries the two counts (1.8.1.9)", the_success_hook_still_carries_the_two_counts_1819),
     # 1.8.2.9. A stopped background job: its error shape and its budget.
     ("agent/auxiliary_client.py", "a stopped background job still moves down the user's list", a_stopped_background_job_still_moves_down_the_users_list),
@@ -1390,7 +1428,7 @@ def main() -> int:
     for label, probe in (
         ("every API-side hook the host offers is accounted for", every_api_hook_the_host_offers_is_accounted_for),
         ("KAME needs no capability the host could deny", kame_needs_no_capability_the_host_could_deny),
-        ("and KAME registers exactly the three it should", the_plugin_registers_the_four_it_should),
+        ("and KAME registers exactly the hooks it should", the_plugin_registers_the_four_it_should),
         ("KAME writes no host stream variable outside one scoped exception", kame_never_writes_the_hosts_stream_variables),
         ("Desktop would actually show KAME's status line", the_desktop_shows_only_a_wait_notice_that_opens_the_right_way),
         # v1.1.0. The four facts the Desktop half and the Gemini repair rest on.
@@ -1415,6 +1453,7 @@ def main() -> int:
         # the switch room) and the private session reader are gone with them.
         ("a delegated child still never writes HERMES_SESSION_ID to os.environ", a_delegated_child_never_writes_the_process_environment),
         ("pre_llm_call is still a valid hook, fired with session_id", pre_llm_call_is_a_valid_hook_with_a_session_id),
+        ("post_tool_call names the tool a step used", post_tool_call_names_the_tool),
         # 1.9.0.7 (H14): the walk inside KAME's own call
         ("an inline non-stream call returns a response completed after the stale timer", the_inline_call_returns_a_response_completed_after_the_stale_timer),
         ("the inline path pins the read timeout to the stale budget", the_inline_path_pins_the_read_timeout_to_the_stale_budget),

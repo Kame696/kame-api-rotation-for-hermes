@@ -37,13 +37,14 @@ def test_the_fallback_tab_reads_as_agent_zeros():
     # (audit/2026-12-07-ui-review-mockups/hermes.png): preset at the top, one line per setting, the list once.
     cards = SOURCE.split("function settingCards(", 1)[1].split("\nfunction ", 1)[0]
     assert "h(LanesEditor" not in cards, "the lists are no longer inside the settings card"
-    assert "action: h(PresetBar" in cards and "cards.push(...fallbackListsCards())" in cards
+    # Owner points 276 and 279 (2026-12-24): the presets are a card of their own, below the list they save.
+    assert cards.index("...fallbackListsCards()") < cards.index("h(PresetsCard,")
     assert "Advanced (${folded}) ▸" in cards
     lists = SOURCE.split("function fallbackListsCards(", 1)[1].split("\nfunction ", 1)[0]
     assert "Card({ key: 'fallback-models' }, h(LanesEditor" in lists
     editor = SOURCE.split("function LanesEditor(", 1)[1].split("\nfunction ", 1)[0]
     assert "segment('main', 'Main model'," in editor and "segment('auxiliary', 'Auxiliary models'," in editor
-    assert editor.index("'lane-switch'") < editor.index("'Fallback for this list'") < editor.index("kame-lane-main")
+    assert editor.index("'lane-switch'") < editor.index("            'Fallback',\n") < editor.index("kame-lane-main")
 
 
 def test_the_overview_card_says_lanes_once():

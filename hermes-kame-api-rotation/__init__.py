@@ -424,7 +424,7 @@ def _on_post_api_request(
 def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
     """1.9.0.6 (decisions/0037 C2): a turn starts - Hermes' count of model switches for it starts at 0, so does
     KAME's (``core.switch_budget``). 1.9.0.7 (H7): the budget has one process-wide key ``""``, reset only when idle
-    120 s. Returns ``None``: it must inject no context into the turn."""
+    120 s. 1.9.1.6 (owner, 2026-12-21): returns the agent's line about KAME (``self_view``), ``None`` with nothing to say."""
     try:
         from .core import switch_budget
 
@@ -439,7 +439,9 @@ def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
         provider_profiles.ensure()
     except Exception:  # pragma: no cover - never touches a turn
         logger.debug("%s: could not re-check the home provider profiles", PLUGIN_NAME, exc_info=True)
-    return None
+    from . import self_view
+
+    return self_view.message_started()
 
 
 #: The ``ctx`` this namespace registered with, so a second ``register()`` on the
@@ -648,6 +650,9 @@ def register(ctx) -> None:
     except Exception:
         logger.warning("%s: /kame unavailable, rotation still active",
                        PLUGIN_NAME, exc_info=True)
+    from . import self_view
+
+    self_view.register_tool(ctx)       # 1.9.1.6: the agent's own read-only look at KAME
 
     # The Desktop half ships at desktop/plugin.js, Hermes' own unified-package
     # door; nothing is copied anywhere. The user turns the panel on in
@@ -687,6 +692,9 @@ def _install_journal(ctx) -> Any:
 #: prove the file is not stale and follow the pool, so one thread does both.
 _CONTROL_TICK_S = 1.0
 _SNAPSHOT_TICK_S = 5.0
+#: 1.9.1.6: at rest, with nothing new to show, the snapshot is written this often instead (``state.beat``). It stays
+#: under every reader's "that Hermes stopped" (75 s in the panel, 120 s here): tests/test_1_9_1_6_light.py.
+_REST_WRITE_S = 45.0
 #: 1.8.2.9: after writing a note left by a call, the heartbeat waits this long before the next
 #: one, so a burst of decisions inside one reply becomes one write, not ten.
 _PUBLISH_GAP_S = 0.2
@@ -788,9 +796,7 @@ def _start_state_heartbeat() -> None:
                     continue
                 last_snapshot = now
                 try:
-                    # The live activity is kept, so 'Right now' does not fall back to idle
-                    # every five seconds during a long call.
-                    state.publish(force=True, activity=state.current_activity())
+                    state.beat(_REST_WRITE_S, env_stamp)
                 except Exception:  # pragma: no cover - a daemon that cannot die
                     logger.debug("%s: snapshot heartbeat failed", PLUGIN_NAME, exc_info=True)
         finally:

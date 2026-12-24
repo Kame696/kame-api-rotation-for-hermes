@@ -17,7 +17,7 @@ def _first(cs, ldg, cands, stats=S):
 def test_the_kinds_are_the_shared_strings():
     assert D.KINDS == ("day_spent", "minute_spent", "model_busy", "identical_lock", "dead_connection",
                        "cache_refused", "too_big", "model_missing", "request_fault", "credential", "billing",
-                       "empty", "user_stop")
+                       "empty", "broken_answer", "user_stop")
     assert D.ROLES == ("lead", "leg", "probe", "retry", "fan")      # "fan" since 1.9.1.5 (decisions/0011)
 
 

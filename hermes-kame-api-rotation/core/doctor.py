@@ -51,13 +51,13 @@ EXPECTED_RESTS = (
     # successes. See core.carousel.UNSIZED_THROTTLE_REST_S for the full
     # measurement and the correction, and settings.UNSIZED_THROTTLE_REST
     # (KAME_UNSIZED_REST) for the dial that lets 30s be tried against 0.
-    # 1.8.1.0: the "none" case is now an experiment on by default — 1s, then
-    # 2, 4, 8 ... per consecutive refusal on the same key and model, bounded
-    # by max_hold_seconds — instead of the flat 30s. ``unsized_throttle_
-    # backoff`` off (KAME_UNSIZED_BACKOFF=0) puts the flat 30s back. The
+    # 1.8.1.0: the "none" case doubles per consecutive refusal on the same key
+    # and model (1, 2, 4, 8 ... s), bounded by max_hold_seconds. Since 1.9.0.7
+    # the rest above is a floor under it, so by default it shows from the sixth
+    # refusal in a row. ``unsized_throttle_backoff`` off: it never grows. The
     # numeric column stays ``None`` because the number depends on the streak
     # and on whether the provider named one, not on the kind alone.
-    ("per_minute", None, "the provider's own retry hint, or 30s when it gives none; a bare RESOURCE_EXHAUSTED instead doubles 1s..64s per repeat (off = flat 30s)"),
+    ("per_minute", None, "the provider's own retry hint, or 30s when it gives none; a bare RESOURCE_EXHAUSTED doubles past it, to 32 and 64s, from the sixth in a row (off = flat 30s)"),
     ("rate_limit", None, "same as per_minute — the modern classifier's name for it"),
     ("other", 20.0, "nothing recognised the refusal"),
     ("auth", 20.0, "a bare 401: offered last, and out after 3 in a row"),

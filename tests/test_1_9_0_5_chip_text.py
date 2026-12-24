@@ -33,7 +33,7 @@ def test_the_chip_shows_the_sentence_and_the_tooltip_carries_it_whole():
 
 def test_the_keys_help_is_three_lines_and_the_panel_still_takes_no_key():
     source = PAGE.read_text(encoding="utf-8")
-    block = source[source.index("function KeysHowTo()"):source.index("function FallbackList")]
+    block = source[source.index("function KeysHowTo()"):source.index("// -- 1.9.0.9 (decisions/0009, RULES P17): one lane per role")]
     assert block.count("line(") == 3
     assert "Paste all your keys, separated by commas" in block
     assert "/kame-keys add <provider> KEY1,KEY2" in block

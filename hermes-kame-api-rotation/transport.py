@@ -41,7 +41,7 @@ from collections import OrderedDict, deque
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from . import chat_line, host_text, recorder, runtime, settings, timings, wires
+from . import chat_line, host_text, recorder, runtime, self_view, settings, timings, wires
 from .core import aux_budget, evidence, kinds, model_missing, multikey, provider_quirks, stitch, switch_budget, vocabulary
 from .core.storm import StormFilter, Verdict as StormVerdict
 from .core.events import EVENTS
@@ -367,29 +367,24 @@ def _key_of(entry: Any) -> str:
 _PROMPT_FIELDS = ("messages", "system", "input", "contents", "prompt")
 
 
-def _estimate_prompt_tokens(request: Any) -> int:
-    """About how many tokens the prompt carries — four characters to a token.
+def _prompt_size(request: Any) -> Tuple[int, int]:
+    """About how many tokens the prompt takes of a model's window, and its weight with each picture whole (a request
+    beside the reply uploads the pictures too): the core's ``prompt_size`` over every wire's prompt fields.
 
     1.8.2.3 passed ``len(request) // 4``. ``request`` is the kwargs *dict*,
     so that was the number of keyword arguments over four — zero or one for
     every call — and the hedging guard against doubling a huge prompt never
-    fired. This walks every string inside the prompt fields instead. An
-    inline image counts by its encoded size, which is right: a backup leg
-    re-sends the image too.
+    fired. Until 1.9.1.6 a picture counted by its encoded size in both.
     """
     if not isinstance(request, dict):
-        return 0
-    chars = 0
-    stack: List[Any] = [request.get(name) for name in _PROMPT_FIELDS]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            chars += len(item)
-        elif isinstance(item, dict):
-            stack.extend(item.values())
-        elif isinstance(item, (list, tuple)):
-            stack.extend(item)
-    return chars // 4
+        return 0, 0
+    from .core import decide as _decide
+    return _decide.prompt_size(*[request.get(name) for name in _PROMPT_FIELDS])
+
+
+def _estimate_prompt_tokens(request: Any) -> int:
+    """The tokens of ``_prompt_size``."""
+    return _prompt_size(request)[0]
 
 
 def counted_as(entry: Any, key: str) -> str:
@@ -534,6 +529,13 @@ STATUS_OPENERS = ("waiting on", "no output", "no response", "model returned")
 #: A structured code or type that names a moderation refusal (1.8.1.4). Field
 #: values only -- prose such as "blocked by" also names ordinary key denials.
 _CONTENT_POLICY_FIELD = re.compile(r"content[\s_-]*(?:policy|filter)", re.I)
+
+
+def _names_the_request(structured: Any) -> bool:
+    """A structured field that certainly names the REQUEST as the fault (the catalog's TERMINAL rows)."""
+    from .core import catalog
+    reading = catalog.look_up(*structured)
+    return reading is not None and reading.family == catalog.TERMINAL and bool(getattr(reading, "certain", False))
 
 
 _STATUS_GATE = re.compile(
@@ -688,6 +690,18 @@ def _publish(binding: Any, activity: Optional[Dict[str, Any]] = None) -> None:
         state.request_publish(binding, activity=activity)
     except Exception:  # pragma: no cover - a readout must not be able to throw
         logger.debug("kame: could not publish the desktop snapshot", exc_info=True)
+
+
+def _show(binding: Any, call: Any, activity: Optional[Dict[str, Any]]) -> None:
+    """``_publish`` for ``call``. 1.9.1.6: a background job leaves the line of the reply it runs beside alone. Hermes names
+    a new chat while its first reply is awaited, and the end of that job cleared the line: the page said "Ready"."""
+    if getattr(call, "channel", "main") == "secondary":
+        from . import state
+
+        if state.reply_on_its_way():
+            return
+        activity = dict(activity, background=True) if activity else None
+    _publish(binding, activity)
 
 
 def status_line(
@@ -1854,9 +1868,9 @@ class KameTransport:
         # ``is_terminal``) still read the words, and a stray "quota" or "429" in
         # them made an oversized prompt rotate every key. The Agent Zero port
         # has checked this first since 1.8.1.0 (``kame_evidence.catalog_terminal``).
-        from .core.catalog import TERMINAL as _TERMINAL, look_up as _look_up
-        _reading = _look_up(*structured) if structured else None
-        if _reading is not None and _reading.family == _TERMINAL and getattr(_reading, "certain", False):
+        # 1.9.1.6: unless the words say this account may not use it (ModelNotOpen, NVIDIA's function): another key may
+        if (structured and _names_the_request(structured)
+                and provider_quirks.reinterpret(ev.status_code, "other", message, body) != "denied"):
             return "raise", "other", ev.status_code
         if looks_like_upstream_wrapper(body):
             return "raise", "upstream_error", ev.status_code
@@ -2102,7 +2116,8 @@ class KameTransport:
             return "raise", kind, status
         # A proven billing verdict is a credential problem even on HTTP 400.
         # Do not let the weaker status-only fallback discard that evidence.
-        if (is_terminal(exc, message) and _quirk != "denied"
+        # 1.9.1.6: nor a throttle filed under 400 (Bedrock's ServiceQuotaExceededException ended the turn).
+        if (is_terminal(exc, message) and _quirk not in ("denied", "per_minute")
                 and not (verdict is not None and kind == "insufficient_quota")):
             logger.info(
                 "kame: %s %s — the request itself was refused, not the key", label, type(exc).__name__
@@ -2139,15 +2154,14 @@ class KameTransport:
         if not stated and verdict is not None and getattr(verdict, "reset_at", None):
             stated = vocabulary.provider_timed(getattr(verdict, "source", ""))
         calendar_reset =(verdict is not None and getattr(verdict, "window_scoped_reset", False) and delay > 0)
-        # ``verdict.quota_scope`` is ``core.classify.classify()``'s own
-        # ``detect_quota_scope`` reading of THIS refusal — untouched by the
-        # ``kind`` relabelling above (billing/revoked/denied all keep the
-        # scope their classification actually found). The legacy
-        # ``core.carousel.classify()`` fallback (``verdict is None``, above)
-        # computes no scope at all, so it stays the pre-existing default,
-        # ``QuotaScope.UNKNOWN`` — R01: no scope is ever invented here from
-        # the provider's name.
-        account_scope = getattr(verdict, "quota_scope", QuotaScope.UNKNOWN) if verdict is not None else QuotaScope.UNKNOWN
+        # ``verdict.quota_scope`` is ``core.classify.classify()``'s own ``detect_quota_scope`` reading of THIS
+        # refusal; a refused pairing's ("denied") says nothing about a limit. 1.9.1.6: ``quota_reach`` then reads
+        # the words for the ``kind`` settled above. Before, money found by the legacy table or a quirk lost its
+        # reach here (xAI, Baidu, Novita: out of credit on a 403, one model rested, the others asked for nothing).
+        # R01: never from the provider's name.
+        said = QuotaScope.UNKNOWN if getattr(verdict, "kind", "") == "denied" else getattr(
+            verdict, "quota_scope", QuotaScope.UNKNOWN)
+        account_scope = provider_quirks.quota_reach(kind, said, message, ev.body)
         # 1.8.1.0. The doubling experiment applies to one payload only, and
         # what makes it that payload is judged here, from the evidence this
         # refusal carried — never from the provider's name (R01).
@@ -2169,12 +2183,13 @@ class KameTransport:
                 _pacer_429.on_minute_429(identity, key)
             except Exception:
                 pass
+        named = provider_quirks.account_named(message, ev.body)
         if calendar_reset:
             applied = self.engine.mark(identity, key, False, delay, kind,
-                                       stated=True, calendar_reset=True, scope=account_scope)
+                                       stated=True, calendar_reset=True, scope=account_scope, account=named)
         else:
             applied = self.engine.mark(identity, key, False, delay, kind, stated=stated, scope=account_scope,
-                                       bare_resource_exhausted=bare)
+                                       bare_resource_exhausted=bare, account=named)
         try:  # decisions/0027: what the provider said, uncapped, for _known_dry
             if (stated or calendar_reset) and delay > 0:
                 self._stated_back[(identity, key)] = time.time() + float(delay)
@@ -2624,7 +2639,7 @@ class KameTransport:
             self._aux_stopped[task or "?"] = self._aux_stopped.get(task or "?", 0) + 1
             _emit(call, "gave_up", identity=identity,
                   reason=f"background job {task or 'unnamed'} stopped: {why} - Hermes decides what is next")
-            _publish(self, None)
+            _show(self, call, None)
             try:
                 _walk = _AUX_WALK.get()
                 if (_walk is not None and _walk[0] == task and _walk[2] == self._walk_token
@@ -2642,7 +2657,7 @@ class KameTransport:
             _emit(call, "gave_up", identity=identity,
                   reason=f"background job {_never_task or 'unnamed'} not sent to {model_label(identity)}: "
                          '"Never" keeps background jobs on your model')
-            _publish(self, None)
+            _show(self, call, None)
             raise KameAuxStopped(aux_budget.never_message(_never_task, model_label(identity)))
         if aux is not None and time.time() < self._aux_memo.get((identity, aux.klass), 0.0):
             raise aux_stop("it was stopped a moment ago")      # 1.8.2.9 A3: Hermes' own retry costs nothing
@@ -2652,7 +2667,7 @@ class KameTransport:
             self._aux_stopped[_lane_task or "?"] = self._aux_stopped.get(_lane_task or "?", 0) + 1
             _emit(call, "gave_up", identity=identity,
                   reason=f"background job {_lane_task or 'unnamed'} not sent to {model_label(identity)}: {_off_why}")
-            _publish(self, None)
+            _show(self, call, None)
             raise KameAuxStopped(aux_budget.lane_message(_lane_task, model_label(identity)))
         if aux is not None:
             self._note_aux_request(call, identity)
@@ -2699,13 +2714,13 @@ class KameTransport:
                     _state.note_blocking(walk.cands, walk.cs.conv, walk.ledger)    # H11: the panel says what holds it
                     _eta = max(0.0, walk.wait_until - walk.clock()) if walk.wait_until is not None else None
                     if walk.wait_why == "lock" and _eta is not None:                # H13: the live line says so too
-                        _publish(self, {"kind": "locked", "identity": identity, "model": model_label(identity),
-                                        "eta_s": _eta, "started_at": time.time() - (time.monotonic() - started)})
+                        _show(self, call, {"kind": "locked", "identity": identity, "model": model_label(identity),
+                                           "eta_s": _eta, "started_at": time.time() - (time.monotonic() - started)})
                     elif walk.wait_why != "lock":
                         # 1.8.3.1 D2: nothing of the list can be asked now - the line says it waits, and how long
-                        _publish(self, {"kind": "waiting", "identity": identity,
-                                        "model": model_label(identity), "eta_s": _eta,
-                                        "started_at": time.time() - (time.monotonic() - started)})
+                        _show(self, call, {"kind": "waiting", "identity": identity,
+                                           "model": model_label(identity), "eta_s": _eta,
+                                           "started_at": time.time() - (time.monotonic() - started)})
                         self._say_blocked_wait(call, identity, list(keys), _eta)     # and Hermes' status row
                 except Exception:  # pragma: no cover - a readout
                     logger.debug("kame: could not note what blocks the reply", exc_info=True)
@@ -2906,7 +2921,7 @@ class KameTransport:
                     _emit(call, "stream_drop", identity=identity, key=fingerprint(key),
                           reason=(f"the stream stopped inside a tool call ({named})" if named
                                   else "the stream stopped inside a tool call"), seconds=rested or None)
-                    _publish(self, None)
+                    _show(self, call, None)
                     for chunk in held_tools:
                         yield chunk
                     held_tools.clear()
@@ -2938,7 +2953,7 @@ class KameTransport:
                         continue
                 if verdict == "raise" and seen:
                     self.mid_stream_cuts += 1
-                    _publish(self, None)
+                    _show(self, call, None)
                     raise call.cut(exc)
                 if verdict == "raise":
                     self.surfaced += 1
@@ -2949,7 +2964,7 @@ class KameTransport:
                     stalled.clear()
                 elif key in stalled:
                     self.mid_stream_cuts += 1
-                    _publish(self, None)
+                    _show(self, call, None)
                     raise call.cut(exc)
                 else:
                     stalled.add(key)
@@ -2980,7 +2995,7 @@ class KameTransport:
                                         late=walk.won_late)
                     if _pacer:
                         _pacer.stamp(identity, key)
-                    _publish(self, None)
+                    _show(self, call, None)
                     yield _Done(None)
                     return
                 self.stream_drops += 1
@@ -3000,8 +3015,8 @@ class KameTransport:
                     _rest_unless_it_is_the_only_one(self.engine, identity, keys, key, DROP_REST_S, "timeout")
                     _emit(call, "stitch", identity=identity, key=fingerprint(key),
                           reason=f"continuing the answer on another key ({resumes}/{budget_label})")
-                    _publish(self, {"kind": "stitching", "identity": identity, "model": model_label(identity),
-                                    "resume": resumes, "budget": resume_budget, "characters": len(seen)})
+                    _show(self, call, {"kind": "stitching", "identity": identity, "model": model_label(identity),
+                                       "resume": resumes, "budget": resume_budget, "characters": len(seen)})
                     self.rotations += 1
                     continue
                 self.mid_stream_cuts += 1
@@ -3009,11 +3024,11 @@ class KameTransport:
                 self._learn_latency(call, identity, key, stream=True, started=_call_started, progress=progress,
                                     late=walk.won_late)
                 if seen:
-                    self._note_reply_facts(call, walk.requests, resumes, 0.0)
+                    self._note_reply_facts(call, walk.requests, resumes, 0.0, walk.copies)
                     self._after_answer(call, identity, progress)
                 if _pacer:
                     _pacer.stamp(identity, key)
-                _publish(self, None)
+                _show(self, call, None)
                 yield _Done(None)
                 return
 
@@ -3060,7 +3075,7 @@ class KameTransport:
             if carried:
                 if aux is not None:
                     self._aux_recent.pop(str(getattr(call, "task", "") or ""), None)
-                self._note_reply_facts(call, walk.requests, resumes, 0.0)
+                self._note_reply_facts(call, walk.requests, resumes, 0.0, walk.copies)
                 self._after_answer(call, identity, progress)
                 try:
                     runtime.note_answered(call.provider, identity, counted_as(call.entry(key), key))
@@ -3081,7 +3096,7 @@ class KameTransport:
                               if first else ("tool call" if saw_tools else "answered"))
                       + (f", for {model_label(getattr(call, 'identity', identity))}" if _by else ""),
                       seconds=time.monotonic() - started)
-            _publish(self, None)
+            _show(self, call, None)
             yield _Done(result)
             return
 
@@ -3968,10 +3983,12 @@ class KameTransport:
             return {"busy_until": None, "busy_kind": None, "probe_at": None}
 
 
-    def _note_reply_facts(self, call: "Call", requests: int, resumes: int, waited: float) -> None:
-        """What this call went through before it answered, for the reply row (1.8.3.1, D3)."""
+    def _note_reply_facts(self, call: "Call", requests: int, resumes: int, waited: float, copies: int = 0) -> None:
+        """What this call went through before it answered, for the reply row (1.8.3.1, D3). ``sent`` (1.9.1.6): its
+        copies too, what the agent is told it cost."""
         try:
-            setattr(call, "_kame_facts", {"attempts": int(requests), "resumes": int(resumes), "waited_s": float(waited)})
+            setattr(call, "_kame_facts", {"attempts": int(requests), "resumes": int(resumes), "waited_s": float(waited),
+                                          "sent": int(requests) + int(copies)})
         except Exception:  # pragma: no cover - a test double without attributes
             pass
 
@@ -4059,6 +4076,7 @@ class KameTransport:
         if getattr(call, "channel", "main") != "main":
             self._note_aux_reply(call, identity, progress)   # 1.9.1.4: the Auxiliary switch's last replies
             return
+        self_view.answered(call, progress, identity)         # 1.9.1.6: where the reply's time went, and by which model
         # 1.9.0.6 (decisions/0037 C2): a response arrived - Hermes zeroes its restart count, so does KAME's.
         switch_budget.note_answer("")
         self._tally(_SPEED_REPLIES)

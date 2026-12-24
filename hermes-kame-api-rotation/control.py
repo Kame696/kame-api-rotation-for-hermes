@@ -37,6 +37,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from .core.redact import redact
+
 logger = logging.getLogger(__name__)
 
 #: Bumped when the shape below changes in a way an older panel would
@@ -472,7 +474,7 @@ def _apply(action: str, key: str, value: Any) -> "tuple[bool, str]":
     # panel built against an older release keeps working.
     key = settings.canonical(key)
     if not settings.known(key):
-        return False, f"{key or 'an unnamed setting'} is not an API Rotation setting"
+        return False, f"{settings.name_typed(key) if key else 'an unnamed setting'} is not an API Rotation setting"
 
     if action == "reset":
         return _forget_one(key)
@@ -527,6 +529,8 @@ def _lanes(op: str, value: Any) -> "tuple[bool, str]":
     if op == "main_model":
         return lanes.set_main_model(v.get("model"), v.get("provider"))
     if op == "no_fallback":
+        if v.get("release"):
+            _release_fallback()
         return lanes.set_no_fallback(str(v.get("model") or ""), bool(v.get("on")))
     if op in ("set_secondary", "clear_secondary", "undo_secondary"):
         task = str(v.get("task") or "").strip()
@@ -536,7 +540,19 @@ def _lanes(op: str, value: Any) -> "tuple[bool, str]":
     name = str(v.get("name") or "").strip()
     if op == "save_preset":
         return lanes.save_preset(name, v.get("preset"), str(v.get("old_name") or ""))
-    return lanes.delete_preset(name) if op == "delete_preset" else lanes.apply_preset(name)
+    return lanes.delete_preset(name) if op == "delete_preset" else lanes.apply_preset(name, bool(v.get("lists_only")))
+
+
+def _release_fallback() -> None:
+    """1.9.1.6 (owner point 279): the main list's one switch, turned on, also undoes the settings that hold every reply on
+    model 0 - "Ignore my fallback list", and Fallback "Never" or a set time of 0 (``settings.switching_off``). Until
+    1.9.1.5 the switch wrote only the model's own "no fallback" and showed ON while one of these kept the list unused."""
+    from . import settings
+
+    if settings.is_on(settings.NO_MODEL_FALLBACK):
+        _apply("set", settings.NO_MODEL_FALLBACK, "false")
+    if settings.switching_off():
+        _apply("set", settings.MODEL_SWITCH, "auto")
 
 
 def _forget_one(key: str) -> "tuple[bool, str]":
@@ -613,7 +629,12 @@ def _remember_the_change(result: Dict[str, Any]) -> None:
     something a screenshot should not, and the two facts worth having — which
     setting, and exactly when — are both here without it.
     """
+    # 1.9.1.6: an API key pasted in the place of a setting is not written down as its name
+    from . import settings
+
     key = str(result.get("key") or "").strip()
+    key = key if not key or settings.known(settings.canonical(key)) else settings.name_typed(key)
+    result = dict(result, detail=redact(result.get("detail")))
     if not key:
         # A whole-panel reset, or a request that never named a setting.
         key = "every setting"

@@ -107,6 +107,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 # nothing from this package. The carousel reads the catalogue rather than
 # keeping a second copy of the same facts.
 from . import catalog
+from .decide import KeyLimits, paid_from
 from .quota import (
     DEFAULT_CREDENTIAL_PROBLEM_BENCH_SECONDS,
     DEFAULT_DENIAL_BENCH_SECONDS,
@@ -121,6 +122,7 @@ from .quota import (
 # the file it reads and writes is how three Hermes profiles sharing the same
 # physical keys stop teaching each other the wrong lesson about them.
 from . import shared_health
+from .redact import hold
 
 # --- the numbers, all in one place ------------------------------------------
 #
@@ -1485,6 +1487,8 @@ class Carousel:
         #: The third item is that refusal's own deadline, so the hold the second model confirms lasts as long
         #: as the longest of the two (the old rule's never-shorten, kept).
         self._account_pending: Dict[Tuple[str, str], Tuple[float, str, float]] = {}
+        #: 1.9.1.6: the keys to ask last (their order only) when a provider does not say whose limit it is.
+        self.limits = KeyLimits()
         #: 1.9.0.5 (E1). Per identity: ``{"due": when the next re-test may go, "n": re-tests sent,
         #: "inflight_until": ...}``. Created when a fully resting pool is first looked at, dropped on any answer.
         self._retest: Dict[str, Dict[str, Any]] = {}
@@ -1542,14 +1546,9 @@ class Carousel:
 
     @staticmethod
     def _provider_of(identity: str) -> str:
-        """The provider half of an ``identity()`` string.
-
-        The same split ``dispatch_binding`` already does to log a rotation's
-        provider (``dispatch_binding.py``, ``provider_name = identity.
-        split(":", 1)[0]``) — one definition of "provider" in this plugin,
-        not two that could drift apart.
-        """
-        return identity.split(":", 1)[0] if ":" in identity else identity
+        """Whose limit a whole-key hold of this ``identity()`` is: the provider's, its free models apart
+        (1.9.1.6, ``decide.paid_from``)."""
+        return paid_from(identity)
 
     def _account_until(self, provider: str, key: str) -> float:
         """The account-wide deadline for this credential, or ``0.0`` if none.
@@ -1870,12 +1869,14 @@ class Carousel:
                 key=(lambda k: (
                     1 if pool[k].get("kind") in REJECTED_KINDS else 0,
                     _pacing_ready(k),
+                    self.limits.last(provider, k, identity, now),
                     len(pool[k]["request_log"]),
                     pool[k]["last_used"],
                     _latency_score(k),
                 )) if spread else (lambda k: (
                     1 if pool[k].get("kind") in REJECTED_KINDS else 0,
                     _pacing_ready(k),
+                    self.limits.last(provider, k, identity, now),
                     order[k],
                 )),
             )
@@ -1901,8 +1902,11 @@ class Carousel:
         calendar_reset: bool = False,
         scope: str = QuotaScope.UNKNOWN,
         bare_resource_exhausted: bool = False,
+        account: str = "",
     ) -> float:
         """Record one outcome and return the cooldown actually applied.
+
+        ``account`` (1.9.1.6) is the organization the refusal names, or "".
 
         ``bare_resource_exhausted`` is 1.8.1.0 and it is evidence about the
         refusal, decided by the caller from the payload
@@ -2000,6 +2004,7 @@ class Carousel:
                 self._account_hold_at[(provider, key)] = now
                 # 1.9.0.5: an answer ends a pending account suspicion and the re-test schedule (E1, E2).
                 self._account_pending.pop((provider, key), None)
+                self.limits.answered(provider, key, identity, now)
                 self._retest.pop(identity, None)
                 # 1.8.0.0: a success writes ``until: 0`` to the shared file
                 # too, unconditionally — decisions/0006's whole mechanism. A
@@ -2140,6 +2145,7 @@ class Carousel:
             previous_until = state.get("sick_until", 0.0)
             sick_until = min(max(previous_until, now + applied), now + self.max_hold_s)
             state["sick_until"] = sick_until
+            self.limits.refused(provider, key, identity, kind, scope, account, sick_until)
             if kind != "server":
                 # A later outage and another account's success do not erase
                 # quota/auth evidence on this credential. Track its own floor.
@@ -2686,12 +2692,34 @@ class Carousel:
                 if self._combined_until(pool, identity, provider, k, now, shared_active) <= now
             )
 
+    def _as_judged(self, state: Dict[str, Any], identity: str, key: str, now: float, shared_active: bool) -> Dict[str, Any]:
+        """1.9.1.6: ``state`` with the model's hold the rotation obeys (``_model_deadline``), for the counts on a screen.
+        A new process knows the marks only from the shared file: the page said 14 of 14 ready with a key out for the day."""
+        until = self._model_deadline(state, identity, key, now, shared_active)
+        if until == state["sick_until"] or max(until, state["sick_until"]) <= now:
+            return state
+        return dict(state, sick_until=until, kind=self._shared.model_kind(identity, fingerprint(key)) if until > now else "")
+
+    def recall(self, provider: str, keys: Sequence[str], now: Optional[float] = None) -> None:
+        """1.9.1.6: ``provider``'s models with a key held back now get their pool before their first request, so a screen opened
+        before the first message counts them as the rotation will (his Hermes, 2026-12-24: 14 of 14 ready, seven out)."""
+        now = time.time() if now is None else now
+        with self._lock:
+            for identity in self._shared.held_models(now):
+                if identity not in self._pools and identity.startswith(f"{provider}:"):
+                    self._pool_for(identity, [k for k in keys if k], now)
+
+    def _judged_pools(self, now: float) -> List[Tuple[str, Dict[str, Dict[str, Any]]]]:
+        """Every pool with its keys as the rotation judges them (``_as_judged``). Call with the lock held."""
+        shared = self._shared.active()
+        return [(ident, {k: self._as_judged(s, ident, k, now, shared) for k, s in pool.items()}) for ident, pool in self._pools.items()]
+
     def snapshot(self, now: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
         """A copy of the whole bench, for ``/kame-quota``. Keys are never included."""
         now = time.time() if now is None else now
         out: Dict[str, Dict[str, Any]] = {}
         with self._lock:
-            for identity, pool in self._pools.items():
+            for identity, pool in self._judged_pools(now):
                 healthy = sum(1 for s in pool.values() if s["sick_until"] <= now)
                 # The soonest deadline still ahead of us, so a reader can be
                 # told when the pool comes back rather than only that it is
@@ -2740,6 +2768,8 @@ class Carousel:
                     key_states.append([fingerprint(k), code, s["sick_until"] if resting_now else None, kind])
                 out[identity] = {
                     "key_states": key_states,
+                    # 1.9.1.6: models with the same name here share each key's limit ("" = the provider never said so)
+                    "limit_group": self.limits.shared(paid_from(identity)),
                     "keys": len(pool),
                     "healthy": healthy,
                     "resting": len(pool) - healthy,
@@ -2844,6 +2874,7 @@ class Carousel:
                 self._account_hold_at.clear()
                 self._account_hold_why.clear()
                 self._account_pending.clear()
+                self.limits.clear()
                 self._retest.clear()
                 self._shared_cap.clear()
             else:
@@ -2956,7 +2987,7 @@ class Carousel:
                     until = max(float(state.get("sick_until", 0.0)), self._account_hold.get((provider, key), 0.0))
                     if until <= now:
                         continue
-                    distinct.add((provider, key))
+                    distinct.add((identity.split(":", 1)[0], key))
                     longest = max(longest, until - now)
                     if self._account_hold.get((provider, key), 0.0) > now:
                         by_kind["account"] += 1
@@ -3025,6 +3056,7 @@ def fingerprint(key: Any) -> str:
     text = str(key or "")
     if not text:
         return "key:-"
+    hold(text)          # 1.9.1.6: what a provider says of this key is stored without it
     import hashlib
 
     return "key:" + hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:6]
