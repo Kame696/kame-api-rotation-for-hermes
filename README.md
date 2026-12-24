@@ -2,7 +2,7 @@
 
 <img src="assets/kame-cover.png" alt="KAME: API key rotation for Hermes Agent" width="340" />
 
-# 🐢⚡ KAME: your Hermes keeps answering when a key hits its limit
+# 🐢⚡ KAME: free API key rotation for Hermes Agent. When one key hits its limit, another answers
 
 ### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
 
