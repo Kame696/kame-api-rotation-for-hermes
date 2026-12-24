@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "tools" / "provider_doc_gate.py"
 KEYS = [*sorted((ROOT / "research" / "1.8.2.7" / "expected").glob("verdicts-*.jsonl")),
         ROOT / "research" / "1.9.1.6" / "official_limits.jsonl"]
+#: The answer keys stay in the author's workspace (the Agent Zero repository carries a copy, and grades the same core).
+pytestmark = pytest.mark.skipif(not KEYS[-1].is_file(), reason="the providers' answer keys are not in this checkout")
 
 #: The account is out of money, or its plan is over: no model of that key can answer.
 MONEY = [

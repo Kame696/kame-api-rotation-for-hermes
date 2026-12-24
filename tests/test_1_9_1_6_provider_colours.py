@@ -56,6 +56,7 @@ def test_only_the_providers_words_make_a_limit_shared():
     assert _groups(c)[a] == "", "the provider named one model: it counts per model"
 
 
+@pytest.mark.skipif(not (ROOT.parent / "agent-zero" / "current").is_dir(), reason="the Agent Zero port is not beside this checkout")
 def test_the_two_apps_draw_from_the_same_tables():
     hermes = (ROOT / "hermes-kame-api-rotation" / "desktop" / "plugin.js").read_text(encoding="utf-8")
     a0 = (ROOT.parent / "agent-zero" / "current" / "webui" / "kame-view.js").read_text(encoding="utf-8")
