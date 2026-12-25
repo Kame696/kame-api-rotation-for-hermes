@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/kame-cover.png" alt="KAME: API key rotation for Hermes Agent" width="340" />
+<img src="assets/kame-cover.png" alt="KAME: API key rotation for Hermes Agent" width="240" />
 
 # 🐢⚡ KAME: free API key rotation for Hermes Agent. When one key hits its limit, another answers
 
@@ -15,7 +15,7 @@
 
 **Free · runs inside Hermes · no telemetry** · Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA, DeepSeek and any other provider · made by **[KAME](https://github.com/Kame696)** · Discord [`kame055856`](https://discord.com/users/92623334981775360)
 
-**[⚡ Install](#install-fast) · [🤖 For your agent](#agents) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Agent Zero version →](https://github.com/Kame696/kame-api-rotation-for-agent-zero)**
+**[⚡ Install](#install-fast) · [🆚 vs round-robin](#vs) · [🤖 For your agent](#agents) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Agent Zero version →](https://github.com/Kame696/kame-api-rotation-for-agent-zero)**
 
 </div>
 
@@ -30,18 +30,71 @@
 
 That is all on Hermes 1.1 or newer. Still on Hermes 1.0? For **Gemini**, update Hermes or add [the small companion](#install).
 
+**Worth one more minute: add a second model.** On the **KAME API Rotation** page, tab **Fallback models**. When your model is slow, busy or out of quota, the next one on your list answers. KAME only uses models you put there.
+
 ⭐ If KAME saved you a wait, a star helps others find it.
 
-## Before and after
+<a id="why"></a>
+## 🧠 What happens when a key or a model fails
 
-| | Hermes alone | With KAME |
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+
+<sub>"No rotation" is an agent with one key and no second model. Hermes alone does more than that: see [the table below](#vs). The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+
+## 🎯 Two jobs in one plugin
+
+Most key rotators only do the first one.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔁 Rotation: more quota
+All your keys become **one pool**. When one hits its limit, the **next healthy key** answers at once, and the refused one rests **as long as the provider says**, never more than an hour.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Racing: less waiting
+A reply that is **late**, **stops mid-thought** or **goes silent half-way** is also asked on your **next model** or another key. **The first to answer is shown**, the rest is cut.
+
+</td>
+</tr>
+</table>
+
+<sub>Racing sends extra requests: while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late. One switch, "Save requests", turns it off.</sub>
+
+Also: 🔑 **one field for all your keys**, where Hermes alone wants a variable or a command for each · 🔀 **your model leads** — a reply starts on the model you picked while it answers well; your list takes over when it is busy, spent or slow · 🧠 **reads every error** — 76 providers learned from their own docs · 👀 **you see everything** — which model answered each reply, and how long it took.
+
+<a id="vs"></a>
+## 🆚 Hermes alone, plain round-robin, and KAME
+
+| When… | Hermes alone | Plain round-robin | With KAME |
+|---|---|---|---|
+| **A key hits its limit** | Another key, often after one more try | Next key, healthy or not | **A healthy key; the other rests** |
+| **One model ran out** | The whole key rests* | Swaps keys blindly | **Same key, next model** |
+| **The model is slow** | You wait | You wait | **Asks another too; the first wins** |
+| **Every key is at its limit** | Your list, then an error | An error | **Waits for the first one back** |
+
+<sub>*Except on Anthropic. Plain round-robin: keys used in order, with no memory of which one was refused. Hermes read at its source on 2026-12-24 (1.1.0); it also drops a dead stream after 3 minutes.</sub>
+
+<details>
+<summary><b>KAME vs round-robin, point by point</b></summary>
+
+Most key rotators cycle keys in order and retry on a timer. KAME decides from the refusal itself.
+
+| | Round-robin rotator | **KAME** |
 |---|---|---|
-| A slow or silent reply | you wait (a dead stream is dropped after 3 minutes) | your next model or another key is asked too; the first answer is shown |
-| One model of a key is refused | the whole key rests (Anthropic aside) | the key still works on your other models |
-| Every key is resting | your fallback list, then an error | it waits for the first one back, and says so |
-| Adding keys | one variable or one command for each key | one field, separated by commas |
+| Which key is next | the next one in the list | **the least-loaded healthy key** (60-second window) |
+| After a 429 | retry on a fixed backoff | **the provider's own `retryDelay` / `Retry-After`, to the second** |
+| Per-minute vs daily quota | same treatment | **told apart** (`quotaId`, reset headers, the pool's own behaviour) |
+| Gemini bare `RESOURCE_EXHAUSTED` | fixed backoff or hammering | **your next key at once; the refused one rests 30 s, longer only if it keeps refusing** |
+| Outage (5xx) | punishes every key | **1s, never escalates** — the key was never at fault |
+| A key spent on one model | benched everywhere | **still used on your other models** |
+| All keys resting | error, turn over | **waits for the first one back, and says so** |
+| Longest a healthy key can be lost | whatever the provider claimed | **1 hour** (`max_hold_seconds`) |
 
-<sub>Hermes read at its source on 2026-12-24 (1.1.0).</sub>
+</details>
 
 ## Is it for you?
 
@@ -61,7 +114,7 @@ Your agent is a user of KAME too:
 
 An agent that is setting this up for someone finds the short version in [`llms.txt`](https://github.com/Kame696/kame-api-rotation/blob/main/llms.txt).
 
-## Details
+## 🔧 Setup, in more detail
 
 > **🔑 All your keys in one field, no command**
 >
@@ -142,44 +195,6 @@ Commas, spaces, newlines, semicolons and pipes all separate keys. Keys already p
 `add`, `import` and `split` write the new keys to `~/.hermes/auth.json` (Hermes' own credential store). Before each write KAME saves a plaintext copy of the previous file beside it as `auth.json.kame-<timestamp>.bak`, keeping the last 5 — those backups hold your keys in plain text, like `auth.json` itself.
 </details>
 
-## 🎯 Two jobs in one plugin
-
-Most key rotators only do the first one.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🔁 Rotation — more quota
-All your keys, projects and accounts become **one pool** (on Gemini each project brings its own free quota). A `429`, a daily quota or a dead key moves the call to the **next healthy key at once**, and the refused key rests **as long as the provider says**, never more than an hour.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Racing — less waiting
-A reply that is **late**, **stops mid-thought** or **goes silent half-way** is sent again to your **next model** or another key. The first to answer is shown, the rest is cut. Extra requests leave only while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late.
-
-</td>
-</tr>
-</table>
-
-Also: 🔀 **your model leads** — a reply starts on the model you picked while it answers well; your fallback list takes over when it is busy, spent or slow · 🧠 **reads every error** — 76 providers learned from their own docs · 👀 **you see everything** — which model answered each reply, and how long it took.
-
-<a id="vs"></a>
-## 🆚 KAME vs round-robin
-
-Most key rotators cycle keys in order and retry on a timer. KAME decides from the refusal itself.
-
-| | Round-robin rotator | **KAME** |
-|---|---|---|
-| Which key is next | the next one in the list | **the least-loaded healthy key** (60-second window) |
-| After a 429 | retry on a fixed backoff | **the provider's own `retryDelay` / `Retry-After`, to the second** |
-| Per-minute vs daily quota | same treatment | **told apart** (`quotaId`, reset headers, the pool's own behaviour) |
-| Gemini bare `RESOURCE_EXHAUSTED` | fixed backoff or hammering | **your next key at once; the refused one rests 30 s, longer only if it keeps refusing** |
-| Outage (5xx) | punishes every key | **1s, never escalates** — the key was never at fault |
-| A key spent on one model | benched everywhere | **still used on your other models** |
-| All keys resting | error, turn over | **waits for the first one back, and says so** |
-| Longest a healthy key can be lost | whatever the provider claimed | **1 hour** (`max_hold_seconds`) |
 <a id="panel"></a>
 
 ### Turn on the panel (optional)
