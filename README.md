@@ -37,9 +37,7 @@ That is all on Hermes 1.1 or newer. Still on Hermes 1.0? For **Gemini**, update 
 <a id="why"></a>
 ## 🧠 What happens when a key or a model fails
 
-<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
-
-<sub>"No rotation" is an agent with one key and no second model. Hermes alone does more than that: see [the table below](#vs). The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+https://github.com/user-attachments/assets/5829786c-0b1a-4499-9e5b-0bcb6b39388f
 
 ## 🎯 Two jobs in one plugin
 
@@ -1176,3 +1174,7 @@ MIT — see [LICENSE](LICENSE). Bugs and ideas: [issues](https://github.com/Kame
 🐢⚡ **KAME** — *because round-robin was never enough*
 
 </div>
+
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+
+<sub>"No rotation" is an agent with one key and no second model. Hermes alone does more than that: see [the table above](#vs). The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
