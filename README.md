@@ -192,7 +192,7 @@ Your agent is a user of KAME too:
 - **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
 - **You can just ask:** "how are my keys?"
 
-An agent that is setting this up for someone finds the short version in [`llms.txt`](https://github.com/Kame696/kame-api-rotation/blob/main/llms.txt).
+An agent that is setting this up for someone finds the short version in [`llms.txt`](https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/llms.txt).
 
 <a id="screens"></a>
 ## 🖥️ What you see
@@ -410,7 +410,7 @@ Every refusal is sized from what the provider actually sent. Decisions are made 
 <details>
 <summary><b>⚙️ Settings</b></summary>
 
-Nothing needs changing. Every setting is in Desktop **Settings ▸ Plugins ▸ KAME API Rotation**, in `/kame set`, and as an environment variable. When the same setting is set in more than one place, the environment variable wins.
+Nothing needs changing. Every setting is on the **KAME API Rotation** page, tab **Settings**, in `/kame set`, and as an environment variable. When the same setting is set in more than one place, the environment variable wins.
 
 
 | Setting | Default | What it does |
@@ -459,6 +459,21 @@ The panel explains every one of them in full, with its environment variable.
 <details>
 <summary><b>✅ Verified — tests and live checks</b></summary>
 
+**1.9.1.7** (2026-12-24), in the real Hermes Desktop on Windows 11, with free Google keys and six Gemini models:
+
+| Check | Result |
+|---|---|
+| A bad evening: the free day of every key used up | **11 of 11 replies answered**, while Google refused 88 of the 103 requests; 16.3 s a reply on average, 41.3 s the worst |
+| The bug it fixes: every model overloaded and every key's day over | 1.9.1.6 stopped asking; 1.9.1.7 goes on asking, one key at a time |
+| 1.9.1.6 against 1.9.1.5, in turns, 12 chats each, in an hour when Google was slow | wait for the model, a step: 39.0 s → **13.6 s**; whole chat: 226 s → **53 s**. Part of the size is Google's own minute |
+| Hermes 1.1.0, one install | loads complete, finds every key, rotates Gemini |
+| Weight, with KAME and without it | memory 458 and 451 MB; at rest 1.7% and 1.2% of one core |
+
+Not tested: a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
+
 **1.9.0.4** (2026-11-19), see the [changelog](CHANGELOG.md):
 
 | Check | Result |
@@ -489,9 +504,6 @@ The panel explains every one of them in full, with its environment variable.
 | Fault injection | 5,000 calls with random refusals, cuts and timeouts (`tools/chaos.py`), 150 raced replies in seven kinds of setup (`tools/race_chaos.py`): 0 defects; with the mid-thought hand-over removed it reports the reply left waiting |
 | Live, a failing provider | 2026-11-14 11:18-11:31: one model timing out on every key, one answering 503, two out of their daily quota on most keys; every reply sent through the gateway was answered, each on the first model that could |
 | Installed | four Hermes profiles, the daily live check 13 of 13 in each |
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
 
 **1.9.0.0** (2026-11-14), see the [changelog](CHANGELOG.md):
 
