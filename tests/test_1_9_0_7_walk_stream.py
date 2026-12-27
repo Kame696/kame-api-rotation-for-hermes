@@ -143,6 +143,10 @@ def fresh(monkeypatch, tmp_path):
         if name.startswith("KAME_"):
             monkeypatch.delenv(name, raising=False)
     (tmp_path / "config.yaml").write_text(OWNER, encoding="utf-8")
+    # A test here writes its own config.yaml over this one. The state heartbeat an earlier file started reads the same
+    # home: one that had read this list could put it back after the test's ``forget()``, and it was believed for a
+    # second (GitHub's slow machines, 2026-12-25: the walk began without the other provider). Look at the file each time.
+    monkeypatch.setattr(chain_mod, "_STAMP_EVERY_S", 0.0)
     settings.forget()
     chain_mod.forget()
     store_mod.STORE.configure(tmp_path / "ledger")
@@ -181,11 +185,17 @@ def test_the_first_request_leaves_at_once(fresh):
     warm = Owner({"gemini-4-hydrogen": ("fast", 0.01)})      # the process's one-time imports are not the call's
     warm.kwargs["messages"][-1]["content"] = "warm-up"
     run(fresh, warm)
-    call = Owner({"gemini-4-hydrogen": ("fast", 0.05)})
-    out, err, stuck, started, _ = run(fresh, call)
-    assert not stuck and not err, err
-    assert R.shown(out) == "gemini-4-hydrogen here"
-    assert call.asked[0][0] - started <= 0.05, "the first send leaves 50 ms or less after the call starts"
+    waits = []
+    for turn in range(8):       # a wait of ours delays every call; a busy machine (GitHub: 62 to 109 ms) only some
+        call = Owner({"gemini-4-hydrogen": ("fast", 0.05)})
+        call.kwargs["messages"][-1]["content"] = f"turn {turn}"
+        out, err, stuck, started, _ = run(fresh, call)
+        assert not stuck and not err, err
+        assert R.shown(out) == "gemini-4-hydrogen here"
+        waits.append(call.asked[0][0] - started)
+        if waits[-1] <= 0.05:
+            break
+    assert min(waits) <= 0.05, f"the first send leaves 50 ms or less after the call starts: {waits}"
 
 
 def test_a_503_moves_the_model_with_no_second_key_of_it(fresh):

@@ -88,7 +88,7 @@ def test_a_call_whose_every_request_hangs_asks_on_until_a_model_answers(fresh, m
     _short_late(monkeypatch)
     call = Owner({H: ("503",), M38: ("silent", 30.0), M37: ("silent", 30.0), M36: ("silent", 30.0),
                   M35: ("fast", 0.1)})
-    out, err, stuck, started, th = _run(fresh, call, limit=10.0)
+    out, err, stuck, started, th = _run(fresh, call, limit=25.0)     # below the 30 s a silent request lasts
     try:
         assert not stuck and not err, err
         assert R.shown(out) == "gemini-3.5-flash here"

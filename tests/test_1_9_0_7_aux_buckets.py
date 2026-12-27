@@ -96,6 +96,7 @@ def _home(monkeypatch, tmp_path, config=PINNED):
             monkeypatch.delenv(name, raising=False)
     (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
     settings.forget()
+    monkeypatch.setattr(chain_mod, "_STAMP_EVERY_S", 0.0)     # why: the ``fresh`` of test_1_9_0_7_walk_stream
     chain_mod.forget()
     switch_budget.reset_all()
     R.hedging_mod.HEDGE_TRACKER.clear()

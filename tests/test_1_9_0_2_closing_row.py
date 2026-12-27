@@ -84,7 +84,7 @@ class TestOneRowAtMost:
         call = R.FakeCall(pool, keys=R.KEYS[:1])
         list(fresh.stream(call))
         assert [r["outcome"] for r in rows if r.get("outcome") == "answered"] == ["answered"]
-        assert closes(rows) == []
+        assert getattr(call, "_kame_call_id", None) and closes(rows, call) == []
 
     def test_no_cancel_row_when_the_reader_stops_after_content_reached_it(self, fresh, rows):
         pool = R.Pool({R.KEYS[0]: [[R.chunk("hello "), R.chunk("world", finish="stop")]]})

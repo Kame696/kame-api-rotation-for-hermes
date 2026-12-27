@@ -80,7 +80,11 @@ def test_a_file_the_user_edited_is_seen(beats, clean):  # noqa: F811
 def test_a_running_reply_keeps_the_old_pace(beats):
     written, _look = beats
     state.request_publish(None, activity={"kind": "calling"})
-    time.sleep(0.6)
+    # six at the old pace (one in 0.05 s) take 0.3 s, at rest (one in 0.45 s) 2.7 s: a slow machine (GitHub's Macs wrote
+    # 4 or 5 in 0.6 s) is told from a resting heartbeat by the time six take, not by a count in a fixed time
+    end = time.monotonic() + 2.0
+    while len(written) < 6 and time.monotonic() < end:
+        time.sleep(0.02)
     assert len(written) >= 6
     state.request_publish(None, activity={"kind": "ended", "reason": "x"})
     time.sleep(0.3)
