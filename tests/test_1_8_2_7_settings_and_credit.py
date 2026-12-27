@@ -130,7 +130,7 @@ class TestTheAuthorIsCredited(unittest.TestCase):
 
 def _shipped_texts():
     roots = [SRC, ROOT / "hermes-kame-provider"]
-    files = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "LICENSE"]
+    files = [ROOT / name for name in ("README.md", "DETAILS.md", "HISTORY.md", "CHANGELOG.md", "LICENSE")]
     if A0.is_dir():
         roots.append(A0)
     for root in roots:

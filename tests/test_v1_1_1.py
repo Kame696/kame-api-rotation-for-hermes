@@ -1055,6 +1055,10 @@ class TestTheReleaseIsConsistent:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         assert "hermes plugins install" in readme
         assert "MIT" in readme
+        # Since 2026-12-27 the README is one short page; the chip's layout and
+        # every other screen are in DETAILS.md, which it links.
+        assert "](DETAILS.md)" in readme and "](HISTORY.md)" in readme
+        readme = (ROOT / "DETAILS.md").read_text(encoding="utf-8")
         # The two views a reader needs before installing: the status chip and
         # the panel. The chip is a layout block, so look for its content; the
         # page is its picture (1.9.1.6: no screen has the title "POOL HEALTH"

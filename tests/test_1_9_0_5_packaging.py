@@ -61,7 +61,8 @@ def test_the_catalog_entry_is_one_entry_with_the_same_words():
 
 
 def test_the_readme_has_the_keys_tutorial_in_the_panels_words():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    # the README is one short page since 2026-12-27; its older parts are, word for word, in these two
+    readme = "\n".join((ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "DETAILS.md", "HISTORY.md"))
     panel = (PLUGIN_DIR / "desktop" / "plugin.js").read_text(encoding="utf-8")
     assert "What's new in 1.9.0.5" in readme
     for words in ("Paste all your keys, separated by commas, into the key field of that provider in Hermes settings.",

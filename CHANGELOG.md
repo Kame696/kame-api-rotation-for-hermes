@@ -1,7 +1,7 @@
 # Changelog — KAME API Rotation for Hermes
 
 Versions follow `major.minor.patch.build`; the newest is at the top. The
-[README version history](README.md#history) also summarizes earlier Hermes
+[version history](HISTORY.md#history) also summarizes earlier Hermes
 versions and development candidates; this file gives the full notes for the
 current 1.8.1.x public releases.
 
