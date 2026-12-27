@@ -10,7 +10,6 @@ https://github.com/user-attachments/assets/fd736a49-9322-49b0-97fa-85cb95af3cbd
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.6+-purple.svg)](HISTORY.md#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/hermes-kame-api-rotation.yaml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/Kame696/kame-api-rotation-for-hermes?style=social)](https://github.com/Kame696/kame-api-rotation-for-hermes)
 
 **[⚡ Install](#install-fast) · [🔬 How it works](#how) · [🖥️ Screens](#screens) · [❓ Questions](#faq) · [📚 Details](DETAILS.md)**
 
