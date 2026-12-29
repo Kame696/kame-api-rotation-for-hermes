@@ -168,7 +168,7 @@ class _Entry:
     """One entry of the reply's ladder, as the walk serves it."""
 
     __slots__ = ("entry", "ident", "model", "provider", "base_url", "domain", "keys", "fps", "same", "servable",
-                 "reasoning", "main", "wire")
+                 "reasoning", "main", "wire", "turn")
 
     def __init__(self, entry: str, ident: str, model: str, provider: str, base_url: str, domain: str,
                  keys: List[str], same: bool, servable: bool, reasoning: bool, main: bool, wire: str) -> None:
@@ -176,13 +176,14 @@ class _Entry:
         self.base_url, self.domain, self.keys = base_url, domain, list(keys)
         self.fps: Tuple[str, ...] = ()
         self.same, self.servable, self.reasoning, self.main, self.wire = same, servable, reasoning, main, wire
+        self.turn = 0                 # 1.9.1.8: 1 for a model the user marked "Reserve" (``_in_turns``)
 
     def spot(self) -> reshape.Spot:
         return reshape.Spot(self.entry, self.provider, self.model, self.base_url, self.wire)
 
     def candidate(self, window: Optional[int] = None) -> decide.Candidate:
         return decide.Candidate(self.entry, self.domain, keys=self.fps, main=self.main, window=window,
-                                servable=self.servable, reasoning=self.reasoning)
+                                servable=self.servable, reasoning=self.reasoning, turn=self.turn)
 
 
 def _strip_cache(kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -231,6 +232,19 @@ def _pinned(identity: str) -> bool:
         return bool(lanes.pinned(identity))
     except Exception:  # noqa: BLE001
         return False
+
+
+def _in_turns(entries: List["_Entry"]) -> None:
+    """1.9.1.8: the models the user marked "Reserve" are asked in the second turn (``decide._open_pool``). The model the
+    reply started on is never one: whoever picked it wants it, unless Hermes came here from an account that refused."""
+    try:
+        from .. import chats, lanes, state
+
+        moved = bool(chats.CHATS.handed_from(state.session_id())[0])
+        for e in entries:
+            e.turn = int((moved or not e.main) and lanes.reserved(e.entry))
+    except Exception:  # noqa: BLE001 - without its mark a model is one of the list, as before
+        logger.debug("kame: could not read the reserve marks", exc_info=True)
 
 
 def _stays(identity: str) -> bool:
@@ -487,6 +501,7 @@ class Walk:
                 out = list(aux_filter(out)) or out[:1]
             except Exception:  # noqa: BLE001
                 pass
+        _in_turns(out)
         for e in out:
             fps = []
             for k in e.keys:
@@ -1087,7 +1102,7 @@ class Walk:
             role = _role_of(leg) if leg else ""
         if self.cs.aux:
             role = "aux"
-        return {"role": role, "entry": e.entry, "conv": self.cs.conv[:8],
+        return {"role": role, "entry": e.entry, "conv": self.cs.conv[:8], "passed": self.cs.passed or "",
                 "bucket": self.ledger.bucket_of(e.entry), "leg_outcome": outcome}
 
     def raise_for(self, act: decide.Action) -> WalkRaise:
@@ -1603,13 +1618,17 @@ class Walk:
         except Exception:  # noqa: BLE001
             return {}
         return {"role": "aux" if self.cs.aux else (self.won_role or decide.LEAD), "entry": self.won.entry,
-                "conv": self.cs.conv[:8],
+                "conv": self.cs.conv[:8], "passed": self.cs.passed or "",
                 "bucket": self.ledger.bucket_of(self.won.entry), "leg_outcome": "won"}
 
     def _win(self, e: _Entry, leg: Any) -> None:
         call = self.call
         self.won = e
         self._last_entry = e.entry
+        try:
+            setattr(call, "_kame_conv", self.cs.conv)       # 1.9.1.8: the chat's mark in the record, for ``self_view``
+        except Exception:  # noqa: BLE001
+            pass
         try:
             # 1.9.1.3 (owner point 138): the losers are closed; only the winner is asked now. 1.9.1.6: a background job's
             # win says nothing, a reply may have started beside it (``transport._show``)

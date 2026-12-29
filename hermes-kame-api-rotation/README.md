@@ -39,7 +39,13 @@ Free, open source, no telemetry. Gemini, OpenAI, OpenRouter, Anthropic, NVIDIA, 
 - **Privacy:** keys stay in Hermes' own files; nothing is sent anywhere but to your provider; KAME takes its own keys out of every error it writes or shows.
 - **What your agent is told:** each message carries one line about KAME (keys free, models overloaded, the last reply's
   time; about 100 tokens, sent to your provider with the message, never a key). `KAME_NO_AGENT_LINE=1` turns it off. The
-  read-only tool `kame_state` has the detail when the agent asks: ask it "how are my keys?" or "which model answered?".
+  read-only tool `kame_state` has the detail when the agent asks: ask it "how are my keys?", "which model wrote that, and why
+  not my own?", "do I have room for a long task?" or "how does KAME choose?". It reads everything and changes nothing.
+- **Signed in with an account (ChatGPT/Codex, Copilot, Anthropic...):** your account answers on its own and is never left for being
+  slow. When it reaches its limit, your list answers, and the menu, the events and the last replies say so. API Rotation
+  never changes your login.
+- **Reserve:** the **R** beside a model of your list. It answers only when the models without this mark fail or take more
+  than 5 s. Without marks, the quickest model that is free goes first.
 - **What it writes:** with `/kame-keys add|import`, or a key field holding several keys, one pool row per key in
   `auth.json` through Hermes' pool API (a backup first, last 5 kept); settings as `KAME_*` lines in `.env`; small
   local logs, a status file and per-model health counters in the profile (no key, prompt or text). The Desktop page
@@ -49,7 +55,7 @@ Free, open source, no telemetry. Gemini, OpenAI, OpenRouter, Anthropic, NVIDIA, 
   request to Google.
 - **Waiting:** when every key rests and no model of your list can take over, chats keep waiting (each key at most
   an hour) and cron gives up after 300 s; `max_total_wait_seconds` bounds it.
-- **Voice:** an optional speech provider `kame-gemini` speaks with your rotated Gemini keys (`tts.provider: kame-gemini`).
+- **Voice:** `kame-gemini` listens (`stt.provider: kame-gemini`) and speaks (`tts.provider: kame-gemini`) on your rotated Gemini keys, in about 3 seconds, with nothing loaded on your computer.
 
 Full documentation, screenshots and FAQ: <https://github.com/Kame696/kame-api-rotation-for-hermes> · MIT licence ·
 Issues: <https://github.com/Kame696/kame-api-rotation-for-hermes/issues>

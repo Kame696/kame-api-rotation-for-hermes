@@ -6,7 +6,7 @@ https://github.com/user-attachments/assets/fd736a49-9322-49b0-97fa-85cb95af3cbd
 
 ### A key hits its limit? Another answers. A model is slow? Another is asked too.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.8-blue.svg)](CHANGELOG.md)
 [![Hermes](https://img.shields.io/badge/Hermes-0.21.6+-purple.svg)](HISTORY.md#verified)
 [![Hermes catalog](https://img.shields.io/badge/Hermes_catalog-listed-brightgreen.svg)](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/hermes-kame-api-rotation.yaml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -48,6 +48,10 @@ Still on Hermes 1.0 and using Gemini? Update Hermes, or add [the small companion
 
 Your own model is the first choice. When it is busy or slow another one takes its place, and it comes back when it answers well again. KAME only uses models you put on your list.
 
+**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others fail or take more than 5 seconds.
+
+**Signed in with an account (ChatGPT/Codex, Copilot, Anthropic)?** It answers alone and is never left for being slow. If it reaches its limit, your list goes on with the task.
+
 <a id="why"></a>
 ## 🆚 How is it different from plain rotation?
 
@@ -75,7 +79,7 @@ Your own model is the first choice. When it is busy or slow another one takes it
 <a id="agents"></a>
 ## 🤖 Your agent knows too
 
-Ask it **"how are my keys?"**. It knows how many are free, which models are busy and which one gave each answer. It never sees a key.
+Ask it **"how are my keys?"**. It knows how many are free, which models are busy and which one gave each answer. Ask it **"do I have room for a long task?"** or **"why did that model answer?"** too. It never sees a key and changes nothing.
 
 <a id="faq"></a>
 ## ❓ Questions

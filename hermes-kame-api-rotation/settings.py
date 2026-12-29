@@ -1420,7 +1420,7 @@ META = {
         "key of the same model when no other model can answer) and uses whichever "
         "answers first: the moment one starts answering, the others are cut. Turn "
         "this on to stop every request beside a reply, everywhere: one request at "
-        "a time, as Speed 'Saver'.",
+        "a time, as 'Save requests (one at a time)' does.",
         "Leave off — racing a late reply is the whole point of the speed work.",
     ),
     # 1.8.2.3 — the new settings all carry a recommendation, the third

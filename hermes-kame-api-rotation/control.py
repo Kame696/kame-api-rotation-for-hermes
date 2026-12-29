@@ -51,7 +51,7 @@ SCHEMA = 1
 ACTIONS = ("set", "reset", "reset_all", "clear_pool", "clear_events", "refresh", "forget_busy", "undo_setup", "lanes")
 
 #: 1.9.0.9 (decisions/0009): what the "lanes" action does, by ``key``. No key (credential) is ever named here.
-LANE_OPS = ("set_secondary", "clear_secondary", "undo_secondary", "no_fallback", "main_list", "main_model", "save_preset",
+LANE_OPS = ("set_secondary", "clear_secondary", "undo_secondary", "no_fallback", "reserve", "main_list", "main_model", "save_preset",
             "delete_preset", "apply_preset")
 
 #: The request most recently applied, kept so the panel can tell "saved" from
@@ -528,10 +528,11 @@ def _lanes(op: str, value: Any) -> "tuple[bool, str]":
         return ok, detail
     if op == "main_model":
         return lanes.set_main_model(v.get("model"), v.get("provider"))
-    if op == "no_fallback":
+    marks = {"no_fallback": lanes.set_no_fallback, "reserve": lanes.set_reserve}
+    if op in marks:
         if v.get("release"):
             _release_fallback()
-        return lanes.set_no_fallback(str(v.get("model") or ""), bool(v.get("on")))
+        return marks[op](str(v.get("model") or ""), bool(v.get("on")))
     if op in ("set_secondary", "clear_secondary", "undo_secondary"):
         task = str(v.get("task") or "").strip()
         if op == "set_secondary":
@@ -644,7 +645,8 @@ def _remember_the_change(result: Dict[str, Any]) -> None:
 
         EVENTS.add(
             "setting",
-            reason=f"{action} — {key}",
+            # 1.9.1.8: a list or a preset says what was done ("preset Gemini in use"), not the name of the step
+            reason=str(action == "lanes" and result.get("ok") and result.get("detail") or f"{action} — {key}"),
             detail=str(result.get("detail") or ""),
             at=result.get("at"),
         )

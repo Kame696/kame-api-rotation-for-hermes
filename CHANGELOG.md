@@ -7,6 +7,26 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.8] - 2026-12-29 - KAME follows the model of each chat
+
+Released together with Agent Zero 1.9.1.8.
+
+- **The menu, its buttons and the agent follow the chat on screen.** With another model picked in a chat, they went on naming the model of the settings. The advice about quota, the voice and the background jobs follow it too.
+- **An account (ChatGPT/Codex, Copilot, Anthropic...) leaves its trace.** Its answers and its limits are in the events and in the last replies, and when your list answers in its place KAME says for which account and why.
+- **Reserve.** A small **R** beside each model of your list. A marked model answers only when the models without the mark fail or take more than 5 seconds. Nothing is marked at first: the quickest model that is free
+  still goes first. A saved preset keeps its marks.
+- **Your agent can ask KAME anything, and changes nothing.** Its tool `kame_state` now answers by subject: what is free now, which model wrote each step and why, how much was used today before a long task, how KAME chooses, what
+  is set, what changed lately, and what KAME does not know. It reads the record, so it still knows after a restart.
+- **Limits of the whole account are read as such**: OpenRouter's budget and capacity policy, NagaAI's paid requests at the same moment, Anthropic's schema compilation.
+- **Only one model and many keys?** When that model goes silent, KAME asks it on another free key within 21 seconds and keeps the first answer. Seen on real keys with 1.9.1.7's rules: up to 76 seconds on one silent request with 13 keys free.
+- **One chat no longer changes the model of another.** After a fallback, the selector went back in the chat that finished last, even when the reply was of another chat.
+- **The number on the model button follows your list.** After a preset with fewer models was picked, the button beside the message box kept the old count.
+- **Speaking to Hermes no longer fails on one silent request** (`stt.provider` / `tts.provider: kame-gemini`). A recording went to one key and waited 28 seconds for it, with 13 keys free. Another key or model is now asked
+  beside a silent one, and the first answer counts. Measured on real keys: a recording is understood in 2 to 6 seconds, a sentence is spoken in 2 to 3. The two models it starts with are now the quickest measured.
+- **Portuguese, English, or both in one sentence**: each word is written in the language it was spoken in.
+- **The events say what you did to a list**: "preset Work in use", no longer the name of the step in the code.
+- **A list you just saved is used at once.** For up to a second the old one could come back.
+
 ## [1.9.1.7] - 2026-12-24 - It keeps asking when every model is busy and spent
 
 Released together with Agent Zero 1.9.1.7.
