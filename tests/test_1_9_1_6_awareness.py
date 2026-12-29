@@ -94,7 +94,7 @@ def test_the_detail_answers_how_are_the_keys_and_promises_nothing():
 def pkg(monkeypatch):
     plugin, view = importlib.import_module(G.PACKAGE), importlib.import_module(G.PACKAGE + ".self_view")
     monkeypatch.setattr(view, "TURNS", A.Turns())
-    monkeypatch.setattr(view, "_views", lambda *_chat: (LIST, POOLS, []))
+    monkeypatch.setattr(view, "_views", lambda: (LIST, POOLS, []))
     return plugin, view
 
 
@@ -108,9 +108,9 @@ def test_a_message_carries_the_line(pkg):
 
 def test_nothing_known_adds_nothing(pkg, monkeypatch):
     plugin, view = pkg
-    monkeypatch.setattr(view, "_views", lambda *_chat: ([], [], []))
+    monkeypatch.setattr(view, "_views", lambda: ([], [], []))
     assert plugin._on_turn_start(session_id="s1") is None
-    monkeypatch.setattr(view, "_views", lambda *_chat: 1 / 0)
+    monkeypatch.setattr(view, "_views", lambda: 1 / 0)
     assert plugin._on_turn_start(session_id="s1") is None
 
 
@@ -134,7 +134,7 @@ def test_the_tool_is_registered_and_answers(pkg):
     seen = {}
     view.register_tool(types.SimpleNamespace(register_tool=lambda **kw: seen.update(kw), register_hook=seen.__setitem__))
     assert seen["post_tool_call"] is view.tool_used
-    assert seen["name"] == A.TOOL == seen["schema"]["name"] and list(seen["schema"]["parameters"]["properties"]) == ["about"]    # 1.9.1.8
+    assert seen["name"] == A.TOOL == seen["schema"]["name"] and seen["schema"]["parameters"]["properties"] == {}
     assert "9 of 14 keys free" in seen["handler"]({})
     view.register_tool(types.SimpleNamespace())             # a Hermes without the door: no error, no tool
 
@@ -188,8 +188,7 @@ def test_the_agent_can_tell_which_model_did_each_thing():
     assert "by gemini-helium: web_search x2, web_extract; gemini-4-hydrogen: terminal; gemini-helium: the written answer" in text
     assert "title: gemini-3.5-flash, whole answer 3 s" in text
     assert "is not here yet, and another model may write it" in text      # 2026-12-22, his Hermes: helium asked, 3.8-flash wrote the answer
-    line = A.line(A.models(LIST[:1], POOLS, NOW, SAME), replies, NOW)
-    assert line.count("helium") == 1 and "the last step was written " "by gemini-helium" in line     # 1.9.1.8 (point 400): only who wrote last
+    assert "helium" not in A.line(A.models(LIST[:1], POOLS, NOW, SAME), replies, NOW)       # the line does not grow
 
 
 def test_a_free_model_keeps_its_name_and_a_long_reply_stays_short():

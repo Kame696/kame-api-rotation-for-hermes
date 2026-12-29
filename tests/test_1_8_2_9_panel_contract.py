@@ -72,8 +72,7 @@ def test_the_page_reads_no_top_level_field_it_did_not_declare():
     used = set(re.findall(r"\bsnap\??\.([a-z_]+)", section))
     declared = {path.split(".")[0].replace("[]", "") for path in reads()}
     # fields read by the page for other reasons, not part of the ring/strip contract
-    # (``chat_id`` is the page's own: ``chatSnapNow`` adds the chat on screen to the snapshot, 1.9.1.8)
-    allowed = declared | {"build", "chat_id", "first_run", "installed", "settings", "updated_at"}
+    allowed = declared | {"build", "first_run", "installed", "settings", "updated_at"}
     assert used - allowed == set(), f"undeclared: {sorted(used - allowed)}"
 
 

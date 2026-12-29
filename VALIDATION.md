@@ -1,24 +1,3 @@
-# 1.9.1.8 validation
-
-Tested on 2026-12-29, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0) from the Store, free Google keys, in hours when Google refused many requests.
-
-| Check | Result |
-|---|---|
-| Plugin suite, four parts, Python 3.14 | 5,496 passing, 0 failing. Two parts ran before the last corrections, which changed only texts and tests; the tests those touch were run again: green |
-| Speed against 1.9.1.7, side by side on a simulated Google: nine standard situations, few keys, mixed providers, one model alone | equal: first word within 0.1 s, the same number of requests |
-| Real Hermes: a chat on another model | named as such by the agent and by the panel's data |
-| Real Hermes: the agent asks `kame_state` by subject, nine questions | each answer equal to the record |
-| Real Hermes: Reserve | the marked model left 5.0 s after the others and answered |
-| Real Hermes: one model alone, 13 steps on 1.9.1.7's rule | 10 waited more than 15 s on one silent request, 76 s the longest; now the next key leaves after 12 to 18 s |
-| Real Hermes: three recordings (Portuguese, English, both) | 1.7 to 5.8 s; before, one waited 28 s and failed with 13 keys free |
-| Real Hermes: spoken sentences | 2.3 to 2.7 s |
-
-What to know: with a model marked Reserve, a step may wait up to 5 seconds in a storm before the reserve is asked. Without a mark nothing changes.
-
-Not tested: a real account at its real limit (simulated accounts were); the small menu opened with a real mouse (covered by tests); any provider other than Google with a real key; macOS and Linux by hand.
-
----
-
 # 1.9.1.7 validation
 
 Tested on 2026-12-24, Windows 11, Hermes Desktop 2026.8563.939.0 from the Store, free Google keys and six Gemini models, on an evening when every key had used up its free day.

@@ -52,7 +52,7 @@ import logging
 import time
 from typing import Any, Dict, Optional
 
-from . import chats, integrity, recorder, runtime, settings
+from . import integrity, recorder, runtime, settings
 from .core import Verdict, answer, classify
 from .core.quota import QuotaScope
 
@@ -419,7 +419,6 @@ def _on_post_api_request(
         tool_calls=assistant_tool_call_count,
     ):
         _count_empty(provider)
-    chats.on_answered(_dispatch_binding, provider=provider, **_ignored)      # 1.9.1.8: a model KAME does not carry
 
 
 def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
@@ -442,7 +441,7 @@ def _on_turn_start(*, session_id: Any = "", **_ignored: Any) -> None:
         logger.debug("%s: could not re-check the home provider profiles", PLUGIN_NAME, exc_info=True)
     from . import self_view
 
-    return self_view.message_started(_ignored.get("model"))
+    return self_view.message_started()
 
 
 #: The ``ctx`` this namespace registered with, so a second ``register()`` on the
@@ -522,7 +521,6 @@ def register(ctx) -> None:
         ctx.register_hook("post_api_request", _on_post_api_request)
     except Exception:
         logger.debug("%s: post_api_request unavailable", PLUGIN_NAME, exc_info=True)
-    chats.register(ctx, _is_disabled)
     # 1.9.0.6 (decisions/0037 C2): a turn start resets the count of Hermes' model switches. A host without the hook
     # still works: the count then resets on the first answer only.
     try:

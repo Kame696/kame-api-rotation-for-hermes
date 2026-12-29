@@ -1014,7 +1014,7 @@ function chipText(snap, now, memory = chipMemory, sessionId = openSessionId()) {
  * tooltip.
  */
 function KameChip() {
-  const snap = useChatSnap()
+  const snap = useValue($snapshot)
   const problem = useValue($problem)
   const now = useValue($now)
 
@@ -1177,7 +1177,7 @@ function chipWithMenu(id, open, snap, label, button) {
  * One click opens the same popover as the status bar's chip (live models, lanes, presets, the fallback switch).
  */
 function KameComposerChip() {
-  const snap = useChatSnap()
+  const snap = useValue($snapshot)
   const now = useValue($now)
   const me = useChipId('composer')
   const open = useValue($chipOpen) === me
@@ -1220,40 +1220,12 @@ function pillLabel(snap, model) {
   const head = mainModelOf(snap)
   if (!head || head.split(':').slice(1).join(':') !== name.toLowerCase()) return null
   if (mainFallbackOff(snap)) return `${name} ⊘`
-  const below = chainBelow(snap, head).length
+  const list = (lanes.main ?? []).filter(r => `${r.provider}:${r.model}`.toLowerCase() !== head)
 
-  return below ? `${name} →${below}` : null
+  return list.length ? `${name} →${list.length}` : null
 }
 
-/** 1.9.1.8 (the owner, 2026-12-29): the pill still said →6 with a preset of five picked. Hermes keeps the pill's text and
- *  the menu's badges until the model changes or their contribution is registered again, so both are registered again
- *  when what they read of KAME changes - never on every snapshot. Returns what stops the watch. */
-function keepLabelsTrue(ctx, { menuRowArea, pillArea } = {}) {
-  const items = [
-    ...(pillArea ? [{ area: pillArea, data: { label: pill => pillLabel(chatSnapNow(), pill?.model) }, id: 'model-pill' }] : []),
-    ...(menuRowArea ? [{ area: menuRowArea, data: { decorate: row => menuBadge(chatSnapNow(), row) ?? menuBadge($snapshot.get(), row) }, id: 'model-menu-row' }] : [])
-  ]
-  if (!items.length) return () => {}
-
-  let shown = null
-  const refresh = () => {
-    const snap = chatSnapNow()
-    const reads = JSON.stringify([mainModelOf(snap), chainBelow(snap, mainModelOf(snap)), mainFallbackOff(snap), snap?.lanes?.no_fallback, snap?.lanes?.secondary])
-
-    if (reads === shown) return
-    shown = reads
-    ctx.registerMany(items.map(item => ({ ...item, data: { ...item.data } })))
-  }
-  const state = host?.state
-  const atoms = [$snapshot, $chatModels, state?.focusedSessionId ?? state?.activeSessionId, state?.focusedStoredSessionId, state?.model]
-  const stops = atoms.filter(one => typeof one?.subscribe === 'function').map(one => one.subscribe(refresh))
-
-  refresh()
-
-  return () => stops.forEach(stop => typeof stop === 'function' && stop())
-}
-
-/** 1.9.0.9: the badge on a model's row in Hermes' model menu -"fallback →N" when that model has a list here.
+/** 1.9.0.9: the badge on a model's row in Hermes' model menu - "fallback →N" when that model has a list here.
  *  The words, not the product's name: on-screen text never says KAME (1.9.0.3, tests/ui_1903.mjs). */
 function menuBadge(snap, row) {
   const lanes = snap?.lanes
@@ -1261,7 +1233,7 @@ function menuBadge(snap, row) {
   const id = `${row.provider ?? ''}:${row.model ?? ''}`.toLowerCase()
   if ((lanes.no_fallback ?? []).includes(id)) return { badge: 'fallback off' }
   if (id === mainModelOf(snap)) {
-    const n = chainBelow(snap, id).length
+    const n = (lanes.main ?? []).filter(r => `${r.provider}:${r.model}`.toLowerCase() !== id).length
 
     return n ? { badge: `fallback →${n}` } : null
   }
@@ -2114,7 +2086,7 @@ function modelState(model, snap, nowMs) {
   const { entry, pool } = model
 
   if (!pool) {
-    return { tone: 'quiet', word: entry?.account ? 'your account · no key to rotate' : NO_KEY_WORD(model.identity) }
+    return { tone: 'quiet', word: NO_KEY_WORD(model.identity) }
   }
 
   const busy = untilEpoch(entry?.busy_until, nowMs)
@@ -2164,8 +2136,7 @@ function modelState(model, snap, nowMs) {
 
 /** 1.9.0.9: whether `identity`'s model wrote the newest reply in the last 20 s (the ring's green halo). Pure. */
 function justAnswered(snap, identity, nowMs) {
-  // 1.9.1.8: of the chat on screen, when Hermes says which that is (`chat_id`, `chatSnapNow`)
-  const row = (snap?.replies ?? []).find(one => !snap.chat_id || !one?.chat || one.chat === snap.chat_id)
+  const row = (snap?.replies ?? [])[0]
   if (!row || row.failed || typeof row.at !== 'number') return false
   if (nowMs / 1000 - row.at > 20) return false
 
@@ -4058,7 +4029,6 @@ function LaneRows({ busy, head, id, idle, models, noFallback, note, onSave, read
           shown.map((text, index) => {
             const identity = laneIdentity(text)
             const off = identity && noFallback.has(identity)
-            const held = isReserve(snap, identity)
             const keys = laneKeysState(snap, identity, now)
 
             return h(
@@ -4109,23 +4079,6 @@ function LaneRows({ busy, head, id, idle, models, noFallback, note, onSave, read
                       '⊘'
                     )
                   : null,
-                identity
-                  ? h(
-                      'button',
-                      {
-                        'aria-label': 'Reserve',
-                        'aria-pressed': held ? 'true' : 'false',
-                        className: cn(small, held && 'text-amber-500'),
-                        style: held ? { borderColor: 'rgb(245, 158, 11)' } : undefined,
-                        disabled: busy,
-                        key: 'reserve',
-                        onClick: () => request('lanes', 'reserve', { model: identity, on: !held }),
-                        title: RESERVE_TITLE + (held ? ' Click to take the mark away.' : ' Click to mark it.'),
-                        type: 'button'
-                      },
-                      'R'
-                    )
-                  : null,
                 readOnly
                   ? null
                   : h('button', { 'aria-label': 'Remove this model', className: small, key: 'x', onClick: () => setRows(shown.filter((_r, i) => i !== index)), title: 'Remove', type: 'button' }, '✕')
@@ -4166,20 +4119,10 @@ function LaneRows({ busy, head, id, idle, models, noFallback, note, onSave, read
           ],
       ...(extra ?? []),
       shown.length
-        ? h('span', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', key: 'legend' }, '⊘ = this model never passes to another, it only rotates its own keys · R = Reserve: a last resort')
+        ? h('span', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', key: 'legend' }, '⊘ = this model never passes to another, it only rotates its own keys')
         : null
     )
   )
-}
-
-/** 1.9.1.8 (owner point 401): the per-model "Reserve", in one sentence, the same in both ports. */
-const RESERVE_TITLE = 'Reserve: answers only when the models without this mark fail or take more than 5 s.'
-
-/** Whether a model of a list carries the "Reserve" mark. Pure. */
-function isReserve(snap, identity) {
-  const id = shownName(identity).toLowerCase()
-
-  return Boolean(id) && (snap?.lanes?.reserve ?? []).some(one => shownName(one) === id)
 }
 
 /** The chat's model (its head) as the snapshot names it: the fallback view's "your model" row. */
@@ -4188,103 +4131,6 @@ function mainModelOf(snap) {
 
   return entry ? entry.identity : ''
 }
-
-/** 1.9.1.8: Hermes' own main model, whatever model the open chat runs on: what a preset and the Fallback tab are about. */
-function settingsMainOf(snap) {
-  return snap?.settings_main ?? mainModelOf(snap)
-}
-
-/** 1.9.1.8: the models of the list below `head`, in order: Hermes' list, or for a chat on another model the one it walks. */
-function chainBelow(snap, head) {
-  const ids = snap?.settings_main !== undefined
-    ? (snap.fallback?.entries ?? []).map(e => String(e.identity).toLowerCase())
-    : (snap?.lanes?.main ?? []).map(r => `${r.provider}:${r.model}`.toLowerCase())
-
-  return ids.filter(id => id !== head)
-}
-
-/** Providers Hermes signs in to: an account, with no key KAME could rotate. The backend says the others (`account`). */
-const LOGIN_PROVIDER = /codex|copilot|oauth/
-
-const bareModel = id => String(id ?? '').replace(/:global$/i, '').split(':').slice(1).join(':').toLowerCase()
-
-/** The model of the chat on screen as Hermes tells it, before KAME has seen a request of it: `{ session id: identity }`. */
-const $chatModels = atom({})
-
-/** 1.9.1.8: Hermes says a chat's model when it opens and at each change (`session.info`). A host without it: a no-op. */
-function watchChatModels(door) {
-  if (typeof door?.onEvent !== 'function') return () => {}
-
-  const stop = door.onEvent('session.info', event => {
-    const info = event?.payload ?? event ?? {}
-    const ids = [event?.session_id ?? event?.sessionId, info.stored_session_id].filter(Boolean).map(String)
-
-    if (!info.model || !info.provider || !ids.length) return
-    const identity = `${info.provider}:${info.model}`.toLowerCase()
-    const known = $chatModels.get()
-
-    if (ids.every(id => known[id] === identity)) return
-    $chatModels.set(Object.fromEntries([...Object.entries(known).filter(([id]) => !ids.includes(id)), ...ids.map(id => [id, identity])].slice(-64)))
-  })
-
-  return typeof stop === 'function' ? stop : () => {}
-}
-
-/** 1.9.1.8: the model of the chat on screen, or '' for Hermes' own main. In order: what Hermes said of this chat, what
- *  KAME saw it ask, and in a chat not begun yet the model picked in the composer. Pure. */
-function chatModelOf(snap, { picked = null, runtime = null, stored = null, told = {} } = {}) {
-  const seen = snap?.chats?.models?.[String(stored ?? '')] ?? ''
-  const said = told[String(runtime ?? '')] ?? told[String(stored ?? '')] ?? ''
-
-  if (said || seen) return said && bareModel(said) !== bareModel(seen) ? said : seen || said
-  if (stored || runtime || !picked) return ''
-
-  const name = String(picked).toLowerCase()
-  const known = [...(snap?.fallback?.entries ?? []), ...(snap?.pools ?? [])].map(row => String(row.identity ?? '').replace(/:global$/i, ''))
-
-  return known.find(id => id.toLowerCase() === name || bareModel(id) === name) ?? ''
-}
-
-/** 1.9.1.8: the snapshot as the chat on screen sees it. Until 1.9.1.7 the menu, its switch and "next reply" named Hermes'
- *  own main in every chat. The chat's model leads, then the main, then the list; an account goes to the list alone (that
- *  is Hermes' own walk) and is itself the next reply. The same snapshot when the chat runs on the main model. Pure. */
-function forChat(snap, chat) {
-  const entries = snap?.fallback?.entries ?? []
-  const main = mainModelOf(snap)
-  const own = entries.find(e => bareModel(e.identity) === bareModel(chat) && providerIdOf(e.identity) === providerIdOf(chat))
-  const head = !chat ? main : own ? own.identity : chat
-
-  if (!head || !snap?.installed) return snap
-  const row = own ?? entries.find(e => e.identity === head) ?? snap?.chats?.rows?.[head] ?? { identity: head }
-  const account = Boolean(row.account || snap?.chats?.rows?.[head]?.account || LOGIN_PROVIDER.test(providerIdOf(head)) || LOGIN_PROVIDER.test(head.split(':')[0]))
-
-  if (head === main && !account) return snap
-  const lead = { ...row, account, role: 'primary' }
-  const rest = entries
-    .filter(e => e.identity !== head && !(account && e.role === 'primary'))
-    .map(e => (e.role === 'primary' ? { ...e, role: 'main' } : e))
-
-  return { ...snap, fallback: { ...(snap.fallback ?? {}), entries: [lead, ...rest] }, next_model: account ? head : null, settings_main: main }
-}
-
-const $nothing = atom(null)
-
-/** The snapshot for the chat on screen; `read` takes a value out of an atom. */
-function chatSnapNow(read = atom => atom.get()) {
-  const snap = read($snapshot)
-  const state = host?.state
-  const told = read($chatModels)
-  const runtime = read(state?.focusedSessionId ?? state?.activeSessionId ?? $nothing)
-  const stored = read(state?.focusedStoredSessionId ?? $nothing)
-  const picked = read(state?.model ?? $nothing)
-
-  const shown = forChat(snap, chatModelOf(snap, { picked, runtime, stored, told }))
-
-  return stored && shown ? { ...shown, chat_id: String(stored) } : shown
-}
-
-/** The same in a component: drawn again when another chat opens or its model changes. */
-const useChatSnap = () => chatSnapNow(useValue)
 
 /** The edge of the fallback switch when it is off: its track has the page's own colour, so only the knob was seen. */
 const SWITCH_OFF = { boxShadow: 'inset 0 0 0 1px var(--ui-stroke-secondary)' }
@@ -4309,7 +4155,7 @@ function switchMainFallback(snap) {
 /** The setup in use as a preset: the main model, its list, and each background job's own list. Pure. */
 function currentPresetOf(snap) {
   const lanes = snap?.lanes ?? {}
-  const head = settingsMainOf(snap)
+  const head = mainModelOf(snap)
   const cut = head.indexOf(':')
   const secondary = {}
 
@@ -4318,8 +4164,6 @@ function currentPresetOf(snap) {
   return {
     fallbacks: lanes.main ?? [],
     model: cut > 0 ? { model: head.slice(cut + 1), provider: head.slice(0, cut) } : null,
-    // 1.9.1.8: the models of these lists that carry the "Reserve" mark
-    reserve: [...new Set([...(lanes.main ?? []), ...Object.values(secondary).flat()].map(r => `${r.provider}:${r.model}`.toLowerCase()))].filter(id => isReserve(snap, id)),
     secondary
   }
 }
@@ -4342,7 +4186,7 @@ function presetChain(preset) {
 /** Each saved preset as the screens show it, with how the setup in use stands to it. Only KAME's own fallback presets:
  *  Hermes' model picker changes the main model alone, so the list of a preset can be in use beside another main. Pure. */
 function presetRowsOf(snap) {
-  const head = shownName(settingsMainOf(snap)).toLowerCase()
+  const head = shownName(mainModelOf(snap)).toLowerCase()
 
   return (snap?.lanes?.presets ?? []).map(preset => {
     const chain = presetChain(preset)
@@ -4592,9 +4436,7 @@ function LanesEditor() {
   const busy = Boolean(pending) || !rest
   const models = knownModels(snap)
   const noFallback = new Set(lanes.no_fallback ?? [])
-  const head = settingsMainOf(snap)
-  // 1.9.1.8: this card is about Hermes' own main model; a chat on another one is told, not shown as model 0
-  const chat = mainModelOf(useChatSnap())
+  const head = mainModelOf(snap)
   const headId = laneIdentity(head.replace(':', '/'))
   const mainOff = mainFallbackOff(snap)
   const own = lanes.secondary.filter(task => !task.default)
@@ -4657,7 +4499,7 @@ function LanesEditor() {
         : null
     ),
     // 1.9.1.6: said here again; since 1.9.0.9 the screen that said them was no longer drawn
-    ...(lane !== 'main' ? [] : [chat && chat !== head ? `The open chat runs on ${modelOnly(chat)}: that model answers first there, then this list.` : '', snap.fallback?.warning, ...(snap.fallback?.missing ?? [])].filter(Boolean)).map((line, index) =>
+    ...(lane !== 'main' ? [] : [snap.fallback?.warning, ...(snap.fallback?.missing ?? [])].filter(Boolean)).map((line, index) =>
       h('p', { className: 'text-xs text-amber-500', key: `warn-${index}` }, line)
     ),
     lane !== 'main'
@@ -6419,11 +6261,9 @@ function StaleNote({ snap }) {
 }
 
 function KamePage() {
-  const settings = useValue($snapshot)
-  const chat = useChatSnap()
+  const snap = useValue($snapshot)
   const problem = useValue($problem)
   const tab = useValue($tab)
-  const snap = tab === 'overview' ? chat : settings       // 1.9.1.8: the other tabs are about the setup, not one chat
 
   // 1.9.1.6 (owner point 280): "All settings" and "All events" sit far down the page and opened the other tab half way;
   // the tabs come back in sight (no move when they already are), unless the name field was asked for
@@ -6715,7 +6555,6 @@ function KamePage() {
  *  credit travels with every copy of the plugin. */
 const AUTHOR = 'KAME'
 const AUTHOR_GITHUB = 'https://github.com/Kame696'
-const AUTHOR_DISCORD = 'https://discord.com/users/92623334981775360'
 const REPO_URL = 'https://github.com/Kame696/kame-api-rotation-for-hermes'
 
 /** Opens a link with the system browser through Hermes' own door
@@ -6752,8 +6591,6 @@ function MadeBy({ compact }) {
       `KAME API Rotation is made by ${AUTHOR} · `,
       link('github.com/Kame696', AUTHOR_GITHUB, 'profile'),
       ' · ',
-      link('Discord', AUTHOR_DISCORD, 'discord'),
-      ' · ',
       link('⭐ Star it on GitHub', REPO_URL, 'star')
     )
   }
@@ -6771,7 +6608,6 @@ function MadeBy({ compact }) {
       { className: 'flex flex-wrap gap-2', key: 'links' },
       h(Button, { key: 'star', onClick: () => openLink(REPO_URL), size: 'sm', variant: 'outline' }, '⭐ Star on GitHub'),
       h(Button, { key: 'profile', onClick: () => openLink(AUTHOR_GITHUB), size: 'sm', variant: 'ghost' }, 'KAME on GitHub (Kame696)'),
-      h(Button, { key: 'discord', onClick: () => openLink(AUTHOR_DISCORD), size: 'sm', variant: 'ghost' }, 'Discord (kame055856)'),
       h(Button, { key: 'issues', onClick: () => openLink(`${REPO_URL}/issues`), size: 'sm', variant: 'ghost' }, 'Report a problem')
     )
   )
@@ -6816,15 +6652,14 @@ const PILL_PROVIDER_WORD = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
  *  conversation only (`--session`, never the profile default). Pure, so the node check can ask it
  *  questions: `snap` is KAME's snapshot, `event` the gateway's `message.complete`, `handledAt` the `at` of
  *  the last reply already put back, `nowS` the clock in seconds. */
-function pillRestorePlan(snap, event, handledAt, nowS, { stored = null, told = '' } = {}) {
+function pillRestorePlan(snap, event, handledAt, nowS) {
   if (!event || event.type !== 'message.complete') return null
 
   const sessionId = event.session_id ?? event.sessionId ?? null
 
   if (!sessionId) return null
 
-  // 1.9.1.8: the last reply of THIS chat; another chat's that ended in the same moment moved this one's selector
-  const reply = (snap?.replies ?? []).find(row => !stored || !row?.chat || row.chat === stored)
+  const reply = (snap?.replies ?? [])[0]
 
   // Only when Hermes itself moved off the model: a sibling KAME answered with left it in place.
   if (!reply || !reply.for || reply.switched !== true || typeof reply.at !== 'number') return null
@@ -6837,9 +6672,6 @@ function pillRestorePlan(snap, event, handledAt, nowS, { stored = null, told = '
   if (!back || !PILL_MODEL_WORD.test(String(back.model ?? '')) || !PILL_PROVIDER_WORD.test(String(back.provider ?? ''))) {
     return null
   }
-
-  // 1.9.1.8: the user picked a third model meanwhile (Hermes says which this chat is on): their pick stays
-  if (told && ![bareModel(`x:${reply.model}`), String(back.model).toLowerCase()].includes(bareModel(told))) return null
 
   return { at: reply.at, session_id: sessionId, value: `${back.model} --provider ${back.provider} --session` }
 }
@@ -6854,18 +6686,14 @@ function watchPillRestore({
   host: door,
   now = () => Date.now() / 1000,
   setTimer = (fn, ms) => setTimeout(fn, ms),
-  snapshot,
-  storedSessionId = () => null
+  snapshot
 }) {
   if (!door || typeof door.onEvent !== 'function' || typeof door.request !== 'function') return () => {}
 
   let handledAt = 0
 
   const look = (event, index) => async () => {
-    const id = String(event.session_id ?? event.sessionId ?? '')
-    // the stored id is the open chat's: it names the event's chat only when that one is open
-    const stored = id && String(activeSessionId() ?? '') === id ? storedSessionId() : null
-    const plan = pillRestorePlan(snapshot(), { type: 'message.complete', ...event }, handledAt, now(), { stored, told: $chatModels.get()[id] })
+    const plan = pillRestorePlan(snapshot(), { type: 'message.complete', ...event }, handledAt, now())
 
     if (!plan) {
       if (index + 1 < PILL_LOOKS_MS.length) setTimer(look(event, index + 1), PILL_LOOKS_MS[index + 1] - PILL_LOOKS_MS[index])
@@ -6989,8 +6817,6 @@ function chipRowStatus(model, snap, nowMs) {
     // are known (the binding's count, `credentials.providers`); the row says them, as the header does, instead of
     // "not used yet" on every row after a restart. Only a provider with no key known says "not used yet".
     const known = providerKeysOf(snap, model.identity)
-
-    if (entry?.account) return { text: 'your account · no key to rotate', tone: 'plain' }
 
     return known ? { text: `${known.ready} of ${known.total} ready`, tone: known.ready === known.total ? 'good' : 'warn' } : { text: NO_KEY_WORD(model.identity), tone: 'quiet' }
   }
@@ -7210,7 +7036,6 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
       model,                 // 1.9.1.1 (owner point 121): the render draws the Overview's ring of it (ringArt)
       name: modelOnly(model.identity),
       noFallback: noFallback.has(String(model.identity).toLowerCase()),
-      reserve: index > 0 && isReserve(snap, model.identity),
       status: short,
       title: limitGroup(model) ? `${status.text} · ${SHARED_LIMIT}` : status.text,
       tone: status.tone
@@ -7239,8 +7064,7 @@ function chipMenuModel(snap, nowMs, lane = 'main') {
   return {
     auxCount: auxRows.filter(row => row.tone !== 'quiet').length,
     button: 'Open Fallback models',
-    // 1.9.1.8: no switch on an account: Hermes sends it and walks the list itself, KAME could not keep the promise
-    fallbackOn: lane === 'main' && !lanes?.account ? !(lanes?.mainOff) : null,
+    fallbackOn: lane === 'main' ? !(lanes?.mainOff) : null,
     events: 'Open API Rotation (Events)',
     gear: 'Open API Rotation (Overview)',
     head,
@@ -7355,7 +7179,7 @@ function chipLanesModel(snap) {
   // 1.9.1.3: every model asked now, without KAME's `:global`, as the rows name them (`gemini:gemini-3.6-flash`)
   const asked = askingNow(snap).map(id => id.toLowerCase().replace(/:global$/, ''))
   const ids = rows => (rows ?? []).map(r => `${r.provider}:${r.model}`.toLowerCase())
-  const rows = [{ chain: [head, ...chainBelow(snap, head)].filter(Boolean), id: 'main', label: 'Main' }]
+  const rows = [{ chain: [head, ...ids(lanes.main).filter(id => id !== head)].filter(Boolean), id: 'main', label: 'Main' }]
 
   for (const task of lanes.secondary) {
     if (task.default) continue
@@ -7367,7 +7191,6 @@ function chipLanesModel(snap) {
 
   return {
     asked,
-    account: Boolean((snap?.fallback?.entries ?? [])[0]?.account),
     asking,
     head,
     mainOff: mainFallbackOff(snap),
@@ -7411,7 +7234,7 @@ function ChipLanes({ snap, titled = true }) {
     h(
       'div',
       { className: 'mt-2 flex flex-wrap items-center gap-2', key: 'controls' },
-      model.head && !model.account
+      model.head
         ? h(
             'button',
             {
@@ -7612,8 +7435,7 @@ function KameChipPopover({ inPortal = false, snap }) {
                 { className: cn('flex-1 truncate', row.index != null ? 'font-mono text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'), key: 'name', style: { minWidth: '7rem' } },
                 row.name
               ),
-              row.reserve ? h('span', { className: 'shrink-0 text-amber-500', key: 'reserve', title: RESERVE_TITLE }, 'R') : null,
-              row.noFallback ? h('span', { className: 'shrink-0 text-amber-500', key: 'nofb',title: 'No fallback: this model only rotates its own keys' }, '⊘') : null,
+              row.noFallback ? h('span', { className: 'shrink-0 text-amber-500', key: 'nofb', title: 'No fallback: this model only rotates its own keys' }, '⊘') : null,
               h('span', { className: cn('min-w-0 shrink truncate text-right tabular-nums', TONE_TEXT[row.tone] ?? TONE_TEXT.good), key: 'status' }, row.status)
             )
           )
@@ -7695,7 +7517,6 @@ export default {
       os = null
     })
     ctx.onDispose(startReading())
-    ctx.onDispose(watchChatModels(host))
     // 1.8.3.0 (decisions/0033 D2 b): after a reply a fallback model answered, the selector goes back to the main one.
     ctx.onDispose(
       watchPillRestore({
@@ -7703,7 +7524,6 @@ export default {
         // sticky pick, not this conversation's model, so it says nothing about what to put back.)
         activeSessionId: () => host.state?.activeSessionId?.get?.() ?? null,
         host,
-        storedSessionId: () => host.state?.selectedStoredSessionId?.get?.() ?? host.state?.focusedStoredSessionId?.get?.() ?? null,
         snapshot: () => $snapshot.get()
       })
     )
@@ -7726,7 +7546,8 @@ export default {
     // 1.9.0.9 (decisions/0009): KAME's chip beside the composer, the chain on Hermes' own model pill and a badge on
     // the models KAME has a list for. SDK slots only, each registered only on a Desktop that has it.
     const composerActions = sdk.COMPOSER_AREAS?.actions
-    ctx.onDispose(keepLabelsTrue(ctx, { menuRowArea: sdk.MODEL_MENU_ROW_AREA, pillArea: sdk.COMPOSER_AREAS?.modelPill }))
+    const pillArea = sdk.COMPOSER_AREAS?.modelPill
+    const menuRowArea = sdk.MODEL_MENU_ROW_AREA
 
     ctx.registerMany([
       ...(composerTop
@@ -7740,6 +7561,8 @@ export default {
           ]
         : []),
       ...(composerActions ? [{ id: 'composer-chip', area: composerActions, order: 90, render: () => h(KameComposerChip, null) }] : []),
+      ...(pillArea ? [{ id: 'model-pill', area: pillArea, data: { label: ctx => pillLabel($snapshot.get(), ctx?.model) } }] : []),
+      ...(menuRowArea ? [{ id: 'model-menu-row', area: menuRowArea, data: { decorate: row => menuBadge($snapshot.get(), row) } }] : []),
       {
         id: 'chip',
         area: STATUSBAR_AREAS.right,
@@ -7777,7 +7600,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { $chatModels, $snapshot, keepLabelsTrue, chatModelOf, currentPresetOf, forChat, watchChatModels, RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

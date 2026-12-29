@@ -9,22 +9,6 @@ The short page is the [README](README.md); every change in full is in the [chang
 <a id="verified"></a>
 ## ✅ Verified — tests and live checks
 
-**1.9.1.8** (2026-12-29), in the real Hermes Desktop 1.1.2 on Windows 11, with free Google keys, while Google was refusing many requests:
-
-| Check | Result |
-|---|---|
-| The model picked in a chat | the agent, asked nine questions, named the right model, keys and reasons each time, equal to the record |
-| Reserve | the marked model was asked 5.0 s after the others stayed silent, and answered |
-| One model alone, many keys | another key is asked after 12 to 18 s; before, one silent request held the reply for 18 to 76 s |
-| Speaking to Hermes: Portuguese, English, both in one sentence | understood in 1.7 to 5.8 s; an answer spoken in 2.3 to 2.7 s |
-| Speed against 1.9.1.7, twelve simulated situations | the same: within 0.1 s, the same number of requests |
-| Plugin suite | **0 failing**, 5,496 passing |
-
-Not tested: a real account at its real limit; a provider other than Google with a real key; the small menu opened with a real mouse; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
-
 **1.9.1.7** (2026-12-24), in the real Hermes Desktop on Windows 11, with free Google keys and six Gemini models:
 
 | Check | Result |
@@ -34,6 +18,11 @@ Not tested: a real account at its real limit; a provider other than Google with 
 | 1.9.1.6 against 1.9.1.5, in turns, 12 chats each, in an hour when Google was slow | wait for the model, a step: 39.0 s → **13.6 s**; whole chat: 226 s → **53 s**. Part of the size is Google's own minute |
 | Hermes 1.1.0, one install | loads complete, finds every key, rotates Gemini |
 | Weight, with KAME and without it | memory 458 and 451 MB; at rest 1.7% and 1.2% of one core |
+
+Not tested: a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
 
 **1.9.0.4** (2026-11-19), see the [changelog](CHANGELOG.md):
 
@@ -185,12 +174,7 @@ evidence above still describes what runs.
 </details>
 
 <a id="new"></a>
-## 📣 What's new in 1.9.1.8
-
-**1.9.1.8 — KAME follows the model of each chat:** pick another model in a chat and the menu, its buttons, the voice and the background jobs follow it. An account
-(ChatGPT/Codex, Copilot, Anthropic) shows in the events, and KAME says when your list answered in its place. Mark a model with **R** (Reserve) and it answers only
-when the others fail or stay silent for 5 seconds. Your agent can ask KAME anything, and changes nothing. With one model and many keys, a silent request no longer
-holds the reply. Speaking to Hermes no longer fails on one silent request.
+## 📣 What's new in 1.9.1.7
 
 **1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
 could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
@@ -217,7 +201,6 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
-| **1.9.1.8** | KAME follows the model of each chat | The menu, voice and background jobs follow the chat's model; accounts leave their trace; Reserve; the agent can ask anything; another key beside a silent one, for a single model and for the voice |
 | **1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; a frozen tool call gives way after 6 s; fewer wasted copies in a burst; almost no writing at rest |
 | **1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; an answer cut by an overload goes on at once |

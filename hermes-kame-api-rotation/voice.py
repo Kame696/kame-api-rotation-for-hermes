@@ -43,7 +43,6 @@ from typing import Any, Iterator, List, Optional
 
 import httpx
 
-from .core import beside
 from .core.redact import redact
 
 logger = logging.getLogger(__name__)
@@ -54,9 +53,7 @@ SAMPLE_RATE = 24000
 #: 1.9.0.7 (Kame696/kame-api-rotation-for-hermes#3): KAME's own default speech model. It used to be read from
 #: Hermes' ``tools.tts_tool_providers.DEFAULT_GEMINI_TTS_MODEL``, which is internal to Hermes (moved to
 #: ``speech.synthesis.providers``); the user's ``tts.kame-gemini.model`` still chooses another.
-#: 1.9.1.8: was gemini-2.5-flash-preview-tts. The same three sentences on 2026-12-29: 22 s, 25 s and nothing in 40 s;
-#: this one 3.3 to 3.4 s each.
-DEFAULT_MODEL = "gemini-3.8-flash-lite-tts"
+DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
 FALLBACK_MODEL = DEFAULT_MODEL
 DEFAULT_VOICE = "Kore"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -68,8 +65,6 @@ SHORT_WAIT_S = 2.0
 #: against too. Each request's timeout is the smaller of the usual one and what is left. Without it a
 #: sentence could spend 90 s on each of fourteen keys on an endpoint that does not answer.
 SENTENCE_BUDGET_S = 60
-#: 1.9.1.8: a sentence with no sound for this long is asked of one more key beside it; the first to speak is heard.
-BESIDE_S = 6.0
 
 #: The usual per-request timeouts (read/write/pool, connect), in seconds.
 REQUEST_TIMEOUT_S = 90.0
@@ -300,7 +295,7 @@ _FRAMINGS = (
 
 
 def _row(identity: str, key: str, attempt: int, outcome: str, sent_at: float, audio_at: Optional[float],
-         status: Any = None, task: str = "tts") -> None:
+         status: Any = None) -> None:
     """1.9.0.7 (H12 V2a): one ``calls.jsonl`` row per speech request (channel ``voice``) with the time to its first
     audio, so a slow voice turn can be told from a slow chat. No key and no text. Never raises."""
     try:
@@ -309,7 +304,7 @@ def _row(identity: str, key: str, attempt: int, outcome: str, sent_at: float, au
 
         ended = _monotonic()
         timings.record(identity=identity, key_fingerprint=fingerprint(key), attempt=attempt, outcome=outcome,
-                       status_code=status, started_at=sent_at, ended_at=ended, channel="voice", task=task,
+                       status_code=status, started_at=sent_at, ended_at=ended, channel="voice", task="tts",
                        first_audio_s=(None if audio_at is None else audio_at - sent_at))
     except Exception:  # pragma: no cover - a row never costs a sentence
         logger.debug("kame: could not write the speech row", exc_info=True)
@@ -385,65 +380,6 @@ def _free_key(engine: Any, identity: str, keys: List[str], waited: bool) -> str:
     raise SpeechUnavailable(f"every Gemini key is resting; the first is back in {when}")
 
 
-class _Asked:
-    """One try of a sentence (1.9.1.8): ``key`` first and, while nothing is heard for ``BESIDE_S``, one more key beside
-    it. ``key`` ends as the one that spoke, or the last one refused; ``_speak`` reads a refusal as it always did."""
-
-    def __init__(self, transport: Any, identity: str, keys: List[str], key: str, attempt: int) -> None:
-        self.transport, self.identity, self.keys = transport, identity, keys
-        self.key, self.attempt = key, attempt
-        self.out: List[str] = []
-        self.refused = False
-
-    def _next(self, out: int) -> Optional[str]:
-        if self.refused:
-            return None
-        key = self.key
-        if out:
-            key, status = self.transport.engine.select(self.identity, [k for k in self.keys if k not in self.out])
-            if status in ("EMPTY", "EXHAUSTED") or not key:
-                return None
-            _count_request(self.transport, self.identity)
-        self.out.append(key)
-        return key
-
-    def _open(self, ask: Any, key: str) -> tuple:
-        sent_at = _monotonic()
-        try:
-            sounds = ask(key)
-            return key, sounds, next(sounds, b"")
-        except (SpeechError, SpeechHTTPError, httpx.HTTPError) as error:
-            self.refused = True
-            self.out.remove(key)
-            if self.out:                # the other one is still out: this key rests, the sentence goes on
-                self._rest(key, error, sent_at)
-            else:
-                self.key = key
-            raise beside.Refused() from error
-
-    def _rest(self, key: str, error: Exception, sent_at: float) -> None:
-        if isinstance(error, SpeechError):
-            return
-        try:
-            self.transport._on_failure(self.identity, key, error, "speech", self.attempt, streamed=False)
-        except Exception:
-            logger.debug("kame: speech refusal could not be read", exc_info=True)
-        _row(self.identity, key, self.attempt, "rotate", sent_at, None, status=getattr(error, "status_code", None))
-
-    def sounds(self, ask: Any, left: float) -> Iterator[bytes]:
-        try:
-            self.key, sounds, first = beside.first_answer(
-                self._next, lambda key: self._open(ask, key), left, BESIDE_S, most=2,
-                unused=lambda late: late[1].close(), clock=_monotonic)
-        except beside.NothingLeft as none:
-            raise (none.last.__cause__ if none.last is not None else None) or SpeechUnavailable("no Gemini key") from None
-        except beside.Late:
-            raise SpeechUnavailable("no Gemini key answered in time") from None
-        if first:
-            yield first
-        yield from sounds
-
-
 def _speak(text: str, voice: str, model: str, whole: bool = False) -> Iterator[bytes]:
     """One sentence as 24 kHz mono 16-bit PCM, on as many keys as it takes (at most one try per key).
 
@@ -483,11 +419,8 @@ def _speak(text: str, voice: str, model: str, whole: bool = False) -> Iterator[b
         _count_request(transport, identity)
         body = _payload(_FRAMINGS[framing](text), voice, language)
         sent_at, audio_at, again = _monotonic(), None, heard
-        left = max(0.001, deadline - _monotonic())
-        asked = _Asked(transport, identity, keys, key, attempt)
         try:
-            for sound in asked.sounds(lambda one: _ask(base, model, one, body, left, whole), left):
-                key = asked.key
+            for sound in _ask(base, model, key, body, max(0.001, deadline - _monotonic()), whole):
                 audio_at = _monotonic() if audio_at is None else audio_at
                 new, again = sound[again:], max(0, again - len(sound))
                 heard += len(new)
@@ -500,7 +433,6 @@ def _speak(text: str, voice: str, model: str, whole: bool = False) -> Iterator[b
         except SpeechError as error:
             # F12: the key answered; the sentence was not spoken. The key is not at fault and does not
             # rest; the next try (the next key, inside this sentence's budget) is framed differently.
-            key = asked.key
             _row(identity, key, attempt, "no_speech", sent_at, None)
             engine.mark(identity, key, True)
             framing += 1
@@ -511,7 +443,6 @@ def _speak(text: str, voice: str, model: str, whole: bool = False) -> Iterator[b
             if not whole and getattr(error, "status_code", None) in _NO_SUCH_WAY:
                 whole, attempt = True, attempt - 1
                 continue
-            key = asked.key
             try:
                 verdict = transport._on_failure(identity, key, error, "speech", attempt, streamed=False)[0]
             except Exception:

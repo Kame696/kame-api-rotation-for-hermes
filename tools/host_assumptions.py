@@ -387,14 +387,10 @@ def the_plugin_registers_the_four_it_should(
         # flight to the pool binding and is gone with it (the client knows its
         # own call). ``on_session_reset`` is back with the spinner line it
         # resets (``transport._Spinner``, drawn through notify_turn_status).
-        # 1.9.1.8 (block A): what a request on another account said, for the events and the last replies (``chats.py``).
-        "api_request_error",
         "on_session_reset",
         "post_api_request",
         # 1.9.1.6: the name of the tool a step used, for "which model did what" (``self_view.tool_used``).
         "post_tool_call",
-        # 1.9.1.8 (block A): the model each chat is on, before its request leaves (``chats.py``).
-        "pre_api_request",
         # 1.9.0.6 (decisions/0037 C2): a turn start resets the count of Hermes' model switches.
         "pre_llm_call",
         # 1.9.0.7 (H12 V1): the language of Hermes' own transcription.

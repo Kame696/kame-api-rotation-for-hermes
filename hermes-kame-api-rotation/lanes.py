@@ -9,9 +9,8 @@ What lives here (``<home>/plugin-data/hermes-kame-api-rotation/lanes.json``), be
 
 * ``secondary``: ``{task: [{"provider", "model", "base_url"?}]}`` - each secondary's fallback list;
 * ``no_fallback``: identities (``provider:model``) whose lane never leaves them (the per-model switch);
-* ``reserve`` (1.9.1.8): identities asked only when the models without the mark cannot answer or take more than 5 s;
-* ``presets``: ``{name: {"model": {...}, "fallbacks": [...], "secondary": {...}, "reserve": [...]}}`` - KAME's named
-  presets (Hermes has no model presets of its own);
+* ``presets``: ``{name: {"model": {...}, "fallbacks": [...], "secondary": {...}}}`` - KAME's named presets (Hermes has
+  no model presets of its own);
 * ``undo``: the list of a secondary set back to "auto", kept for the session (one line with undo on screen).
 
 The main list is not here: it is read from and written to Hermes' own ``fallback_providers`` through Hermes' own
@@ -33,7 +32,7 @@ logger = logging.getLogger(__name__)
 _FILE = "lanes.json"
 _CAP = 12
 _lock = threading.Lock()
-_cache: Dict[str, Any] = {"stamp": None, "data": None, "checked": 0.0, "path": "", "saves": 0}
+_cache: Dict[str, Any] = {"stamp": None, "data": None, "checked": 0.0, "path": ""}
 _STAMP_EVERY_S = 1.0
 _PROVIDER_RE = re.compile(r"[a-z0-9_.\-]+")
 
@@ -49,7 +48,7 @@ def _path() -> Optional[Path]:
 
 
 def _empty() -> Dict[str, Any]:
-    return {"version": 1, "secondary": {}, "no_fallback": [], "reserve": [], "presets": {}, "undo": {}, "active_preset": ""}
+    return {"version": 1, "secondary": {}, "no_fallback": [], "presets": {}, "undo": {}, "active_preset": ""}
 
 
 def clean_row(row: Any) -> Optional[Dict[str, str]]:
@@ -118,13 +117,7 @@ def _normal_presets(presets: Any) -> Dict[str, Any]:
                       "fallbacks": clean_list(preset.get("fallbacks")),
                       "secondary": {str(t): clean_list(r) for t, r in
                                     dict(preset.get("secondary") or {}).items() if str(t).strip()}}
-        if isinstance(preset.get("reserve"), list):       # absent: saved before 1.9.1.8, says nothing of the marks
-            out[label]["reserve"] = _names(preset["reserve"])
     return out
-
-
-def _names(items: Any) -> List[str]:
-    return sorted({str(x).strip().lower() for x in (items or []) if str(x).strip()})
 
 
 def _normal(data: Any) -> Dict[str, Any]:
@@ -135,7 +128,7 @@ def _normal(data: Any) -> Dict[str, Any]:
         name = str(task or "").strip()
         if name:
             out["secondary"][name] = clean_list(rows)
-    out["no_fallback"], out["reserve"] = _names(data.get("no_fallback")), _names(data.get("reserve"))
+    out["no_fallback"] = sorted({str(x).strip().lower() for x in (data.get("no_fallback") or []) if str(x).strip()})
     out["presets"] = _normal_presets(data.get("presets"))
     for task, rows in dict(data.get("undo") or {}).items():
         out["undo"][str(task)] = clean_list(rows)
@@ -151,7 +144,6 @@ def load() -> Dict[str, Any]:
         return _empty()
     now = time.monotonic()
     with _lock:
-        asked = _cache["saves"]
         if _cache["path"] == str(path) and _cache["data"] is not None and now - _cache["checked"] < _STAMP_EVERY_S:
             return _cache["data"]
     try:
@@ -173,8 +165,7 @@ def load() -> Dict[str, Any]:
                 if _cache["data"] is not None and _cache["path"] == str(path):
                     return _cache["data"]
     with _lock:
-        # 1.9.1.8: a save came while this was read: the old copy is looked at again at once, not believed for a second
-        _cache.update(stamp=stamp, data=data, checked=now if asked == _cache["saves"] else now - _STAMP_EVERY_S, path=str(path))
+        _cache.update(stamp=stamp, data=data, checked=now, path=str(path))
     return data
 
 
@@ -196,7 +187,7 @@ def save(data: Dict[str, Any]) -> Tuple[bool, str]:
     except Exception as exc:  # noqa: BLE001
         return False, f"{type(exc).__name__}: {exc}"
     with _lock:
-        _cache.update(stamp=None, data=None, checked=0.0, saves=_cache["saves"] + 1)
+        _cache.update(stamp=None, data=None, checked=0.0)
     return True, "saved"
 
 
@@ -222,24 +213,15 @@ def secondary_source(entry: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-def _marked(ident: str, mark: str) -> bool:
+def pinned(ident: str) -> bool:
+    """The per-model "no fallback": a reply or job on this model stays on its keys."""
     try:
         from .core import fallback_chain
 
         ident = str(ident or "").strip().lower()
-        return bool(ident) and any(fallback_chain._same(ident, p) for p in (load().get(mark) or []))
+        return bool(ident) and any(fallback_chain._same(ident, p) for p in (load().get("no_fallback") or []))
     except Exception:
         return False
-
-
-def pinned(ident: str) -> bool:
-    """The per-model "no fallback": a reply or job on this model stays on its keys."""
-    return _marked(ident, "no_fallback")
-
-
-def reserved(ident: str) -> bool:
-    """1.9.1.8, the per-model "Reserve": it answers when the models without the mark cannot, or take too long."""
-    return _marked(ident, "reserve")
 
 
 def lane_of(task: str) -> str:
@@ -326,23 +308,19 @@ def undo_secondary(task: str) -> Tuple[bool, str]:
     return ok, ("list restored" if ok else detail)
 
 
-def _set_mark(ident: str, mark: str, on: bool, said: Tuple[str, str]) -> Tuple[bool, str]:
+def set_no_fallback(ident: str, on: bool) -> Tuple[bool, str]:
     ident = str(ident or "").strip().lower()
     if ":" not in ident:
         return False, "which model?"
     data = _copy()
-    data[mark] = sorted(set(data[mark]) | {ident} if on else set(data[mark]) - {ident})
+    items = set(data["no_fallback"])
+    if on:
+        items.add(ident)
+    else:
+        items.discard(ident)
+    data["no_fallback"] = sorted(items)
     ok, detail = save(data)
-    return ok, (f"{ident} {said[0 if on else 1]}" if ok else detail)
-
-
-def set_no_fallback(ident: str, on: bool) -> Tuple[bool, str]:
-    return _set_mark(ident, "no_fallback", on, ("never falls back", "may fall back"))
-
-
-def set_reserve(ident: str, on: bool) -> Tuple[bool, str]:
-    return _set_mark(ident, "reserve", on, ("is a reserve: it answers when the others cannot, or take more than 5 s",
-                                            "answers in its place in the list"))
+    return ok, ((f"{ident} never falls back" if on else f"{ident} may fall back") if ok else detail)
 
 
 # -- the main list, in Hermes' own config ---------------------------------------------------------------------------
@@ -511,12 +489,6 @@ def delete_preset(name: str) -> Tuple[bool, str]:
     return ok, (f"preset {name} deleted" if ok else detail)
 
 
-def _models_of(preset: Dict[str, Any]) -> set:
-    """Every model a preset names in its lists: whose Reserve marks it carries."""
-    rows = [*(preset.get("fallbacks") or []), *(r for one in dict(preset.get("secondary") or {}).values() for r in one or [])]
-    return {identity(r) for r in rows}
-
-
 def apply_preset(name: str, lists_only: bool = False) -> Tuple[bool, str]:
     """Make a preset the setup: its main model and list go to Hermes (the model as ``/model --global`` writes it, the
     list in ``fallback_providers``), its secondaries' lists here. 2026-12-07: the page used to set the chat's model
@@ -537,8 +509,6 @@ def apply_preset(name: str, lists_only: bool = False) -> Tuple[bool, str]:
     data = _copy()
     for task, rows in dict(preset.get("secondary") or {}).items():
         data["secondary"][task] = clean_list(rows)
-    if "reserve" in preset:
-        data["reserve"] = sorted((set(data["reserve"]) - _models_of(preset)) | set(preset["reserve"]))
     data["active_preset"] = str(name)
     ok, detail = save(data)
     done = f"the fallbacks of {name} are in use; your main model stays" if lists_only else f"preset {name} in use"
@@ -565,16 +535,14 @@ def _view_tasks(data: Dict[str, Any], config: Dict[str, Any], fallback_chain: An
 
 
 def _view_presets(data: Dict[str, Any], main: List[Dict[str, str]]) -> List[Dict[str, Any]]:
-    """The presets, the one in use marked "modified" when the main list, or its Reserve marks, no longer match it."""
+    """The presets, the one in use marked "modified" when the main list no longer matches it."""
     presets = []
-    marks = set(data.get("reserve") or [])
     for name, preset in dict(data.get("presets") or {}).items():
-        same = [identity(r) for r in preset.get("fallbacks") or []] == [identity(r) for r in main] \
-            and ("reserve" not in preset or set(preset["reserve"]) == marks & _models_of(preset))
+        same = [identity(r) for r in preset.get("fallbacks") or []] == [identity(r) for r in main]
         active = name == data.get("active_preset")
         presets.append({"name": name, "model": preset.get("model"), "fallbacks": preset.get("fallbacks") or [],
                         "secondary": preset.get("secondary") or {}, "active": active,
-                        "modified": active and not same, "reserve": preset.get("reserve")})
+                        "modified": active and not same})
     return presets
 
 
@@ -595,5 +563,4 @@ def view() -> Dict[str, Any]:
         logger.debug("kame: could not read the background tasks", exc_info=True)
     presets = _view_presets(data, main)
     return {"secondary": tasks, "no_fallback": list(data.get("no_fallback") or []), "presets": presets,
-            "reserve": list(data.get("reserve") or []),
             "main": main, "writable": _hermes_config() is not None}

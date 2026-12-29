@@ -43,14 +43,14 @@ def test_the_default_transcription_model_is_kames_own():
     assert "agent.auxiliary_client" not in (PACKAGE / "listen.py").read_text(encoding="utf-8").replace(
         "``agent.auxiliary_client.", "")
     listen = importlib.import_module(f"{R.PACKAGE}.listen")
-    assert listen._default_model() == listen.FALLBACK_MODEL == "gemini-3.5-flash-lite"      # 1.9.1.8: measured, 2.6 s against 16 s and refusals
+    assert listen._default_model() == listen.FALLBACK_MODEL == "gemini-3.6-flash"
 
 
 def test_the_default_speech_model_is_kames_own(monkeypatch):
     fake = types.ModuleType("tools.tts_tool_providers")
     fake.DEFAULT_GEMINI_TTS_MODEL = "a-host-value-kame-must-not-read"
     monkeypatch.setitem(sys.modules, "tools.tts_tool_providers", fake)
-    assert voice._default_model() == voice.DEFAULT_MODEL == "gemini-3.8-flash-lite-tts"      # 1.9.1.8: measured, 3.4 s against 22 to 40 s
+    assert voice._default_model() == voice.DEFAULT_MODEL == "gemini-2.5-flash-preview-tts"
 
 
 def _requires(text):

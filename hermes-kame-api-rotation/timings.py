@@ -196,7 +196,6 @@ def record(
     conv: str = "",
     bucket: str = "",
     leg_outcome: str = "",
-    passed: str = "",
     first_audio_s: Optional[float] = None,
     usage: Optional[Dict[str, Any]] = None,
 ) -> None:
@@ -270,14 +269,12 @@ def record(
         # reason), only when it said it: why a first word was fast (a cache hit) or an answer empty (its tokens
         # all thought, a length or safety finish) is read from it, never guessed. No text, no key.
         _put_usage(row, usage)
-        if any((role, entry, leg_outcome)):
+        if role or entry or leg_outcome:
             row["role"] = str(role or "")[:12]
             row["entry"] = str(entry or "")[:120]
             row["conv"] = str(conv or "")[:8]
             row["bucket"] = str(bucket or "")[:120]
             row["leg_outcome"] = str(leg_outcome or "")[:24]
-            if passed:              # 1.9.1.8: the models before the one that began the reply, and why
-                row["passed"] = str(passed)[:400]
         from . import recorder
 
         # Rotates at the ceiling; a failed rotation or write is said once, and the next attempt tries

@@ -78,42 +78,6 @@ def collect(package: Path = PACKAGE) -> Dict[str, List[str]]:
     return {k: sorted(v) for k, v in sorted(found.items())}
 
 
-def other_names(package: Path = PACKAGE) -> Dict[str, Set[str]]:
-    """``{symbol: the symbols that stand in for it}``: ``try: from a import new as f`` / ``except ImportError: from a
-    import old as f`` binds the same local name either way, so a Hermes needs only one of the two (2026-12-27). A symbol some
-    other line imports plainly has no stand-in: that line would break."""
-    def bound(nodes) -> Dict[str, Set[str]]:
-        names: Dict[str, Set[str]] = {}
-        for node in nodes:
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.ImportFrom) and not sub.level and (sub.module or "").split(".")[0] in HERMES_ROOTS:
-                    for alias in sub.names:
-                        names.setdefault(alias.asname or alias.name, set()).add(f"{sub.module}.{alias.name}")
-        return names
-
-    def lines(nodes, name: str) -> Set[tuple]:
-        return {(f"{sub.module}.{alias.name}", sub.lineno) for node in nodes for sub in ast.walk(node)
-                if isinstance(sub, ast.ImportFrom) for alias in sub.names if (alias.asname or alias.name) == name}
-
-    out: Dict[str, Set[str]] = {}
-    plain: Set[str] = set()
-    for path in sorted(package.rglob("*.py")):
-        if "__pycache__" in path.parts:
-            continue
-        tree, paired = ast.parse(path.read_text(encoding="utf-8"), filename=str(path)), set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Try):
-                first, then = bound(node.body), bound(node.handlers)
-                for name in first.keys() & then.keys():
-                    group = first[name] | then[name]
-                    paired |= lines(node.body + node.handlers, name)
-                    for symbol in group:
-                        out.setdefault(symbol, set()).update(group - {symbol})
-        plain |= {f"{node.module}.{alias.name}" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                  for alias in node.names if (f"{node.module}.{alias.name}", node.lineno) not in paired}
-    return {k: v for k, v in out.items() if v and k not in plain}
-
-
 def isolate(host: Path) -> List[str]:
     """Leave ``host`` as the only place Hermes' packages can come from. Returns what was taken off.
 
@@ -210,7 +174,7 @@ def main(argv: List[str] | None = None) -> int:
         print(f"isolated: took off {line}")
     sys.path.insert(0, str(host))
     os.chdir(host)
-    symbols, instead = collect(Path(args.package)), other_names(Path(args.package))
+    symbols = collect(Path(args.package))
     fails = optional = 0
     for symbol, files in symbols.items():
         ok, why = check(symbol, host)
@@ -219,12 +183,9 @@ def main(argv: List[str] | None = None) -> int:
         elif symbol in OPTIONAL:
             optional += 1
             print(f"OPTIONAL-MISSING {symbol}  ({OPTIONAL[symbol]}; {why})")
-        elif any(check(other, host)[0] for other in instead.get(symbol, ())):
-            optional += 1
-            print(f"OPTIONAL-MISSING {symbol}  (this Hermes has the other name KAME tries: {', '.join(sorted(instead[symbol]))})")
         else:
             fails += 1
-            print(f"FAIL     {symbol}  <- {', '.join(files)}  ({why})")
+            print(f"FAIL     {symbol}  <- {', '.join(files[:3])}  ({why})")
     print(f"host {host}: {len(symbols)} symbol(s), {len(symbols) - fails - optional} pass, "
           f"{optional} optional-missing, {fails} FAIL")
     return 1 if fails else 0

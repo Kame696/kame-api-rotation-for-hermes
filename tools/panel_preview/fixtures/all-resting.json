@@ -14,11 +14,7 @@
   "guidance": "fallback",
   "missing": []
  },
- "build_line": "1.9.1.8",
- "chats": {
-  "models": {},
-  "rows": {}
- },
+ "build_line": "1.9.1.5",
  "control": {},
  "counters": {
   "blamed_another_key": 0,
@@ -58,7 +54,6 @@
  "fallback": {
   "entries": [
    {
-    "account": false,
     "busy_kind": null,
     "busy_until": null,
     "healthy": 0,
@@ -68,10 +63,9 @@
     "marked": false,
     "probe_at": null,
     "role": "primary",
-    "soonest_s": 69.9985785484314
+    "soonest_s": 69.99847793579102
    },
    {
-    "account": false,
     "busy_kind": null,
     "busy_until": null,
     "healthy": 0,
@@ -81,10 +75,9 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99886965751648
+    "soonest_s": 69.99871277809143
    },
    {
-    "account": false,
     "busy_kind": null,
     "busy_until": null,
     "healthy": 0,
@@ -94,10 +87,9 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99915170669556
+    "soonest_s": 69.99901843070984
    },
    {
-    "account": false,
     "busy_kind": null,
     "busy_until": null,
     "healthy": 0,
@@ -107,10 +99,9 @@
     "marked": false,
     "probe_at": null,
     "role": "fallback",
-    "soonest_s": 69.99955177307129
+    "soonest_s": 69.99945783615112
    }
   ],
-  "held": false,
   "missing": [],
   "state": "on",
   "switch_limit": 3,
@@ -144,7 +135,6 @@
   ],
   "no_fallback": [],
   "presets": [],
-  "reserve": [],
   "secondary": [],
   "writable": false
  },
@@ -158,7 +148,7 @@
  "missing_models": [],
  "next_model": null,
  "pacing_state": {},
- "pid": 7564,
+ "pid": 21152,
  "pools": [
   {
    "daily_limit": null,
@@ -166,7 +156,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.5-flash",
-   "idle_for_s": 0.0017628669738769531,
+   "idle_for_s": 0.0018608570098876953,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -174,85 +164,85 @@
     [
      "key:01eb86",
      "s",
-     1798566841.9312427,
+     1797723554.0675316,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1798566801.9309916,
+     1797723514.06725,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1798566806.9310215,
+     1797723519.0672805,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1798566811.931054,
+     1797723524.0673115,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1798566821.9311175,
+     1797723534.0673723,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1798566796.9309623,
+     1797723509.06722,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1798566816.9310858,
+     1797723529.067342,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1798566836.9312117,
+     1797723549.0674875,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1798566791.930934,
+     1797723504.0671883,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1798566846.9312747,
+     1797723559.0675752,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1798566831.9311802,
+     1797723544.0674448,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1798566826.9311502,
+     1797723539.0674036,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1798566856.9313405,
+     1797723569.0676625,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1798566851.9313078,
+     1797723564.0676181,
      "per_minute"
     ]
    ],
@@ -260,14 +250,13 @@
    "kinds": [
     "per_minute"
    ],
-   "limit_group": "",
    "outside_pool": [],
    "reserve_keys": [],
    "resting": 14,
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99955177307129,
+   "soonest_s": 69.99945783615112,
    "successes": 0
   },
   {
@@ -276,7 +265,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.6-flash",
-   "idle_for_s": 0.002079486846923828,
+   "idle_for_s": 0.0023012161254882812,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -284,85 +273,85 @@
     [
      "key:01eb86",
      "s",
-     1798566841.9308248,
+     1797723554.0670602,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1798566801.9305782,
+     1797723514.0668106,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1798566806.9305978,
+     1797723519.0668411,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1798566811.9306211,
+     1797723524.066872,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1798566821.9307141,
+     1797723534.0669339,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1798566796.9305568,
+     1797723509.0667799,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1798566816.9306836,
+     1797723529.066902,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1798566836.9307978,
+     1797723549.0670276,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1798566791.930534,
+     1797723504.0667489,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1798566846.9308538,
+     1797723559.067091,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1798566831.930769,
+     1797723544.0669963,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1798566826.9307406,
+     1797723539.0669653,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1798566856.9309065,
+     1797723569.0671566,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1798566851.9308815,
+     1797723564.0671244,
      "per_minute"
     ]
    ],
@@ -370,14 +359,13 @@
    "kinds": [
     "per_minute"
    ],
-   "limit_group": "",
    "outside_pool": [],
    "reserve_keys": [],
    "resting": 14,
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99915170669556,
+   "soonest_s": 69.99901843070984,
    "successes": 0
   },
   {
@@ -386,7 +374,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.7-flash",
-   "idle_for_s": 0.002411365509033203,
+   "idle_for_s": 0.002679586410522461,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -394,85 +382,85 @@
     [
      "key:01eb86",
      "s",
-     1798566841.9304407,
+     1797723554.066619,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1798566801.9302893,
+     1797723514.0664728,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1798566806.9303062,
+     1797723519.0664873,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1798566811.9303331,
+     1797723524.066502,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1798566821.9303684,
+     1797723534.0665302,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1798566796.9302714,
+     1797723509.0664577,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1798566816.930351,
+     1797723529.0665164,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1798566836.9304228,
+     1797723549.066587,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1798566791.9302518,
+     1797723504.0664432,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1798566846.9304645,
+     1797723559.0666528,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1798566831.9304051,
+     1797723544.0665596,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1798566826.9303868,
+     1797723539.066546,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1798566856.930511,
+     1797723569.0667174,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1798566851.9304876,
+     1797723564.066685,
      "per_minute"
     ]
    ],
@@ -480,14 +468,13 @@
    "kinds": [
     "per_minute"
    ],
-   "limit_group": "",
    "outside_pool": [],
    "reserve_keys": [],
    "resting": 14,
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.99886965751648,
+   "soonest_s": 69.99871277809143,
    "successes": 0
   },
   {
@@ -496,7 +483,7 @@
    "failures": 14,
    "healthy": 0,
    "identity": "gemini:gemini-3.8-flash",
-   "idle_for_s": 0.0028007030487060547,
+   "idle_for_s": 0.0031850337982177734,
    "in_flight": 0,
    "invalid": 0,
    "invalid_keys": [],
@@ -504,85 +491,85 @@
     [
      "key:01eb86",
      "s",
-     1798566841.9301784,
+     1797723554.0663865,
      "per_minute"
     ],
     [
      "key:24ebd9",
      "s",
-     1798566801.930027,
+     1797723514.0662644,
      "per_minute"
     ],
     [
      "key:36e24d",
      "s",
-     1798566806.930048,
+     1797723519.0662816,
      "per_minute"
     ],
     [
      "key:55e890",
      "s",
-     1798566811.9300687,
+     1797723524.066297,
      "per_minute"
     ],
     [
      "key:6a0942",
      "s",
-     1798566821.9301093,
+     1797723534.0663266,
      "per_minute"
     ],
     [
      "key:74ea95",
      "s",
-     1798566796.9300032,
+     1797723509.0662441,
      "per_minute"
     ],
     [
      "key:7ef9d5",
      "s",
-     1798566816.9300892,
+     1797723529.0663118,
      "per_minute"
     ],
     [
      "key:865608",
      "s",
-     1798566836.930161,
+     1797723549.0663714,
      "per_minute"
     ],
     [
      "key:9267af",
      "s",
-     1798566791.9299607,
+     1797723504.0662084,
      "per_minute"
     ],
     [
      "key:aff59a",
      "s",
-     1798566846.9301975,
+     1797723559.0663996,
      "per_minute"
     ],
     [
      "key:c96221",
      "s",
-     1798566831.9301436,
+     1797723544.0663562,
      "per_minute"
     ],
     [
      "key:d14a5e",
      "s",
-     1798566826.9301264,
+     1797723539.0663414,
      "per_minute"
     ],
     [
      "key:ead64a",
      "s",
-     1798566856.9302337,
+     1797723569.066429,
      "per_minute"
     ],
     [
      "key:fffd54",
      "s",
-     1798566851.9302156,
+     1797723564.066414,
      "per_minute"
     ]
    ],
@@ -590,21 +577,20 @@
    "kinds": [
     "per_minute"
    ],
-   "limit_group": "",
    "outside_pool": [],
    "reserve_keys": [],
    "resting": 14,
    "retired": 0,
    "retired_keys": [],
    "sent_24h": 0,
-   "soonest_s": 69.9985785484314,
+   "soonest_s": 69.99847793579102,
    "successes": 0
   }
  ],
  "profile": "",
  "quota_use": {
   "models": {},
-  "since": 1798566720.8250885,
+  "since": 1797723432.8340585,
   "stopped": {},
   "suggestion": null
  },
@@ -618,6 +604,8 @@
    "folded": false,
    "id": "extra",
    "keys": [
+    "model_switch",
+    "failover_after_seconds",
     "reply_notice",
     "live_chat_line",
     "max_total_wait_seconds",
@@ -703,6 +691,82 @@
   }
  ],
  "settings": [
+  {
+   "advanced": false,
+   "choice_footnote": "",
+   "choice_help": {},
+   "choice_labels": {
+    "auto": "Automatic",
+    "never": "Never",
+    "timed": "Set time"
+   },
+   "choice_order": [
+    "auto",
+    "timed",
+    "never"
+   ],
+   "choices": [
+    "auto",
+    "never",
+    "timed"
+   ],
+   "consequential": false,
+   "default": "auto",
+   "depends_on": null,
+   "detail": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
+   "env": "KAME_MODEL_SWITCH",
+   "group": "extra",
+   "help": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
+   "impact": "high",
+   "key": "model_switch",
+   "kind": "string",
+   "line": "When your model cannot answer, the next one on your list does.",
+   "max": null,
+   "min": null,
+   "off_or_at_least": null,
+   "recommendation": "Leave on Automatic.",
+   "source": "default",
+   "step": null,
+   "switch": null,
+   "title": "Fallback",
+   "units": "",
+   "value": "auto",
+   "when": "Leave on Automatic. Never if you would rather always wait for the model you picked."
+  },
+  {
+   "advanced": false,
+   "choice_footnote": "",
+   "choice_help": {},
+   "choice_labels": {},
+   "choice_order": null,
+   "choices": null,
+   "consequential": false,
+   "default": 60.0,
+   "depends_on": {
+    "key": "model_switch",
+    "now": "auto",
+    "value": "timed"
+   },
+   "detail": "Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. Read only with Fallback set to 'Set time', and since 1.9.0.7 only as 0: a time of 0 keeps every reply on the model you picked, as Never. Any other number works as Automatic: your next model is asked beside a late reply at a time API Rotation learns from the model. API Rotation itself never chooses a model.",
+   "env": "KAME_FAILOVER_AFTER",
+   "group": "extra",
+   "help": "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked. Any other number works as Automatic.",
+   "impact": "medium",
+   "key": "failover_after_seconds",
+   "kind": "number",
+   "line": "",
+   "max": 3600.0,
+   "min": 0.0,
+   "off_or_at_least": null,
+   "recommendation": "",
+   "source": "default",
+   "step": null,
+   "switch": null,
+   "title": "Fallback after (seconds)",
+   "units": "seconds",
+   "value": 60.0,
+   "when": "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never."
+  },
   {
    "advanced": false,
    "choice_footnote": "",
@@ -837,7 +901,7 @@
   },
   {
    "advanced": false,
-   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, and when your model is sometimes very late one or two of them leave together with the reply, as long as the day has requests to spare: sixteen at most, not counting one refused for its quota - the line below shows what was really spent.",
+   "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.",
    "choice_help": {
     "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
     "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
@@ -860,7 +924,7 @@
    "consequential": false,
    "default": "adaptive",
    "depends_on": null,
-   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On free keys (a daily limit, no bill) another model of your list is asked at the same time, so one slow model does not hold the reply. On: one request at a time.",
+   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at once, so one slow key does not hold the reply. On: one request at a time.",
    "env": "KAME_HEDGE_MODE",
    "group": "speed",
    "help": "Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.",
@@ -969,10 +1033,10 @@
    "consequential": false,
    "default": 3.0,
    "depends_on": null,
-   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask several models at once (see 'Save requests').",
+   "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "env": "KAME_HEDGE_MAX_LEGS",
    "group": "speed",
-   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask several models at once (see 'Save requests').",
+   "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
    "impact": "medium",
    "key": "hedge_max_legs",
    "kind": "number",
@@ -1419,10 +1483,10 @@
    "consequential": false,
    "default": true,
    "depends_on": null,
-   "detail": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its 30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. Every other throttle keeps the flat rest. Off, the rest never grows.",
+   "detail": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly.",
    "env": "KAME_UNSIZED_BACKOFF",
    "group": "tuning",
-   "help": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its 30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. Every other throttle keeps the flat rest. Off, the rest never grows.",
+   "help": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly.",
    "impact": "medium",
    "key": "unsized_throttle_backoff",
    "kind": "flag",
@@ -1437,7 +1501,7 @@
    "title": "Short ladder: bare RESOURCE_EXHAUSTED",
    "units": "",
    "value": true,
-   "when": "Keep on. A key refused again and again with a bare 'rate limit' rests a little longer each time."
+   "when": "Keep on. It retries a bare 'rate limit' after 1, 2, 4\u2026 seconds instead of a fixed wait."
   },
   {
    "advanced": true,
@@ -1449,10 +1513,10 @@
    "consequential": false,
    "default": 30.0,
    "depends_on": null,
-   "detail": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
+   "detail": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
    "env": "KAME_UNSIZED_REST",
    "group": "tuning",
-   "help": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
+   "help": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
    "impact": "low",
    "key": "unsized_throttle_rest_seconds",
    "kind": "number",
@@ -1467,7 +1531,7 @@
    "title": "Rest after an unsized throttle",
    "units": "seconds",
    "value": 30.0,
-   "when": "Rarely. The wait for a rate limit that states no time. 0 tries Gemini's bare refusal after 1, 2, 4\u2026 seconds."
+   "when": "Rarely. The wait for a rate limit that states no time, when the ladder is off."
   },
   {
    "advanced": true,
@@ -1479,10 +1543,10 @@
    "consequential": false,
    "default": 64.0,
    "depends_on": null,
-   "detail": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized throttle' last as long as that rest): the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to 1-3600.",
+   "detail": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still bounds it. Clamped to 1-3600.",
    "env": "KAME_UNSIZED_BACKOFF_MAX",
    "group": "tuning",
-   "help": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized throttle' last as long as that rest): the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to 1-3600.",
+   "help": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still bounds it. Clamped to 1-3600.",
    "impact": "low",
    "key": "unsized_backoff_max_seconds",
    "kind": "number",
@@ -1497,7 +1561,7 @@
    "title": "Where the ladder stops",
    "units": "seconds",
    "value": 64.0,
-   "when": "Rarely. Where the growing rest stops."
+   "when": "Rarely. Where the 1, 2, 4\u2026 ladder stops."
   },
   {
    "advanced": true,
@@ -1839,10 +1903,10 @@
    "consequential": false,
    "default": false,
    "depends_on": null,
-   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as 'Save requests (one at a time)' does.",
+   "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.",
    "env": "KAME_HEDGING_DISABLED",
    "group": "off",
-   "help": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as 'Save requests (one at a time)' does.",
+   "help": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.",
    "impact": "escape",
    "key": "hedging_disabled",
    "kind": "flag",
@@ -1900,8 +1964,8 @@
   "rejected": 0,
   "resting": 56,
   "retired": 0,
-  "soonest_s": 69.9985785484314
+  "soonest_s": 69.99847793579102
  },
- "updated_at": 1798566722.004017,
- "version": "1.9.1.8"
+ "updated_at": 1797723434.1596904,
+ "version": "1.9.1.7"
 }
