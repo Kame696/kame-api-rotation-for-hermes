@@ -96,4 +96,8 @@ assert.match(row({ marked: true }), /^overloaded earlier/)
 assert.match(row({ busy_until: NOW + 20 }), /^overloaded \(the provider said so\)/)
 assert.equal(row({}), '14 of 14 ready')
 assert.match(row({ account: true, marked: true }), /^your account/)
+
+// 1.9.1.9 (seen in the owner's Hermes, 2026-12-30 13:48): the Events tally of a fresh list read "in the last just now"
+assert.deepEqual(['', 'just now', 'a minute ago', '4m ago', '3h ago'].map(panelHelpers.tallyLabel),
+  ['recorded', 'in the last minute', 'in the last minute', 'in the last 4m', 'in the last 3h'])
 console.log('ok')

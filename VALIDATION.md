@@ -9,6 +9,7 @@ Tested on 2026-12-29 and 30, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0)
 | Real Hermes: "Use" of a preset with another model in the chat | works in a new chat and in an open one; the chat's own button follows |
 | Real Hermes: fifteen recordings (Portuguese, English, both in one) | 15 of 15 understood, 0.9 to 7.4 s; spoken sentences 2.5 to 3 s |
 | Real Hermes, 2026-12-30, Google overloaded: five messages, one with a file tool; then, on the released code, the first message of a new chat and a task with the terminal | all answered, in 6.6 to 13.2 s; first message in 6.8 s, the task right, 3.1 and 3.4 s a step |
+| Real Hermes, the final code, 2026-12-30, Google overloaded: an Anthropic account (login, no key) at its weekly limit picked in a chat, five messages | your list answered all five, in 3.9 to 15.2 s, and the events and the last replies name the account and why each time. In four Hermes did not ask the account; in one it did, and Anthropic refused it |
 | Real Hermes, the released code: the small menu right after Hermes opens, with models still marked as overloaded | it says so beside each one and names no false wait; before, "No model can answer right now" with 14 keys ready |
 | Real Hermes: the five KAME tabs, `/kame`, `/kame get`, the Reserve and "no fallback" marks, stopping a reply | right, no error on the page |
 | An answer that stops after its first words | found in real use on 2026-12-30: one model was asked alone for 154 s, 204 s in all (243 s the longest of five weeks). Corrected and proved by tests with the real walk; not seen live, a provider cannot be made to stop halfway |
@@ -21,7 +22,7 @@ Tested on 2026-12-29 and 30, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0)
 
 What to know: with a model marked Reserve and Google overloaded, a step waits about 2 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first, and it sends about twice the requests. For the shortest wait in an overload, leave it unmarked. Without a mark nothing changes.
 
-Not tested: a calm day with real keys; Codex by login as the picked model (simulated); any provider other than Google with a real key; macOS and Linux by hand.
+Not tested: a calm day with real keys; an Anthropic account with quota left (it was at its limit); Codex by login as the picked model (simulated); any provider other than Google with a real key; macOS and Linux by hand.
 
 ---
 

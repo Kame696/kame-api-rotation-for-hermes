@@ -15,6 +15,7 @@ The short page is the [README](README.md); every change in full is in the [chang
 |---|---|
 | Reserve: a task of 7 steps, the small model marked **R** | the better models answered 6 steps, the marked one 1, asked only after 5.0 s of silence; middle wait 3.2 s, worst 5.9 s |
 | Another model picked in a chat: an account at its real limit (Anthropic), an account without credit (Nous), a model on none of the lists, a model of the list | the menu named each as the main with the main of the settings first behind it, and the reply followed that order; "Use" of a preset worked in an open chat and in a new one |
+| An Anthropic account (login, no key) at its weekly limit, five messages (2026-12-30) | your list answered all five, in 3.9 to 15.2 s; the events and the last replies name the account and why each time |
 | Reserve, beside 1.9.1.7 in the same minutes, real keys, Google overloaded (2026-12-30, 42 and 43 steps) | with the small model marked, the better models answered 13 steps of 42, against 0 of 43 with it unmarked in 1.9.1.7; a step waited 5.5 s against 3.5, with 5.5 requests against 2.3 |
 | Nothing marked, simulated, 160 runs | every decision the same as 1.9.1.7 |
 | The model picked in a chat (seen on 1.9.1.8) | the agent, asked nine questions, named the right model, keys and reasons each time, equal to the record |

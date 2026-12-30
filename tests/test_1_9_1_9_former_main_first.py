@@ -139,6 +139,32 @@ def test_after_an_account_the_former_main_answers(fresh):
     assert R.shown(out) == MAIN + " here", f"the settings' main is the first fallback, not the list's first: {models(call)}"
 
 
+def test_an_account_passed_by_goes_where_the_menu_said(fresh):
+    """His Hermes, 2026-12-30 13:46: an Anthropic account at its limit. Before the message the menu reads the account, the main, the
+    list: the main answers. Hermes' button then shows the list's first, and so does the menu: the next message starts there."""
+    for turn, first in (("t1", MAIN), ("t2", NEW), ("t3", NEW)):
+        chats.CHATS.passed_by("his", {"entry": CLAUDE, "to": f"gemini:{NEW}", "why": "its limit was reached", "until": None})
+        asks(f"gemini:{NEW}", turn)
+        call = Fan({MAIN: FAST, NEW: FAST}, main=NEW)
+        call.identity = f"gemini:{NEW}:global"
+        out, err, stuck, _started, _times = run(fresh, call)
+        assert not stuck and not err and R.shown(out) == first + " here", (turn, models(call))
+        assert chats.CHATS.handed_from("his")[0] == CLAUDE, "the reply still stands in for the account"
+
+
+def test_the_answer_s_event_names_the_account_it_stands_in_for(fresh):
+    events = importlib.import_module(f"{R.PACKAGE}.core.events").EVENTS
+    for script, who in (({MAIN: FAST, NEW: FAST}, MAIN), ({MAIN: FAST, NEW: FAST}, NEW)):
+        events.clear()
+        call = after_the_account(script)
+        if who == NEW:
+            chats.CHATS.refused("his", CLAUDE, "its limit was reached", again=True)
+        _out, err, _stuck, _started, _times = run(fresh, call)
+        told = [e for e in events.recent(20) if e["kind"] == "answered"]
+        assert not err and len(told) == 1 and who in told[0]["identity"], told
+        assert told[0]["reason"].endswith(", for claude-fable-5"), told[0]["reason"]
+
+
 def test_after_an_account_with_the_main_overloaded_the_list_goes_on(fresh):
     call = after_the_account({MAIN: ("503",), NEW: FAST})
     out, err, stuck, _started, _times = run(fresh, call)

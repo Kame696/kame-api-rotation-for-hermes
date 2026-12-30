@@ -997,6 +997,14 @@ def _permit_origin(position: str, *tables: Dict[Any, Tuple[float, str]]) -> Opti
     return None
 
 
+def _stood_in_for(call: Any, identity: str, by: Any) -> str:
+    """", for X" in an answer's event. 1.9.1.9: X is the account the chat is on, as the reply's own row says, before the
+    model Hermes asked in its place; else the model asked, when another one answered (``by``)."""
+    account = chats.CHATS.handed_from(self_view._chat())[0] if getattr(call, "channel", "main") == "main" else ""
+    home = account or (getattr(call, "identity", identity) if by else "")
+    return f", for {model_label(home)}" if home else ""
+
+
 def _turn_origin(call: Any, position: str) -> str:
     """1.9.1.9: where the chat's turn began, by what Hermes said of it: on the account that refused it (Hermes then goes to
     its list, and the settings' main is the first fallback, owner point 421), or on this very model, picked by hand while the
@@ -1006,8 +1014,10 @@ def _turn_origin(call: Any, position: str) -> str:
     from .core.fallback_chain import _same
 
     chat = _session_id()
-    began = chats.CHATS.began_on(chat)
-    return chats.CHATS.handed_from(chat)[0] or (position if began and _same(position, began) else "")
+    began, left = chats.CHATS.began_on(chat), chats.CHATS.handed_from(chat)[0]
+    if left and chats.CHATS.again(chat):        # from the second message on, the button and the menu show the model Hermes asks
+        return position
+    return left or (position if began and _same(position, began) else "")
 
 
 def _is_main_model(identity: str) -> bool:
@@ -3112,7 +3122,7 @@ class KameTransport:
                 _emit(call, "answered", identity=_by or identity, key=fingerprint(key),
                       reason=(f"first word after {format_duration(first - _call_started)}"
                               if first else ("tool call" if saw_tools else "answered"))
-                      + (f", for {model_label(getattr(call, 'identity', identity))}" if _by else ""),
+                      + _stood_in_for(call, identity, _by),
                       seconds=time.monotonic() - started)
             _show(self, call, None)
             yield _Done(result)

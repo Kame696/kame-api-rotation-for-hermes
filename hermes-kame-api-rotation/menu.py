@@ -352,7 +352,7 @@ class MenuCommand:
         except Exception:
             return []
         lines = ["The live panel:", ""]
-        lines.append("  Sidebar > KAME API Rotation for the page, and the status bar")
+        lines.append("  Sidebar > API Rotation for the page, and the status bar")
         lines.append("  chip for pool health at a glance. Turn it on once in")
         lines.append("  Desktop: Settings > Plugins > KAME API Rotation.")
         try:

@@ -5087,7 +5087,7 @@ const EVENT_MEANING = {
   stitch: 'An answer that was cut short was continued on another key and joined back up.',
   storm: 'A lot of keys refused at once, which is usually the provider rather than your keys.',
   stream_drop: 'The provider stopped in the middle of an answer.',
-  handover: 'Your model could not answer now \u2014 its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, or every key was resting \u2014 so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.',
+  handover: 'Your model could not answer now \u2014 its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, every key was resting, or your account was at its limit \u2014 so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.',
   surfaced: 'API Rotation could not fix this one, so Hermes got the error and decides what to do next.',
   switch: 'The previous key did not answer, so API Rotation asked this one instead \u2014 or a slow reply got a backup key racing it.',
   wait: 'Every key was resting, so API Rotation waited instead of spending a request it knew would be refused.'
@@ -5200,6 +5200,12 @@ function shownActivity(activity) {
       racing: Array.isArray(activity.racing) ? activity.racing.map(shownName) : activity.racing
     }
   )
+}
+
+/** 1.9.1.9: what a list of events covers, from the age of its oldest: a fresh one read "in the last just now". */
+function tallyLabel(covers) {
+  if (!covers) return 'recorded'
+  return `in the last ${/^(just now|a minute ago)$/.test(covers) ? 'minute' : covers.replace(' ago', '')}`
 }
 
 /** "4m ago" — the form that is actually useful on a screen that updates itself. */
@@ -5895,7 +5901,7 @@ function EventsPage({ snap }) {
           active: view === 'all',
           count: events.length,
           key: 'all',
-          label: covers ? `in the last ${covers.replace(' ago', '')}` : 'recorded',
+          label: tallyLabel(covers),
           onClick: () => setView('all'),
           title: 'Everything in the buffer, newest first.',
           tone: 'plain'
@@ -7882,7 +7888,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { eventTime, $chatModels, $pickedRoutes, $snapshot, chatSnapNow, moveChatTo, watchPickedRoute, keepLabelsTrue, chatModelOf, currentPresetOf, forChat, watchChatModels, RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { eventTime, tallyLabel, $chatModels, $pickedRoutes, $snapshot, chatSnapNow, moveChatTo, watchPickedRoute, keepLabelsTrue, chatModelOf, currentPresetOf, forChat, watchChatModels, RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

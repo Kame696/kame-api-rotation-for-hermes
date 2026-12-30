@@ -11,9 +11,11 @@ Memory only, one row per conversation; never a text, never a key. Nothing here m
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .core import fallback_chain
@@ -25,6 +27,11 @@ MAX_CHATS = 64
 IN_USE_S = 3600.0
 #: Work that is not a chat of the user's: its model is nobody's pick.
 _NOT_A_CHAT = frozenset({"subagent", "cron", "curator", "background"})
+#: 1.9.1.9: where Hermes writes that it passed a model by before a turn (its gateway, desktop and one-shot; its terminal app).
+PASSED_BY_LOGS = ("hermes_cli.runtime_provider", "tui_gateway.server")
+#: The turn follows that line within a second; past this it belongs to no turn.
+PASSED_BY_S = 30.0
+_RESETS_AT = re.compile(r"resets at (\d{4}-\d\d-\d\d \d\d:\d\d)")
 
 #: Why an account's request failed, by Hermes' own reason word, in the reply row's words.
 _WHY = {"rate_limit": "its limit was reached", "billing": "its limit was reached", "upstream_rate_limit": "its limit was reached",
@@ -49,6 +56,7 @@ class Chats:
         self._rows: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self._carried: Dict[str, float] = {}
         self._outside: Set[str] = set()
+        self._passed: Dict[str, Dict[str, Any]] = {}
 
     # -- what KAME carries itself --------------------------------------------------------------------------------------
     def carried(self, identity: Any) -> None:
@@ -86,11 +94,16 @@ class Chats:
             while len(self._rows) > MAX_CHATS:
                 self._rows.popitem(last=False)
 
-    def refused(self, session: Any, entry: str, why: str) -> None:
+    def refused(self, session: Any, entry: str, why: str, again: bool = False) -> None:
         with self._lock:
             row = self._rows.get(str(session or ""))
             if row is not None and row["model"] == entry:
-                row.update(left=entry, why=why)
+                row.update(left=entry, why=why, again=again)
+
+    def again(self, session: Any) -> bool:
+        """1.9.1.9: the reply before this one was handed over from the same account: Hermes' button shows its fallback by now."""
+        with self._lock:
+            return bool((self._rows.get(str(session or "")) or {}).get("again"))
 
     def handed_from(self, session: Any) -> Tuple[str, str]:
         """``(model, why)`` when this turn began on a model KAME does not carry and Hermes went on to another; else empty."""
@@ -103,6 +116,24 @@ class Chats:
         with self._lock:
             row = self._rows.get(str(session or "")) or {}
             return row["model"] if row.get("turn") else ""
+
+    # -- a model Hermes passed by before the turn began (1.9.1.9) ---------------------------------------------------------
+    def passed_by(self, session: Any, note: Dict[str, Any]) -> None:
+        if session:
+            with self._lock:
+                self._passed.pop(str(session), None)
+                self._passed[str(session)] = dict(note, at=self._clock())
+                while len(self._passed) > MAX_CHATS:
+                    self._passed.pop(next(iter(self._passed)))
+
+    def take_passed_by(self, session: Any, entry: Any, platform: Any = "") -> Optional[Dict[str, Any]]:
+        """What Hermes passed by a moment ago to begin this chat's turn on ``entry``; once."""
+        with self._lock:
+            note = self._passed.get(str(session or ""))
+            if not note or note["to"] != entry or str(platform or "").lower() in _NOT_A_CHAT:
+                return None
+            self._passed.pop(str(session))
+            return note if self._clock() - note["at"] < PASSED_BY_S else None
 
     # -- what the screens and the jobs read -----------------------------------------------------------------------------
     def model(self, session: Any) -> str:
@@ -129,6 +160,7 @@ class Chats:
             self._rows.clear()
             self._carried.clear()
             self._outside.clear()
+            self._passed.clear()
 
 
 CHATS = Chats()
@@ -147,12 +179,74 @@ def _show() -> None:
     state.request_publish(None, activity=state.current_activity())
 
 
+def _read_passed_by(record: logging.LogRecord) -> Optional[Dict[str, Any]]:
+    """Hermes' line "Primary ... (refusal), falling back to provider/model": which model it passed by, for which, and why.
+    The model is what Hermes had asked its own resolver for, in the refusal's frames: only those two names are read there."""
+    args = record.args
+    if not (isinstance(args, tuple) and len(args) == 4 and isinstance(args[1], Exception)):
+        return None
+    word, refusal, provider, model = args
+    step, wanted, requested = refusal.__traceback__, "", ""
+    while step is not None and not wanted:
+        names = step.tb_frame.f_locals
+        wanted, requested = str(names.get("target_model") or ""), str(names.get("requested") or "")
+        step = step.tb_next
+    entry = fallback_chain._identity(requested or getattr(refusal, "provider", ""), wanted)
+    to = fallback_chain._identity(provider, model)
+    if not entry or not to or entry == to:
+        return None
+    limit = str(word).startswith("rate-limited")
+    back = _RESETS_AT.search(str(refusal)) if limit else None
+    return {"entry": entry, "to": to, "why": _WHY["rate_limit"] if limit else "it has no login or key that works",
+            "until": datetime.strptime(back.group(1), "%Y-%m-%d %H:%M").timestamp() if back else None}
+
+
+class _PassedBy(logging.Handler):
+    """1.9.1.9: Hermes tells its plugins nothing of an account it does not ask at all (already at its limit in Hermes' own
+    store, or signed out); it writes one line, in the turn's own context, and starts the turn on its fallback list."""
+
+    kame_passed_by = True
+
+    def __init__(self, disabled: Any) -> None:
+        super().__init__(logging.WARNING)
+        self._disabled = disabled
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            note = None if self._disabled() else _read_passed_by(record)
+            if note:
+                from . import state
+
+                CHATS.passed_by(state.session_id(), note)
+        except Exception:  # pragma: no cover - a readout must never touch a turn (and never log from inside a log handler)
+            pass
+
+
+def _tell_passed_by(note: Dict[str, Any], session: Any, turn: Any, platform: Any) -> None:
+    """The turn began on the model Hermes passed by: the same memory as an account that refused, and its Event."""
+    from . import facade
+    from .core.events import EVENTS, HANDOVER
+
+    entry, until, now = note["entry"], note["until"], time.time()
+    provider, model = entry.split(":", 1)
+    again = CHATS.handed_from(session)[0] == entry
+    CHATS.asked(session, provider, model, turn, platform)
+    CHATS.refused(session, entry, note["why"], again)
+    if not any(facade.servable(entry, wire) for wire in ("chat_completions", "anthropic_messages")):
+        CHATS.outside(entry)
+    EVENTS.add(HANDOVER, identity=entry, seconds=until - now if until and until > now else None,
+               reason=f"{note['why']}, so Hermes did not ask it")
+
+
 def on_pre_api_request(*, session_id: Any = "", provider: Any = "", model: Any = "", turn_id: Any = "", platform: Any = "",
                        **_ignored: Any) -> None:
     try:
         before = CHATS.model(session_id)
+        note = CHATS.take_passed_by(session_id, fallback_chain._identity(provider, model), platform)
+        if note:
+            _tell_passed_by(note, session_id, turn_id, platform)
         CHATS.asked(session_id, provider, model, turn_id, platform)
-        if CHATS.model(session_id) != before:
+        if note or CHATS.model(session_id) != before:
             _show()
     except Exception:  # pragma: no cover - a readout must never touch a turn
         logger.debug("kame: could not note the chat's model", exc_info=True)
@@ -168,6 +262,11 @@ def register(ctx: Any, disabled: Any) -> None:
             ctx.register_hook(name, heard)
         except Exception:
             logger.debug("kame: Hermes' %s is unavailable", name, exc_info=True)
+    for name in PASSED_BY_LOGS:                                 # loaded again: the older listener goes
+        log = logging.getLogger(name)
+        for old in [h for h in log.handlers if getattr(h, "kame_passed_by", False)]:
+            log.removeHandler(old)
+        log.addHandler(_PassedBy(disabled))
 
 
 def _seconds(later: Any, earlier: Any) -> Optional[float]:

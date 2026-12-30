@@ -22,6 +22,10 @@ Released together with Agent Zero 1.9.1.9.
 - **The events say what they mean.** The time an answer took read "rested", as if a key were resting; some lines named a model with a `:global` behind it.
 - **The first line of the small menu speaks of a busy model only when your reply has to pass over it.** It could say "slow, your next model answers meanwhile" about the last of your list while your main model was answering.
 - **Right after Hermes opens, the small menu says what is ready.** It could read "No model can answer right now" with every key ready, and count the keys of a model still marked as overloaded as ready.
+- **An account Hermes does not even ask is in the events too.** Hermes skips an account it already knows to be at its limit, or signed out, and starts on your list; the events said nothing of it. Each such message now names the account, why it was passed by, and when it is back.
+- **An answer given in place of an account says for which account**, in the events as in the last replies; it named the fallback Hermes had asked.
+- **An Anthropic account's wait is the one of the limit that refused.** With its week used up, the end of its 5-hour window could be read instead.
+- **Small texts.** The count above a fresh list of events read "in the last just now"; `/kame` called the page in the sidebar by its old name.
 - Everything 1.9.1.8 brought is here too.
 
 ## [1.9.1.8] - 2026-12-29, withdrawn the same day - KAME follows the model of each chat
