@@ -15,10 +15,6 @@ import pytest
 
 from tests import test_1_8_2_5_stream_race as R
 
-#: Half an hour of storm is walked tick by tick: 3 to 5 minutes a test on GitHub's Windows, against its 5 for every test
-#: (2026-12-30: cut at 300 s; the same storm took the same reads, requests and seconds in the build before).
-pytestmark = pytest.mark.timeout(1200)
-
 transport = R.transport
 settings = R.settings
 decide = importlib.import_module(f"{R.PACKAGE}.core.decide")

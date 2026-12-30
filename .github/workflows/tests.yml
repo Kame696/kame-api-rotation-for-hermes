@@ -19,7 +19,7 @@ jobs:
   offline:
     name: offline suite (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -47,8 +47,10 @@ jobs:
         # Never collect archived releases or project-owned dependency caches.
         # These tests measure real time, and a shared machine sometimes stops for a moment: what failed runs once
         # more alone, in a new process, and is named in a warning. A defect fails both times.
+        # A test may take 20 minutes: some walk an hour of waiting tick by tick, 3 to 5 minutes on a usual Windows
+        # machine and twice that on a slow one (2026-12-30: two runs were cut at 300 s).
         shell: bash
         run: |
-          python -m pytest tests -q --timeout 300 -rfE && exit 0
+          python -m pytest tests -q --timeout 1200 -rfE && exit 0
           echo "::warning::A test failed in the whole suite; it now runs again alone (names above)."
-          python -m pytest tests -q --last-failed --last-failed-no-failures none --timeout 300 -rfE
+          python -m pytest tests -q --last-failed --last-failed-no-failures none --timeout 1200 -rfE

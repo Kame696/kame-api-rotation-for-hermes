@@ -154,7 +154,7 @@ def test_never_more_than_three_at_once():
         with lock:
             out[0] += 1
             peak[0] = max(peak[0], out[0])
-        time.sleep(0.5)
+        time.sleep(2.0)         # far past the 0.4 s: a machine that stops for 0.1 s changes nothing
 
     with pytest.raises(beside.Late):
         beside.first_answer(lambda _o: 1, ask, 0.4, 0.02)
