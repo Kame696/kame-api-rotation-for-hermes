@@ -11,14 +11,16 @@ Tested on 2026-12-29 and 30, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0)
 | Real Hermes, the released code (2026-12-30, Google overloaded): five messages, one with a file tool | all answered, in 6.6 to 13.2 s |
 | Real Hermes: the five KAME tabs, `/kame`, `/kame get`, the Reserve and "no fallback" marks, stopping a reply | right, no error on the page |
 | An answer that stops after its first words | found in real use on 2026-12-30: one model was asked alone for 154 s, 204 s in all (243 s the longest of five weeks). Corrected and proved by tests with the real walk; not seen live, a provider cannot be made to stop halfway |
-| Simulated, 200 steps each (120 in the last), 1.9.1.7 with the small model unmarked -> 1.9.1.9 with it marked | average wait: calm 4.2 -> 3.7 s; overloaded 10.8 -> 8.8 s; main model down 4.4 -> 4.3 s; hours after an overload 3.5 -> 3.7 s. Middle wait: 3.2 -> 3.2, 3.5 -> 5.1, 3.4 -> 4.4, 2.9 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 4.1 |
-| The same runs: was the marked model asked before every other was asked or had just refused? | 0 times in 720 steps |
-| Nothing marked, 80 simulated runs | every decision the same as 1.9.1.7 |
-| The 76 test files that touch the last change | 853 passing; one with a limit of milliseconds failed while the PC was busy and passed alone, three times |
+| **Beside 1.9.1.7 in the same minutes, real keys, Google overloaded** (2026-12-30, two test installs of Hermes taking turns, the same decision core in both ports), the small model unmarked in 1.9.1.7 -> marked in 1.9.1.9 | first round, 21 and 20 steps: wait a step 4.2 -> 5.9 s, middle 2.8 -> 4.6, worst 14.8 -> 16.3, requests 2.9 -> 5.2. Second round, the final rule, 22 and 22 steps: 2.8 -> 5.2 s, middle 1.7 -> 4.6, worst 5.6 -> 10.2, requests 1.7 -> 5.8. The better models answered 0 of 43 -> 13 of 42 |
+| Simulated, 400 steps each (240 in the last), the same comparison | average wait: calm 4.4 -> 3.7 s; overloaded 11.2 -> 6.4 s; main model down 4.4 -> 4.1 s; hours after an overload 3.6 -> 3.7 s. Middle wait: 3.3 -> 3.3, 3.5 -> 3.7, 3.3 -> 3.8, 2.6 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 3.7 |
+| The same runs: was the marked model asked before every other was asked or had just refused? | in 127 of 1,440 steps, each time right after a reply in which most of the others refused or stayed silent |
+| Nothing marked, 160 simulated runs | every decision the same as 1.9.1.7 |
+| Real Hermes: an account with quota left (Nous, a free model) picked in a chat | it answered in 3.8 s; the menu, the last replies, the events and the overview named it |
+| Tests | the whole suite runs on GitHub for this commit, on Windows and Linux (Python 3.11 to 3.13), and on macOS when GitHub has a machine free |
 
-What to know: with a model marked Reserve and Google overloaded, the middle wait is about 1.6 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first; the average is shorter, because the longest waits are. A step asks more models at once. Without a mark nothing changes.
+What to know: with a model marked Reserve and Google overloaded, a step waits about 2 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first, and it sends about twice the requests. For the shortest wait in an overload, leave it unmarked. Without a mark nothing changes.
 
-Not tested: a calm day with real keys; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys (only simulated); the whole suite on 1.9.1.9 on the author's computer (it runs on GitHub); as the picked model, an account that still has quota left, and Codex by login (simulated); any provider other than Google with a real key; macOS and Linux by hand.
+Not tested: a calm day with real keys; Codex by login as the picked model (simulated); any provider other than Google with a real key; macOS and Linux by hand.
 
 ---
 

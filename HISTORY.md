@@ -15,15 +15,15 @@ The short page is the [README](README.md); every change in full is in the [chang
 |---|---|
 | Reserve: a task of 7 steps, the small model marked **R** | the better models answered 6 steps, the marked one 1, asked only after 5.0 s of silence; middle wait 3.2 s, worst 5.9 s |
 | Another model picked in a chat: an account at its real limit (Anthropic), an account without credit (Nous), a model on none of the lists, a model of the list | the menu named each as the main with the main of the settings first behind it, and the reply followed that order; "Use" of a preset worked in an open chat and in a new one |
-| Reserve, simulated, 720 steps in four situations | never asked before every other model was asked or had just refused |
-| Nothing marked, simulated, 80 runs | every decision the same as 1.9.1.7 |
+| Reserve, beside 1.9.1.7 in the same minutes, real keys, Google overloaded (2026-12-30, 42 and 43 steps) | with the small model marked, the better models answered 13 steps of 42, against 0 of 43 with it unmarked in 1.9.1.7; a step waited 5.5 s against 3.5, with 5.5 requests against 2.3 |
+| Nothing marked, simulated, 160 runs | every decision the same as 1.9.1.7 |
 | The model picked in a chat (seen on 1.9.1.8) | the agent, asked nine questions, named the right model, keys and reasons each time, equal to the record |
 | One model alone, many keys (seen on 1.9.1.8) | another key is asked after 12 to 18 s; before, one silent request held the reply for 18 to 76 s |
 | Speaking to Hermes: Portuguese, English, both in one sentence, fifteen recordings (2026-12-30) | 15 of 15 understood, in 0.9 to 7.4 s; an answer spoken in 2.5 to 3 s |
 | An answer that stops after its first words | on real keys the wait it corrects was seen (204 s, the longest 243 s); the correction itself is proved by tests, because a provider cannot be made to stop halfway |
-| Tests | the 76 test files that touch the last change: 853 passing; one with a limit of milliseconds failed while the PC was busy and passed alone, three times. The whole suite, 5,496, passed on 1.9.1.8 |
+| Tests | the whole suite runs on GitHub for this commit, on Windows and Linux (Python 3.11 to 3.13), and on macOS when GitHub has a machine free |
 
-Not tested: a calm day; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys; an account that still has quota left as the picked model; a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
+Not tested: a calm day; Codex by login as the picked model; a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
 
 <details>
 <summary><b>Earlier versions (click to open)</b></summary>

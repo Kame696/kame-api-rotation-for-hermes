@@ -5,7 +5,7 @@ the good models their 5 s again, though they had just been silent for 5 s in the
 the Reserve's only request was silent too, with every other key free (12 to 15 s).
 
 Core: ``_silent_lately``, ``_note_silence``, ``Ledger.slow_over``, ``RESERVE_AGAIN_S``, ``SILENT_MARK``, ``_opens_at``,
-``_before_reserve``, ``_reserve_again``, ``_asked_once``.
+``_before_reserve``, ``_reserve_again``, ``_asked_once``, ``next_lead``.
 """
 from __future__ import annotations
 
@@ -153,3 +153,22 @@ def test_with_no_mark_nothing_is_remembered(now):
     clk.advance(20)
     D.note_win(cs, cands, led, None, M, "k", clk())
     assert not D._silent_lately(cands, led, clk())
+
+
+@pytest.mark.parametrize("wait", (1, 30, 600, 4 * 3600))
+@pytest.mark.parametrize("reserved", (True, False))
+def test_the_menu_names_the_model_the_reply_really_starts_on(wait, reserved):
+    """Seen in the owner's Hermes, 2026-12-30: hours after a storm the menu announced the Lite, marked R, while the core asks the main."""
+    from decide_under_test import FakeStats
+    clk = VClock()
+    led, keys = D.Ledger(clk, clk.wall), tuple("k%d" % i for i in range(14))
+    stats = FakeStats({e: (18, 20) for e in (M, A, B, L1)}, {e: [3.0] * 8 for e in (M, A, B, L1)})
+    cands = [D.Candidate(entry=e, domain="d", keys=keys, main=e == M, turn=int(reserved and e == L1)) for e in (M, A, B, L1)]
+    for e in (M, A, B):
+        led.refused(D.Refusal(D.MODEL_BUSY, e, keys[0], at=clk()), "x", "d", 14)
+    clk.advance(wait)
+    says = D.next_lead(cands, led, stats, clk())
+    cs = D.CallState(conv="c", started_at=clk(), fan=3)
+    assert says == D.next_action(cs, cands, led, stats, clk()).entry
+    if wait > 3600:
+        assert says == (M if reserved else L1)

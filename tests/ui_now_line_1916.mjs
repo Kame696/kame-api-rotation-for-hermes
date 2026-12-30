@@ -68,4 +68,32 @@ const list = busy => ({ ...storm(null), fallback: { entries: ['gemini-helium', '
 assert.equal(panelHelpers.nowSentences(list('gemini-4-hydrogen'), at).line2, 'Nothing wrong.')
 assert.match(panelHelpers.nowSentences(list('gemini-4-hydrogen'), at).line1, /^Ready — your next reply goes to gemini-helium/)
 assert.match(panelHelpers.nowSentences(list('gemini-helium'), at).line2, /^gemini-helium is slow to start .* — your next model answers meanwhile\.$/)
+// 1.9.1.9 (seen in the owner's Hermes, 2026-12-30 12:38): Hermes had just opened. Only the two models of the last storm had a
+// pool, so the menu said "No model can answer right now" above a main with 14 of its 14 keys ready. A model not asked since
+// the start is ready when its provider's keys are, and the first of the list leads, not the first with a pool.
+const opened = (poolOnly, marked, providers = [{ keys: 14, provider: 'gemini' }]) => ({ ...storm(null), credentials: { providers },
+  fallback: { entries: ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'].map((id, i) => ({ identity: `gemini:${id}`,
+    role: i ? 'fallback' : 'primary', ...(marked.includes(id) ? { marked: true } : {}) })), state: 'on' }, pools: poolOnly.map(pool) })
+const fresh = panelHelpers.nowSentences(opened(['gemini-3.6-flash'], ['gemini-3.6-flash']), at)
+assert.equal(fresh.line1, 'Ready — your next reply goes to gemini-helium (14 of 14 keys ready).')
+assert.equal(fresh.line2, 'Nothing wrong.')
+assert.match(panelHelpers.nowSentences(opened(['gemini-3.5-flash-lite'], []), at).line1, /goes to gemini-helium \(14 of 14/)
+assert.match(panelHelpers.nowSentences(opened(['gemini-3.6-flash'], ['gemini-3.6-flash', 'gemini-helium']), at).line1, /goes to gemini-4-hydrogen /)
+// no key ready, or none known: still not a model that can answer; and nothing asked at all reads as before
+assert.match(panelHelpers.nowSentences(opened(['gemini-3.6-flash'], ['gemini-3.6-flash'], [{ benched: 14, keys: 14, provider: 'gemini' }]), at).line2, /^No model can answer right now/)
+assert.match(panelHelpers.nowSentences(opened(['gemini-3.6-flash'], ['gemini-3.6-flash'], []), at).line2, /^No model can answer right now/)
+assert.match(panelHelpers.nowSentences(opened([], []), at).line1, /^Ready — nothing has been asked yet/)
+// the same start with every unmarked model held busy by the ledger on disk, its wait over: the reply asks the main first
+// (the core's `next_lead`), not the one in reserve; and their rows say why instead of "14 of 14 ready"
+const night = opened(['gemini-3.6-flash'], ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.6-flash'])
+const tired = { ...night, lanes: { reserve: ['gemini:gemini-3.5-flash-lite'] } }
+assert.match(panelHelpers.nowSentences(tired, at).line1, /goes to gemini-helium /)
+assert.match(panelHelpers.nowSentences(night, at).line1, /goes to gemini-3\.5-flash-lite /, 'with nothing in reserve the free one leads, as before')
+const waiting = { ...tired, fallback: { ...tired.fallback, entries: tired.fallback.entries.map(e => (e.marked ? { ...e, busy_until: NOW + 20 } : e)) } }
+assert.match(panelHelpers.nowSentences(waiting, at).line1, /goes to gemini-3\.5-flash-lite /, 'all of them refuse now: the reserve is asked at once')
+const row = entry => panelHelpers.chipRowStatus({ entry, identity: 'gemini:gemini-helium' }, tired, at).text
+assert.match(row({ marked: true }), /^overloaded earlier/)
+assert.match(row({ busy_until: NOW + 20 }), /^overloaded \(the provider said so\)/)
+assert.equal(row({}), '14 of 14 ready')
+assert.match(row({ account: true, marked: true }), /^your account/)
 console.log('ok')

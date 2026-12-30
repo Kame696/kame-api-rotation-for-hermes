@@ -1919,10 +1919,11 @@ function untilEpoch(epoch, nowMs) {
   return typeof epoch === 'number' && Number.isFinite(epoch) ? Math.max(0, epoch - nowMs / 1000) : null
 }
 
-/** The pool a list entry (or an activity identity) belongs to: KAME suffixes some identities. */
 /** 1.9.1.0 defect E (owner point 112): the model the next chat reply starts on. The backend's `next_model` is the
- *  decision core's own rank; an older backend has none, and the first pooled model that reads good is taken (a model
- *  the core still holds busy reads busy: `modelState`, `marked`). `undefined` when no model is usable. */
+ *  decision core's own rank; an older backend has none, and Hermes just opened neither: then the first model that reads
+ *  good is taken (a model the core still holds busy reads busy: `modelState`, `marked`). 1.9.1.9: one not asked since the
+ *  start has no pool and is good when its provider's keys are ready; the small menu said "No model can answer right now"
+ *  above 14 ready keys. `undefined` when no model is usable, or nothing at all was asked yet. */
 function nextReplyOf(snap, models, nowMs) {
   const named = String(snap?.next_model || '').toLowerCase()
 
@@ -1934,9 +1935,19 @@ function nextReplyOf(snap, models, nowMs) {
     if (hit) return hit
   }
 
-  return models.find(model => model.pool && modelState(model, snap, nowMs).tone === 'good')
+  const begun = models.some(model => model.pool)
+  const unasked = ({ entry, identity }) =>
+    begun && !entry?.account && !entry?.marked && !untilEpoch(entry?.busy_until, nowMs) && providerKeysOf(snap, identity)?.ready > 0
+  const lead = models.find(model => (model.pool ? modelState(model, snap, nowMs).tone === 'good' : unasked(model)))
+
+  if (!lead || lead === models[0] || !isReserve(snap, lead.identity)) return lead
+
+  // as the core's `next_lead`: a model in reserve comes after one whose old overload is over
+  return models.find(({ entry, identity, pool }) => entry?.marked && !untilEpoch(entry.busy_until, nowMs) && !isReserve(snap, identity) &&
+    poolKeyCount(pool, snap, identity).ready > 0) ?? lead
 }
 
+/** The pool a list entry (or an activity identity) belongs to: KAME suffixes some identities. */
 function poolOf(snap, identity) {
   return (snap?.pools ?? []).find(
     pool => pool.identity === identity || pool.identity.startsWith(`${identity}:`) || identity?.startsWith(`${pool.identity}:`)
@@ -2112,12 +2123,12 @@ function modelStateTitle(model, nowMs) {
 /** What a model is doing, in a few words: `{ word, tone }`. Pure; exported for the node checks. */
 function modelState(model, snap, nowMs) {
   const { entry, pool } = model
+  const busy = untilEpoch(entry?.busy_until, nowMs)
 
-  if (!pool) {
+  // 1.9.1.9: a model the ledger on disk still holds busy says so, asked since the start (a pool) or not
+  if (!pool && (entry?.account || !(busy || entry?.marked))) {
     return { tone: 'quiet', word: entry?.account ? 'your account · no key to rotate' : NO_KEY_WORD(model.identity) }
   }
-
-  const busy = untilEpoch(entry?.busy_until, nowMs)
 
   if (busy) {
     const again = untilEpoch(entry?.probe_at, nowMs)
@@ -7030,8 +7041,9 @@ function poolKeyCount(pool, snap, identity) {
 /** One model's status, on the right of its row: `{ text, tone }`. Words of PLAN_1.8.3.1 D3. */
 function chipRowStatus(model, snap, nowMs) {
   const { entry, pool } = model
+  const busy = untilEpoch(entry?.busy_until, nowMs)
 
-  if (!pool) {
+  if (!pool && (entry?.account || !(busy || entry?.marked))) {   // 1.9.1.9: "14 of 14 ready" beside a model held busy
     // 1.9.0.9 (seen in his Hermes 2026-12-12): a model not called yet has no pool of its own, but its provider's keys
     // are known (the binding's count, `credentials.providers`); the row says them, as the header does, instead of
     // "not used yet" on every row after a restart. Only a provider with no key known says "not used yet".
@@ -7041,8 +7053,6 @@ function chipRowStatus(model, snap, nowMs) {
 
     return known ? { text: `${known.ready} of ${known.total} ready`, tone: known.ready === known.total ? 'good' : 'warn' } : { text: NO_KEY_WORD(model.identity), tone: 'quiet' }
   }
-
-  const busy = untilEpoch(entry?.busy_until, nowMs)
 
   if (busy) {
     const again = untilEpoch(entry?.probe_at, nowMs)

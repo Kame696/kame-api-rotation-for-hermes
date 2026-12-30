@@ -1,6 +1,6 @@
 """1.9.1.9: an Event names a model as the rest of the page does, and calls only a rest a rest.
 
-Seen in the owner's Hermes, 2026-12-30 11:12, with Claude by login picked in the chat and at its limit:
+Seen in the owner's Hermes, 2026-12-30 11:12, with an Anthropic account picked in the chat and at its limit:
 "gemini-helium:global was busy a moment ago - asked again beside gemini-4-hydrogen:global", and "rested 1s" on the
 account's refusal, where 0.8 s is how long the refusal took. An answer's own time read "rested" as well.
 """
