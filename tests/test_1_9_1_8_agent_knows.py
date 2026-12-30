@@ -69,6 +69,15 @@ def test_who_wrote_the_steps_survives_a_restart():
     assert "the last 3 steps of this chat were written by: gemini-3.8-flash (2), gemini-4-hydrogen (1)" in A.about("me", KNOWN)
 
 
+def test_the_rules_say_when_a_key_refused_for_its_day_is_asked_again():
+    """1.9.1.9: they said "rests until the provider's day turns". KAME keeps no provider's clock (RULES P5): the key is asked
+    again after the time in force, and that is how it learns that its day is back."""
+    said = A.about("rules", KNOWN)
+    assert "day turns" not in said
+    assert f"rests {min(D.DAILY_COOLDOWN_S, D.MAX_HOLD_S) / 60:.0f} min" in said and "asked again" in said
+    assert "when most of them failed" in said
+
+
 def test_the_rules_are_the_cores(monkeypatch):
     assert f"{D.QUICK_S:.0f} s or less" in A.about("rules", KNOWN) and f"after {D.RESERVE_S:.0f} s" in A.about("rules", KNOWN)
     other = types.SimpleNamespace(**{n: getattr(D, n) for n in dir(D) if n.isupper()})
@@ -76,7 +85,7 @@ def test_the_rules_are_the_cores(monkeypatch):
     said = A.about("rules", {**KNOWN, "core": other})
     assert all(part in said for part in ("77 s", "88 s", "after 99 s", "11%", "22 to 33 s", "44 more"))
     # 1.9.1.9: the two rules that changed; the agent said "the model does not change" for one version too long
-    assert f"({D.RESERVE_AGAIN_S:.0f} s when they all stayed silent" in said and f"its own model has {D.CUT_OWN_S:.0f} s" in said
+    assert f"({D.RESERVE_AGAIN_S:.0f} s when most of them failed a reply of a moment ago)" in said and f"its own model has {D.CUT_OWN_S:.0f} s" in said
 
 
 def test_no_promise_and_no_power():

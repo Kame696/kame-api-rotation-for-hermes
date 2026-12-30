@@ -25,7 +25,7 @@ Released together with Agent Zero 1.9.1.9.
 - **An account Hermes does not even ask is in the events too.** Hermes skips an account it already knows to be at its limit, or signed out, and starts on your list; the events said nothing of it. Each such message now names the account, why it was passed by, and when it is back.
 - **An answer given in place of an account says for which account**, in the events as in the last replies; it named the fallback Hermes had asked.
 - **An Anthropic account's wait is the one of the limit that refused.** With its week used up, the end of its 5-hour window could be read instead.
-- **Small texts.** The count above a fresh list of events read "in the last just now"; `/kame` called the page in the sidebar by its old name.
+- **Small texts.** The count above a fresh list of events read "in the last just now"; `/kame` called the page in the sidebar by its old name. Asked how it works, the agent said that a key refused for its day waits for the day to turn; it is asked again after an hour.
 - Everything 1.9.1.8 brought is here too.
 
 ## [1.9.1.8] - 2026-12-29, withdrawn the same day - KAME follows the model of each chat
