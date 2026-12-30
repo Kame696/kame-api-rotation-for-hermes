@@ -75,6 +75,8 @@ def test_the_rules_are_the_cores(monkeypatch):
     other.QUICK_S, other.RESERVE_S, other.PROBE_S, other.SICK_RATE, other.SLOW_S, other.FAN_COPIES = 77, 88, (99.0,), 0.11, (22, 33), 44
     said = A.about("rules", {**KNOWN, "core": other})
     assert all(part in said for part in ("77 s", "88 s", "after 99 s", "11%", "22 to 33 s", "44 more"))
+    # 1.9.1.9: the two rules that changed; the agent said "the model does not change" for one version too long
+    assert f"({D.RESERVE_AGAIN_S:.0f} s when they all stayed silent" in said and f"its own model has {D.CUT_OWN_S:.0f} s" in said
 
 
 def test_no_promise_and_no_power():

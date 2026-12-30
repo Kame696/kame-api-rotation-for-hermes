@@ -651,6 +651,8 @@ def _emit(call: Any, kind: str, **fields: Any) -> Dict[str, Any]:
     """
     if kind == "quarantine" and getattr(call, "_kame_asked_again", False):
         return {}       # 1.9.1.5: a key already shown as used up was asked once more and still is (``Walk.refused``)
+    if fields.get("reason"):        # 1.9.1.9: a sentence for a person names the model, not KAME's pool of it
+        fields["reason"] = str(fields["reason"]).replace(":global", "")
     chat_line.note(call, kind, str(fields.get("reason") or ""), fields)  # 1.9.0.5 (C2): never raises, never blocks
     try:
         from .core.events import INFLIGHT as _inflight

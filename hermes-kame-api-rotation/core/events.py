@@ -116,6 +116,10 @@ GOOD_KINDS = frozenset({SWITCH, RECOVERY, STITCH, WAIT, SETTING, SENT, ANSWERED,
 #: one. It is the owner acting, which is neither, and of the two colours
 #: available that is the honest one.
 
+#: 1.9.1.9: what an event's ``seconds`` are, when they are not a key's rest ("rested"). An answer's and a refusal's are how
+#: long it took: an account's refusal of 0.8 s read "rested 1s". Mirrored in ``desktop/plugin.js`` (``TIME_WORDS``).
+TIME_WORDS = {ANSWERED: "in", RECOVERY: "after", SURFACED: "after", WAIT: "for", HANDOVER: "back in"}
+
 
 class Events:
     """A fixed-size, thread-safe record of what the carousel decided."""

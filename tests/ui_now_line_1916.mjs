@@ -60,4 +60,12 @@ const resting = storm(null)
 resting.fallback.entries = resting.fallback.entries.slice(0, 2).map(e => ({ identity: e.identity, role: e.role }))
 resting.pools.forEach(p => { p.healthy = 0; p.key_states = p.key_states.map(r => [r[0], 'w', NOW + 30, '']) })
 assert.match(panelHelpers.nowSentences(resting, at).line2, /^No model can answer right now — API Rotation waits for the first key/)
+// 1.9.1.9 (seen in the owner's Hermes, 2026-12-30 11:24): the chat's account had just answered and the first line of the menu
+// said "gemini-3.5-flash-lite is slow to start - your next model answers meanwhile": the last of the list, a background
+// job's. Only a model the reply has to pass over is worth that sentence; the others have it on their own row.
+const list = busy => ({ ...storm(null), fallback: { entries: ['gemini-helium', 'gemini-4-hydrogen'].map((id, i) => ({ identity: `gemini:${id}`, role: i ? 'fallback' : 'primary',
+  ...(id === busy ? { busy_kind: 'slow', busy_until: NOW + 90, marked: true, probe_at: NOW + 90 } : {}) })), state: 'on' } })
+assert.equal(panelHelpers.nowSentences(list('gemini-4-hydrogen'), at).line2, 'Nothing wrong.')
+assert.match(panelHelpers.nowSentences(list('gemini-4-hydrogen'), at).line1, /^Ready — your next reply goes to gemini-helium/)
+assert.match(panelHelpers.nowSentences(list('gemini-helium'), at).line2, /^gemini-helium is slow to start .* — your next model answers meanwhile\.$/)
 console.log('ok')

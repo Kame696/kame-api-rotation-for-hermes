@@ -54,7 +54,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import envfile, settings
 from .core import __version__
 from .core.carousel import format_duration
-from .core.events import EVENTS
+from .core.events import EVENTS, TIME_WORDS
 
 logger = logging.getLogger(__name__)
 
@@ -615,7 +615,7 @@ class MenuCommand:
             if row.get("code"):
                 parts.append(f"[{row['code']}]")
             if row.get("seconds"):
-                parts.append(f"rested {format_duration(row['seconds'])}")
+                parts.append(f"{TIME_WORDS.get(str(row.get('kind')), 'rested')} {format_duration(row['seconds'])}")
             out.append(f"  {when}  " + "  ".join(parts))
         return "\n".join(out)
 

@@ -19,6 +19,8 @@ Released together with Agent Zero 1.9.1.9.
 - **A "per minute" limit that lasts hours is read as the end of that key's day**: another model is asked at once.
 - **Voice: slow models no longer hold the places of the quick one.** A sentence could be lost for half a minute behind three silent requests.
 - **`/kame` says "active" again.** It said "not installed" since 1.9.0.7, while everything worked. `/kame get` shows the choice made in a setting.
+- **The events say what they mean.** The time an answer took read "rested", as if a key were resting; some lines named a model with a `:global` behind it.
+- **The first line of the small menu speaks of a busy model only when your reply has to pass over it.** It could say "slow, your next model answers meanwhile" about the last of your list while your main model was answering.
 - Everything 1.9.1.8 brought is here too.
 
 ## [1.9.1.8] - 2026-12-29, withdrawn the same day - KAME follows the model of each chat

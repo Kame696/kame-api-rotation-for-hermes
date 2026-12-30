@@ -2280,7 +2280,9 @@ function nowSentences(snap, nowMs) {
     { replace: 0, today: [] }
   )
   // 1.9.1.3: "overloaded earlier" (the wait is over) is the row's word, not a line of its own: it may stay for days
-  const busyModel = models.find(model => {
+  // 1.9.1.9: and only of a model the next reply passes over; one further down the list has it on its own row
+  const passed = models.includes(usable) ? models.slice(0, models.indexOf(usable)) : models
+  const busyModel = passed.find(model => {
     const word = modelState(model, snap, nowMs).word
 
     return (word.startsWith('overloaded') && !word.startsWith('overloaded earlier')) || word.startsWith('slow')
@@ -5266,6 +5268,12 @@ function reasonText(event) {
   return REASON_WORDS[event.reason] ?? event.reason ?? EVENT_LABELS[event.kind]?.[0] ?? ''
 }
 
+/** 1.9.1.9: an event's time in words; only a key that rests is "rested" (mirror of `core.events.TIME_WORDS`). */
+const TIME_WORDS = { answered: 'in', handover: 'back in', recovery: 'after', surfaced: 'after', wait: 'for' }
+function eventTime(event) {
+  return event.seconds ? `${TIME_WORDS[event.kind] ?? 'rested'} ${duration(event.seconds)}` : ''
+}
+
 /** `title_generation` -> `title generation`: Hermes' task ids, readable. */
 /** Hermes' auxiliary slot ids (config_defaults `auxiliary`) in a person's words. */
 const TASK_WORDS = {
@@ -5373,7 +5381,8 @@ function EventRow({ event, now }) {
     h(
       'div',
       {
-        className: cn('flex min-w-0 flex-1 items-baseline gap-3', canInspect && 'cursor-pointer'),
+        // 1.9.1.9: in a narrow window the tail goes below; the sentence was one syllable a line beside a long model name
+        className: cn('flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5', canInspect && 'cursor-pointer'),
         onClick: canInspect ? () => $inspect.set(event) : undefined,
         title: canInspect ? `${meaning}
 
@@ -5413,12 +5422,12 @@ Click to see what the provider actually said.` : meaning,
       // muted tail, right of the sentence and truncated before it.
       h(
         'span',
-        { className: 'min-w-0 flex-1 break-words text-xs text-(--ui-text-secondary)', key: 'reason' },
+        { className: 'min-w-0 flex-1 break-words text-xs text-(--ui-text-secondary)', key: 'reason', style: { minWidth: '15rem' } },
         event.task ? `${taskLabel(event.task)} · ${eventSentence(event)}` : eventSentence(event)
       ),
       h(
         'span',
-        { className: 'flex shrink-0 items-baseline gap-2 text-xs text-(--ui-text-quaternary)', key: 'detail' },
+        { className: 'flex min-w-0 flex-wrap items-baseline gap-2 text-xs text-(--ui-text-quaternary)', key: 'detail' },
         h(
           'span',
           { className: 'max-w-[14rem] truncate font-mono', key: 'identity', title: event.identity || '' },
@@ -5430,11 +5439,7 @@ Click to see what the provider actually said.` : meaning,
           ? h(
               'span',
               { key: 'rested' },
-              event.kind === 'recovery'
-                ? `after ${duration(event.seconds)}`
-                : event.kind === 'wait'
-                  ? `for ${duration(event.seconds)}`
-                  : `rested ${duration(event.seconds)}`
+              eventTime(event)
             )
           : null,
         sized
@@ -7867,7 +7872,7 @@ export default {
 
 /** Pure pieces of the rotation page, exported so the node checks can ask them questions without a
  *  browser (tests/ui_reconcile.mjs). The host reads only the default export. */
-export const panelHelpers = { $chatModels, $pickedRoutes, $snapshot, chatSnapNow, moveChatTo, watchPickedRoute, keepLabelsTrue, chatModelOf, currentPresetOf, forChat, watchChatModels, RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
+export const panelHelpers = { eventTime, $chatModels, $pickedRoutes, $snapshot, chatSnapNow, moveChatTo, watchPickedRoute, keepLabelsTrue, chatModelOf, currentPresetOf, forChat, watchChatModels, RightNow, PROVIDER_LOOK, PROVIDER_PALETTE, PROVIDER_SAME, providerLooks, screenLooks, menuOpenFocus, chipRowWord, askingNow, isAsked, knownModels, readsNow, HIDDEN_READ_MS, activityOf, blockingOf, chainText, justAnswered, chipLanesModel, chipMenuModel, chipMenuPlace, menuReplies, laneKeysState, mainFallbackOff, presetNow, presetRowsOf, ringArt, shownName, laneIdentity, laneRowText, menuBadge, pillLabel, elapsedOf, GUIDE_STEPS, GuidePage, InfoTab, KEY_STATE, PANEL_READS, canInspectEvent, chipPopoverModel, chipRowStatus, chipText, duration, keyCounts, liveLineText, modelState, modelStateTitle, lifetimeLine, movesEmptyLine, nowSentences, oneCount, ordinal, sentLine, inspectorText, pillRestorePlan, quotaShare, reasonText, replyFromRow, replyLineText, ringAria, ringModels, ringSegments, SettingShell, sideJobsLine, speedCostParts, toneFor, watchPillRestore }
 
 // A null budget is productive automatic continuation, not a literal denominator.
 function resumeProgress(activity) {

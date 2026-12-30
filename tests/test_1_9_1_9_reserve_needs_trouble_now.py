@@ -95,14 +95,29 @@ def test_few_keys_the_others_are_asked_first_and_the_reserve_leaves_by_five_seco
     assert won in (A, B) and first(sent, *LITES) is None, sent
 
 
+#: a reply whose main answered in 4.6 s and left the other two marked overloaded: no silence to remember
+TIRED = world(main=("ok", 4.6), a=BUSY, b=BUSY)
+
+
 def test_most_refuse_and_the_main_is_silent_the_reserve_waits_the_time_the_main_usually_takes():
     """``_opens_at`` (``_most_in_trouble``, ``_left``): sooner than 5 s, never before a good model had its usual time (3.3 s)."""
     now = world(main=MUTE, a=BUSY, b=BUSY)
-    (won, at), sent = run(None, reserve=LITES, steps=2, worlds=[now, now])[1]
-    assert won in LITES and 3.2 <= first(sent, *LITES) <= 3.4 and at < 5.1, sent
+    (won, at), sent = run(None, reserve=LITES, steps=2, worlds=[TIRED, now])[1]
+    assert won in LITES and 3.2 <= first(sent, *LITES) <= 3.6 and at < 5.2, sent
 
 
 def test_most_refuse_and_a_good_main_answers_in_its_usual_time_the_reserve_is_not_asked():
     """His Agent Zero, 2026-12-29 20:27: two good models, four overloaded; the Reserve answered 7 steps of 7."""
-    (won, _at), sent = run(None, reserve=LITES, steps=2, worlds=[world(main=MUTE, a=BUSY, b=BUSY), world(main=("ok", 2.8), a=BUSY, b=BUSY)])[1]
+    (won, _at), sent = run(None, reserve=LITES, steps=2, worlds=[TIRED, world(main=("ok", 2.8), a=BUSY, b=BUSY)])[1]
     assert won == M and first(sent, *LITES) is None, sent
+
+
+def test_right_after_a_reply_where_all_failed_for_five_seconds_the_reserve_waits_two():
+    """The two above began with such a reply until 2026-12-30, and wanted the usual time (3.3 s) after it too. Live that day it
+    was the storm itself (15 steps of 32) and cost 3 s of every one: ``test_1_9_1_9_reserve_remembers.py``. A main that is back
+    still answers: the Reserve is one request beside it."""
+    storm = world(main=MUTE, a=BUSY, b=BUSY)
+    (won, at), sent = run(None, reserve=LITES, steps=2, worlds=[storm, storm])[1]
+    assert won in LITES and 1.9 <= first(sent, *LITES) <= 2.1 and at < 4.0, sent
+    (won, _at), sent = run(None, reserve=LITES, steps=2, worlds=[storm, world(main=("ok", 2.8), a=BUSY, b=BUSY)])[1]
+    assert won == M and len(sent) == 2, sent
