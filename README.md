@@ -48,7 +48,7 @@ Still on Hermes 1.0 and using Gemini? Update Hermes, or add [the small companion
 
 Your own model is the first choice. When it is busy or slow another one takes its place, and it comes back when it answers well again. KAME only uses models you put on your list.
 
-**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others all have a problem at that moment: they refused, or stay silent past 5 seconds.
+**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others all have a problem at that moment: they refused, or stay silent past 5 seconds. While that lasts it starts each reply at once, and one of the others is tested beside it, to go back as soon as it answers.
 
 **Signed in with an account (ChatGPT/Codex, Copilot, Anthropic)?** It answers alone and is never left for being slow. If it reaches its limit, your list goes on with the task.
 

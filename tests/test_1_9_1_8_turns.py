@@ -22,8 +22,9 @@ def world(**kw):
     return out
 
 
-def run(wld, reserve=(), account=False, steps=1, keys=6, t_max=200, worlds=None, gap=2):
-    """Every request of ``steps`` replies: [(won_by, seconds, [(t, model, role)])]."""
+def run(wld, reserve=(), account=False, steps=1, keys=6, t_max=200, worlds=None, gap=2, hear=False):
+    """Every request of ``steps`` replies: [(won_by, seconds, [(t, model, role)])]. ``hear``: a request sent to be heard
+    (``WHY_TRY``) that lost shows its first word after the win, as in both ports."""
     clk = VClock()
     led = D.Ledger(clk, clk.wall)
     stats = FakeStats({e: (18, 20) for e in FIRST}, {e: [s * f for f in (.7, .8, .9, 1, 1, 1.1, 1.2, 1.5, 2, 2.5)] for e, s in FIRST.items()})
@@ -34,12 +35,19 @@ def run(wld, reserve=(), account=False, steps=1, keys=6, t_max=200, worlds=None,
         turn = (0 if e == M else 2 if e in reserve else 1) if account else int(e in reserve)
         cands.append(D.Candidate(entry=e, domain="acc" if own else "d", keys=("own",) if own else ks, main=(e == M),
                                  turn=turn, patient=own))
-    out = []
+    out, heard = [], []
+
+    def listen():
+        for t, leg in [h for h in heard if h[0] <= clk()]:
+            heard.remove((t, leg))
+            D.note_heard(led, leg.entry, leg.key, D.HEARD_OK, "c", leg.domain, at=t, first_at=t, sent_at=leg.started_at)
+
     for i in range(steps):
         wld = worlds[i] if worlds else wld
         cs = D.CallState(conv="c", started_at=clk.t if hasattr(clk, "t") else clk(), fan=D.fan_copies(True, False, 3))
         t0, sent, pend, won = clk(), [], [], None
         while clk() - t0 < t_max and won is None:
+            listen()
             act = D.next_action(cs, cands, led, stats, clk())
             if act.do == "raise":
                 won = ("raise", clk() - t0)
@@ -68,7 +76,9 @@ def run(wld, reserve=(), account=False, steps=1, keys=6, t_max=200, worlds=None,
                 r = D.Refusal(k, leg.entry, leg.key, at=clk(), retry_after_s=80000.0 if k != D.MODEL_BUSY else None)
                 D.note_refusal(cs, led, r, leg, leg.domain)
         out.append((won or ("none", t_max), sent))
+        heard += [(t, leg) for t, kind, leg in pend if hear and kind == "ok" and leg.why == D.WHY_TRY]
         clk.advance(gap)
+        listen()
     return out
 
 

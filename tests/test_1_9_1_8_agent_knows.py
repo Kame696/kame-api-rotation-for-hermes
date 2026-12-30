@@ -75,7 +75,7 @@ def test_the_rules_say_when_a_key_refused_for_its_day_is_asked_again():
     said = A.about("rules", KNOWN)
     assert "day turns" not in said
     assert f"rests {min(D.DAILY_COOLDOWN_S, D.MAX_HOLD_S) / 60:.0f} min" in said and "asked again" in said
-    assert "when most of them failed" in said
+    assert "it starts the next ones" in said
 
 
 def test_the_rules_are_the_cores(monkeypatch):
@@ -85,7 +85,7 @@ def test_the_rules_are_the_cores(monkeypatch):
     said = A.about("rules", {**KNOWN, "core": other})
     assert all(part in said for part in ("77 s", "88 s", "after 99 s", "11%", "22 to 33 s", "44 more"))
     # 1.9.1.9: the two rules that changed; the agent said "the model does not change" for one version too long
-    assert f"({D.RESERVE_AGAIN_S:.0f} s when most of them failed a reply of a moment ago)" in said and f"its own model has {D.CUT_OWN_S:.0f} s" in said
+    assert "it starts the next ones for 22 s" in said and "answers within 88 s" in said and f"its own model has {D.CUT_OWN_S:.0f} s" in said
 
 
 def test_no_promise_and_no_power():

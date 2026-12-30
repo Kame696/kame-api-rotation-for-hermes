@@ -112,12 +112,13 @@ def test_most_refuse_and_a_good_main_answers_in_its_usual_time_the_reserve_is_no
     assert won == M and first(sent, *LITES) is None, sent
 
 
-def test_right_after_a_reply_where_all_failed_for_five_seconds_the_reserve_waits_two():
+def test_right_after_a_reply_where_all_failed_for_five_seconds_the_reserve_starts_the_next():
     """The two above began with such a reply until 2026-12-30, and wanted the usual time (3.3 s) after it too. Live that day it
-    was the storm itself (15 steps of 32) and cost 3 s of every one: ``test_1_9_1_9_reserve_remembers.py``. A main that is back
-    still answers: the Reserve is one request beside it."""
+    was the storm itself (15 steps of 32) and cost 3 s of every one: ``test_1_9_1_9_reserve_remembers.py``. From the owner's word of
+    16:52 on nothing is waited: a main that is back is heard beside it, and leads the reply after."""
     storm = world(main=MUTE, a=BUSY, b=BUSY)
     (won, at), sent = run(None, reserve=LITES, steps=2, worlds=[storm, storm])[1]
-    assert won in LITES and 1.9 <= first(sent, *LITES) <= 2.1 and at < 4.0, sent
-    (won, _at), sent = run(None, reserve=LITES, steps=2, worlds=[storm, world(main=("ok", 2.8), a=BUSY, b=BUSY)])[1]
-    assert won == M and len(sent) == 2, sent
+    assert won in LITES and first(sent, *LITES) == 0.0 and at < 2.0, sent
+    back = world(main=("ok", 2.8), a=BUSY, b=BUSY)
+    _one, two, three = run(None, reserve=LITES, steps=3, worlds=[storm, back, back], hear=True)
+    assert two[0][0] in LITES and three[0][0] == M and first(three[1], *LITES) is None, (two, three)

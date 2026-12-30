@@ -179,3 +179,37 @@ def test_a_probe_heard_failing_is_read_as_any_refusal(fresh):
     assert _until(lambda: ldg.model_state(MAIN)["n"] == 2), "its 503 after the win is one more busy sign"
     mine = [r for r in _rows(call) if r.get("entry") == MAIN]
     assert len(mine) == 1 and mine[0]["role"] == "probe" and mine[0]["leg_outcome"] == decide.MODEL_BUSY, mine
+
+
+# -- 1.9.1.9: the way back from the Reserve -----------------------------------------------------------------------------
+@pytest.mark.parametrize("main_after,leads", [(0.9, True), (0.9, False)])
+def test_a_good_model_heard_beside_the_reserve_leads_the_next_reply(fresh, monkeypatch, tmp_path, main_after, leads):
+    """The good models were silent a moment ago: the reply starts on the Reserve at once with the main beside it. The main
+    speaks after the win: inside RESERVE_S of when it left it leads the next reply, later it does not."""
+    lanes = importlib.import_module(f"{R.PACKAGE}.lanes")
+    monkeypatch.setattr(lanes, "_path", lambda: tmp_path / "lanes.json")
+    lanes.forget()
+    lite = "gemini:gemini-3.5-flash"
+    assert lanes.set_reserve(lite, True)[0]
+    good = ["gemini:" + m for m in ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash")]
+    if not leads:
+        monkeypatch.setattr(decide, "RESERVE_S", 0.5)
+    ldg = fresh.ledger_store.ledger()
+    for e in good:
+        ldg.slow(decide.SILENT_MARK + e, lite, ldg.clock())
+    call = Owner({m.split(":")[1]: ("fast", main_after) for m in good} | {"gemini-3.5-flash": ("fast", 0.2)})
+    out, err, stuck, _started, times = run(fresh, call)
+    assert not stuck and not err, err
+    assert R.shown(out) == "gemini-3.5-flash here" and call.models()[0] == "gemini-3.5-flash"
+    assert times[-1] - min(t for t, _m, _k in call.asked) < 0.7, "nothing is waited for the good ones"
+    beside = [m for m in call.models() if m != "gemini-3.5-flash"]
+    assert len(beside) == 1, call.models()
+    entry = "gemini:" + beside[0]
+    assert _until(lambda: [r["leg_outcome"] for r in _rows(call) if r.get("entry") == entry] == ["lost"]), _rows(call)
+    assert (not decide._silent_lately([SimpleNamespace(entry=entry, patient=False)], ldg, ldg.clock())) is leads
+    again = Owner({m.split(":")[1]: ("fast", 0.05) for m in good} | {"gemini-3.5-flash": ("fast", 0.05)})
+    again.kwargs["messages"][-1]["content"] = "another question"
+    out2, err2, stuck2, _s, _t2 = run(fresh, again)
+    lanes.forget()
+    assert not stuck2 and not err2, err2
+    assert again.models()[0] == ("gemini-4-hydrogen" if leads else "gemini-3.5-flash"), again.models()

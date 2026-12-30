@@ -1307,7 +1307,7 @@ class Walk:
             verdict = decide.HEARD_SILENT if seen is None else (decide.HEARD_OK if seen[0] == "ok" else None)
             # 1.9.1.3: its first working chunk, so a main back but slower than the winner does not lead again
             faster = decide.note_heard(self.ledger, e.entry, fp, verdict if verdict == decide.HEARD_OK or not tried
-                                       else None, self.cs.conv, e.domain, at=now, first_at=word_at)
+                                       else None, self.cs.conv, e.domain, at=now, first_at=word_at, sent_at=started)
             if verdict is not None or tried:
                 T.HEALTH.note(e.ident, verdict == decide.HEARD_OK,
                               call_id=getattr(self.call, "_kame_call_id", None))
