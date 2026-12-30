@@ -1,3 +1,48 @@
+# 1.9.1.9 validation
+
+Tested on 2026-12-29 and 30, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0) from the Store, free Google keys and seven Gemini models, the small one marked Reserve, while Google was refusing many requests. What 1.9.1.9 did not change was tested on 1.9.1.8, below.
+
+| Check | Result |
+|---|---|
+| Real Hermes: a task of 7 steps | the better models answered 6, the marked one 1, asked after 5.0 s of silence; middle wait 3.2 s, worst 5.9 s; 5.1 requests a step |
+| Real Hermes: another model picked in the chat: an Anthropic account at its real limit; a Nous account without credit; a Gemini model on none of the lists; one of the list | each was named as the main in the small menu, with the main of the settings first behind it; the reply followed that order and was answered |
+| Real Hermes: "Use" of a preset with another model in the chat | works in a new chat and in an open one; the chat's own button follows |
+| Real Hermes: fifteen recordings (Portuguese, English, both in one) | 15 of 15 understood, 0.9 to 7.4 s; spoken sentences 2.5 to 3 s |
+| Real Hermes, the released code (2026-12-30, Google overloaded): five messages, one with a file tool | all answered, in 6.6 to 13.2 s |
+| Real Hermes: the five KAME tabs, `/kame`, `/kame get`, the Reserve and "no fallback" marks, stopping a reply | right, no error on the page |
+| An answer that stops after its first words | found in real use on 2026-12-30: one model was asked alone for 154 s, 204 s in all (243 s the longest of five weeks). Corrected and proved by tests with the real walk; not seen live, a provider cannot be made to stop halfway |
+| Simulated, 200 steps each (120 in the last), 1.9.1.7 with the small model unmarked -> 1.9.1.9 with it marked | average wait: calm 4.2 -> 3.7 s; overloaded 10.8 -> 8.8 s; main model down 4.4 -> 4.3 s; hours after an overload 3.5 -> 3.7 s. Middle wait: 3.2 -> 3.2, 3.5 -> 5.1, 3.4 -> 4.4, 2.9 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 4.1 |
+| The same runs: was the marked model asked before every other was asked or had just refused? | 0 times in 720 steps |
+| Nothing marked, 80 simulated runs | every decision the same as 1.9.1.7 |
+| The 76 test files that touch the last change | 853 passing; one with a limit of milliseconds failed while the PC was busy and passed alone, three times |
+
+What to know: with a model marked Reserve and Google overloaded, the middle wait is about 1.6 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first; the average is shorter, because the longest waits are. A step asks more models at once. Without a mark nothing changes.
+
+Not tested: a calm day with real keys; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys (only simulated); the whole suite on 1.9.1.9 on the author's computer (it runs on GitHub); as the picked model, an account that still has quota left, and Codex by login (simulated); any provider other than Google with a real key; macOS and Linux by hand.
+
+---
+
+# 1.9.1.8 validation
+
+Tested on 2026-12-29, Windows 11, Hermes Desktop 1.1.2 (2026.8665.2170.0) from the Store, free Google keys, in hours when Google refused many requests.
+
+| Check | Result |
+|---|---|
+| Plugin suite, four parts, Python 3.14 | 5,496 passing, 0 failing. Two parts ran before the last corrections, which changed only texts and tests; the tests those touch were run again: green |
+| Speed against 1.9.1.7, side by side on a simulated Google: nine standard situations, few keys, mixed providers, one model alone | equal: first word within 0.1 s, the same number of requests |
+| Real Hermes: a chat on another model | named as such by the agent and by the panel's data |
+| Real Hermes: the agent asks `kame_state` by subject, nine questions | each answer equal to the record |
+| Real Hermes: Reserve | the marked model left 5.0 s after the others and answered |
+| Real Hermes: one model alone, 13 steps on 1.9.1.7's rule | 10 waited more than 15 s on one silent request, 76 s the longest; now the next key leaves after 12 to 18 s |
+| Real Hermes: three recordings (Portuguese, English, both) | 1.7 to 5.8 s; before, one waited 28 s and failed with 13 keys free |
+| Real Hermes: spoken sentences | 2.3 to 2.7 s |
+
+What to know: with a model marked Reserve, a step may wait up to 5 seconds in a storm before the reserve is asked. Without a mark nothing changes.
+
+Not tested: a real account at its real limit (simulated accounts were); the small menu opened with a real mouse (covered by tests); any provider other than Google with a real key; macOS and Linux by hand.
+
+---
+
 # 1.9.1.7 validation
 
 Tested on 2026-12-24, Windows 11, Hermes Desktop 2026.8563.939.0 from the Store, free Google keys and six Gemini models, on an evening when every key had used up its free day.

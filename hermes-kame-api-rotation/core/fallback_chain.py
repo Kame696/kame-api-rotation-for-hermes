@@ -140,6 +140,7 @@ _NO_YAML = "noyaml"     # no YAML reader on this install (a fact about the insta
 _OK = "ok"
 _BAD = "bad"            # unreadable now and nothing good known yet
 _parsed: Dict[str, Dict[str, Any]] = {}
+_forgets = [0]                  # how many times ``forget`` ran: a read that began before one is looked at again at once
 
 
 def _stamp_of(path: Path) -> Optional[Tuple[int, int]]:
@@ -160,7 +161,7 @@ def _config(home: Optional[Path]) -> Tuple[str, Any, Dict[str, Any]]:
     key = str(home)
     now = time.monotonic()
     with _lock:
-        entry = _parsed.get(key)
+        entry, asked = _parsed.get(key), _forgets[0]
         if entry is not None and now - entry["checked"] < _STAMP_EVERY_S:
             return entry["kind"], entry["config"], entry["memo"]
     path = home / "config.yaml"
@@ -198,6 +199,8 @@ def _config(home: Optional[Path]) -> Tuple[str, Any, Dict[str, Any]]:
                 _parsed[key] = fresh
             return _BAD, {}, fresh["memo"]
     with _lock:
+        if asked != _forgets[0]:       # 1.9.1.8: a save came while this was read: the old text is not kept for a second
+            fresh["checked"] = now - _STAMP_EVERY_S
         _parsed[key] = fresh
     return fresh["kind"], fresh["config"], fresh["memo"]
 
@@ -301,6 +304,7 @@ def _lane_chain(lane: str) -> List[str]:
 def forget() -> None:
     with _lock:
         _parsed.clear()
+        _forgets[0] += 1
 
 
 def _same(identity: str, entry: str) -> bool:

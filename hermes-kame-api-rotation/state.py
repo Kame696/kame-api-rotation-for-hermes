@@ -251,6 +251,79 @@ def _lanes_view() -> Dict[str, Any]:
         return {}
 
 
+def _entry_row(identity: str, role: str, rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str, Any]:
+    """One model of the list as the panel shows it: its keys and whether its provider is overloaded."""
+    from .chats import CHATS
+
+    row = next((r for r in rows if r["identity"] == identity or r["identity"].startswith(identity + ":")), None)
+    view = getattr(binding, "busy_view", None)
+    busy = view(identity) if callable(view) else {}
+    return {
+        "identity": identity,
+        "role": role,
+        # 1.8.2.9: the panel's ring halo and 'asked again in ...' countdown
+        "busy_until": busy.get("busy_until"),
+        "busy_kind": busy.get("busy_kind"),
+        "probe_at": busy.get("probe_at"),
+        "marked": bool(busy.get("marked")),
+        "keys": row["keys"] if row else None,
+        "healthy": row["healthy"] if row else None,
+        "soonest_s": row["soonest_s"] if row else None,
+        # Has KAME served this model yet? (a missing row is "not yet", not "not a pool")
+        "kame_serves": bool(row),
+        # 1.9.1.8: Hermes asks it itself, with an account or with no key at all
+        "account": CHATS.is_outside(identity),
+    }
+
+
+def headed(entries: List[Dict[str, Any]], head: str, rows: List[Dict[str, Any]], binding: Any = None) -> List[Dict[str, Any]]:
+    """1.9.1.8: the list as a chat on ``head`` walks it: that model first, then the settings' main, then the list. 1.9.1.9
+    (owner point 421): an account too; the main is left out only where it cannot answer (``_stands_in``), and with no list
+    nothing follows the chat's model."""
+    if not head or (entries and entries[0]["identity"] == head):
+        return entries
+    lead = _entry_row(head, "primary", rows, binding)
+    if not any(e["role"] != "primary" for e in entries):
+        return [lead]
+    own = "" if lead["account"] else head.split(":", 1)[0]
+    rest = [dict(e, role="main" if e["role"] == "primary" else e["role"]) for e in entries if e["identity"] != head
+            and (e["role"] != "primary" or e.get("stands_in") == "all"
+                 or (e.get("stands_in") == "own" and e["identity"].split(":", 1)[0] == own))]
+    return [lead, *rest]
+
+
+def _stands_in(primary: str, chain: Any) -> str:
+    """1.9.1.9: for which chats on another model the settings' main can answer: ``"all"``, ``"own"`` (those on its own
+    provider: another wire) or ``""``: a local model (KAME never moves a reply onto one) or an account (Hermes' walk is the
+    list alone, and KAME has no key for it)."""
+    from . import facade
+    from .chats import CHATS
+    from .core import fallback_chain
+
+    try:
+        if fallback_chain._primary_is_local(fallback_chain._home()) or CHATS.is_outside(primary):
+            return ""
+        provider = primary.split(":", 1)[0]
+        if any(str(e).split(":", 1)[0] == provider for e in chain) or facade.servable(primary, "chat_completions"):
+            return "all"
+        return "own" if type(facade._profile_of(provider)).__name__.startswith("Kame") else ""
+    except Exception:
+        logger.debug("kame: could not tell where the main model can answer", exc_info=True)
+        return "all"
+
+
+def _chats_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str, Any]:
+    """1.9.1.8: the model of each chat (by Hermes' stored id) and those models' rows: the menu shows the chat's model."""
+    try:
+        from .chats import CHATS
+
+        models = CHATS.view()
+        return {"models": models, "rows": {m: _entry_row(m, "primary", rows, binding) for m in sorted(set(models.values()))}}
+    except Exception:
+        logger.debug("kame: could not read the chats' models", exc_info=True)
+        return {"models": {}, "rows": {}}
+
+
 def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str, Any]:
     """Hermes' fallback chain as the panel shows it (1.8.2.7, read-only).
 
@@ -264,30 +337,10 @@ def _fallback_view(rows: List[Dict[str, Any]], binding: Any = None) -> Dict[str,
         from .core import fallback_chain
 
         primary, chain = fallback_chain.read()
-        by_identity = {row["identity"]: row for row in rows}
-
-        def entry(identity: str, role: str) -> Dict[str, Any]:
-            row = next((r for i, r in by_identity.items()
-                        if i == identity or i.startswith(identity + ":")), None)
-            view = getattr(binding, "busy_view", None)
-            busy = view(identity) if callable(view) else {}
-            return {
-                "identity": identity,
-                "role": role,
-                # 1.8.2.9: the panel's ring halo and 'asked again in ...' countdown
-                "busy_until": busy.get("busy_until"),
-                "busy_kind": busy.get("busy_kind"),
-                "probe_at": busy.get("probe_at"),
-                "marked": bool(busy.get("marked")),
-                "keys": row["keys"] if row else None,
-                "healthy": row["healthy"] if row else None,
-                "soonest_s": row["soonest_s"] if row else None,
-                # Has KAME served this model yet? (a missing row is "not yet", not "not a pool")
-                "kame_serves": bool(row),
-            }
 
         # 1.9.0.3 (C4): the sentences below are read on the panel: they name the product "API Rotation".
-        entries = ([entry(primary, "primary")] if primary else []) + [entry(i, "fallback") for i in chain]
+        entries = ([dict(_entry_row(primary, "primary", rows, binding), stands_in=_stands_in(primary, chain))] if primary else []) \
+            + [_entry_row(i, "fallback", rows, binding) for i in chain]
         flag_on = settings.is_on(settings.NO_MODEL_FALLBACK)
         mode = settings.model_switch_mode()
         threshold = settings.number(settings.FAILOVER_AFTER, 60.0) if mode == "timed" else 0.0
@@ -386,11 +439,12 @@ def _quota_use_view(binding: Any = None) -> Dict[str, Any]:
         view = binding.quota_use_view() if callable(getattr(binding, "quota_use_view", None)) else None
         if not view:
             return empty
+        from .chats import heads
         from .core import aux_budget, fallback_chain
 
         primary, chain = fallback_chain.read()
         view["suggestion"] = aux_budget.suggest(
-            view["models"], primary, list(chain),
+            view["models"], next(iter(heads(primary)), None), list(chain),      # 1.9.1.8: the chat's model
             lambda entry: (fallback_chain.entry_source(entry) or ("", ""))[0], view["since"])
         return view
     except Exception:
@@ -721,6 +775,8 @@ def snapshot(binding: Any = None, activity: Optional[Dict[str, Any]] = None) -> 
         # 1.8.2.7. Hermes' own fallback chain, read-only, and whether KAME will
         # hand a call over to it.
         "fallback": _fallback_view(rows, binding),
+        # 1.9.1.8: which model each chat runs on, accounts included
+        "chats": _chats_view(rows, binding),
         # 1.9.0.9 (decisions/0009): one lane per role - the main list (Hermes' own), each background task's own model
         # and list, the per-model "no fallback", KAME's presets. No key, only model names.
         "lanes": _lanes_view(),

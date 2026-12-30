@@ -452,6 +452,10 @@ class MenuCommand:
             # resume budget printed as "3s" is a number nobody can act on.
             unit = settings.UNITS.get(key, "")
             shown = f"{value:g} {unit}".strip() if value else "0 (off)"
+        elif key in settings._STRING_VALID:
+            shown = str(settings.effective(key))
+        elif key in settings.ALL_STRINGS:     # free text: never said back, a key may have been pasted there
+            shown = "set" if settings.effective(key) else "not set"
         else:
             shown = str(settings.is_on(key)).lower()
         return f"{shown}  ({settings.provenance(key)})"

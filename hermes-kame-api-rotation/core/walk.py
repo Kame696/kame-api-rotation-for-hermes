@@ -168,7 +168,7 @@ class _Entry:
     """One entry of the reply's ladder, as the walk serves it."""
 
     __slots__ = ("entry", "ident", "model", "provider", "base_url", "domain", "keys", "fps", "same", "servable",
-                 "reasoning", "main", "wire")
+                 "reasoning", "main", "wire", "turn")
 
     def __init__(self, entry: str, ident: str, model: str, provider: str, base_url: str, domain: str,
                  keys: List[str], same: bool, servable: bool, reasoning: bool, main: bool, wire: str) -> None:
@@ -176,13 +176,14 @@ class _Entry:
         self.base_url, self.domain, self.keys = base_url, domain, list(keys)
         self.fps: Tuple[str, ...] = ()
         self.same, self.servable, self.reasoning, self.main, self.wire = same, servable, reasoning, main, wire
+        self.turn = 0                 # 1.9.1.8: 1 for a model the user marked "Reserve" (``_in_turns``)
 
     def spot(self) -> reshape.Spot:
         return reshape.Spot(self.entry, self.provider, self.model, self.base_url, self.wire)
 
     def candidate(self, window: Optional[int] = None) -> decide.Candidate:
         return decide.Candidate(self.entry, self.domain, keys=self.fps, main=self.main, window=window,
-                                servable=self.servable, reasoning=self.reasoning)
+                                servable=self.servable, reasoning=self.reasoning, turn=self.turn)
 
 
 def _strip_cache(kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -231,6 +232,19 @@ def _pinned(identity: str) -> bool:
         return bool(lanes.pinned(identity))
     except Exception:  # noqa: BLE001
         return False
+
+
+def _in_turns(entries: List["_Entry"]) -> None:
+    """1.9.1.8: the models the user marked "Reserve" are asked in the second turn (``decide._open_pool``). The model the
+    reply started on is never one: whoever picked it wants it, unless Hermes came here from an account that refused."""
+    try:
+        from .. import chats, lanes, state
+
+        moved = bool(chats.CHATS.handed_from(state.session_id())[0]) or any(e.main and not e.servable for e in entries)
+        for e in entries:
+            e.turn = int((moved or not e.main) and lanes.reserved(e.entry))
+    except Exception:  # noqa: BLE001 - without its mark a model is one of the list, as before
+        logger.debug("kame: could not read the reserve marks", exc_info=True)
 
 
 def _stays(identity: str) -> bool:
@@ -299,6 +313,32 @@ def _legs_cap() -> int:
 def home_model_of(kwargs: Any, identity: str) -> str:
     """The model as the call wrote it (its request), else the identity's model part."""
     return str((kwargs or {}).get("model") or str(identity or "").split(":", 1)[-1])
+
+
+def _around_unlisted(identity: str, origin: str, lane: str, written: str, provider: str, home_base: str,
+                     job: bool) -> Tuple[Optional[List[Tuple[str, str, str]]], List[str]]:
+    """``(siblings, ladder)`` of a call on a model of no list, or ``(None, [])``: its own name and address are the call's.
+
+    H10: a background job on such a model (a pinned lite one) may still move down its lane's list; its filter decides which
+    entries (off the chat's buckets, or with spare). 1.9.1.9 (owner point 420): a chat on a model picked there goes on to the
+    main and the list too, as ``ladder`` always said. Until then it was asked alone, one key after the other."""
+    from . import fallback_chain
+    try:
+        bare = f"{provider}:{written}".lower()
+        if not job and fallback_chain._same(identity.lower(), bare):
+            origin = bare if fallback_chain._same(origin, bare) else origin        # the pool's suffix is not of its name
+        order = list(fallback_chain.ladder(origin, lane=lane))
+        if len(order) < 2 or not fallback_chain._same(identity.lower(), order[0]):
+            return None, []
+        suffix, mine_url = identity[len(order[0]):], home_base.rstrip("/")
+        siblings = [(order[0], written, suffix)]
+        for entry in order[1:]:
+            src = fallback_chain.entry_source(entry)
+            if entry.split(":", 1)[0] == provider and src is not None and (not src[1] or src[1].rstrip("/") == mine_url):
+                siblings.append((entry, src[0], suffix))
+        return siblings, order
+    except Exception:  # noqa: BLE001
+        return None, []
 
 
 class Walk:
@@ -423,22 +463,10 @@ class Walk:
             ladder = list(fallback_chain.ladder(origin, lane=lane)) if siblings else []
         except Exception:  # noqa: BLE001
             ladder = []
-        if not siblings and (aux_filter is not None or lane):
-            # H10: a background job on a model outside the user's list (a pinned lite model) may still move down
-            # its lane's list - its filter decides which entries (off the chat's buckets, or with spare).
-            try:
-                order = list(fallback_chain.ladder(origin, lane=lane))
-                if len(order) >= 2 and fallback_chain._same(identity.lower(), order[0]):
-                    mine_url = home_base.rstrip("/")
-                    siblings = [(order[0], home_model_of(kwargs, identity), "")]
-                    for entry in order[1:]:
-                        src = fallback_chain.entry_source(entry)
-                        if entry.split(":", 1)[0] == provider and src is not None \
-                                and (not src[1] or src[1].rstrip("/") == mine_url):
-                            siblings.append((entry, src[0], ""))
-                    ladder = order
-            except Exception:  # noqa: BLE001
-                siblings, ladder = None, []
+        if not siblings:
+            job = aux_filter is not None or bool(lane)
+            siblings, ladder = _around_unlisted(identity, origin, lane, home_model_of(kwargs, identity), provider,
+                                                home_base, job)
         home_model = str(kwargs.get("model") or identity.split(":", 1)[-1])
         home_domain = reshape.domain_of(home_base, provider)
         out: List[_Entry] = []
@@ -475,8 +503,9 @@ class Walk:
                         base = ""
                 out.append(_Entry(entry, entry, written, other, base, reshape.domain_of(base, other), other_keys,
                                   False, ok, is_reasoning(written), fallback_chain._same(origin, entry), wire))
-            if not any(e.main for e in out) and out:
-                out[0].main = True
+            if not any(e.main and e.servable for e in out) and out:
+                # 1.9.1.9: the reply began on an account (or on a wire this call does not speak): its first fallback leads
+                next((e for e in out if e.servable), out[0]).main = True
         if len(out) > 1 and _stays(identity):
             # "Never switch": no other model is a candidate, a leg or a move - only the model the reply runs on
             mine = [e for e in out if fallback_chain._same(identity.lower(), e.entry)] or out[:1]
@@ -487,6 +516,7 @@ class Walk:
                 out = list(aux_filter(out)) or out[:1]
             except Exception:  # noqa: BLE001
                 pass
+        _in_turns(out)
         for e in out:
             fps = []
             for k in e.keys:
@@ -925,6 +955,10 @@ class Walk:
             left = self.t._stated_back[(e.ident, key)] - _t().time.time()
         except (AttributeError, KeyError, TypeError):       # nothing was stated
             return k
+        if left >= decide.DAY_STATED_S - 1.0:
+            # 1.9.1.9: no minute lasts an hour. "limit: 0 ... per minute", back in 6 h, is a key out for the day: the next
+            # model is asked beside it at once (D1), where a minute's refusal walked his 14 keys first
+            return k._replace(kind=decide.DAY_SPENT, retry_after_s=max(left, decide.DAY_STATED_S))
         return k._replace(retry_after_s=max(0.0, left))
 
     def _teach(self, e: _Entry, exc: BaseException, k: Any, fp: str, now: float, role: Optional[str],
@@ -1087,7 +1121,7 @@ class Walk:
             role = _role_of(leg) if leg else ""
         if self.cs.aux:
             role = "aux"
-        return {"role": role, "entry": e.entry, "conv": self.cs.conv[:8],
+        return {"role": role, "entry": e.entry, "conv": self.cs.conv[:8], "passed": self.cs.passed or "",
                 "bucket": self.ledger.bucket_of(e.entry), "leg_outcome": outcome}
 
     def raise_for(self, act: decide.Action) -> WalkRaise:
@@ -1326,12 +1360,16 @@ class Walk:
             live[sl][2].first_sign_at = None
         return calls.turn(now)
 
-    def _next(self, calls: _HeldCalls, now: float) -> decide.Action:
+    def _next(self, calls: _HeldCalls, now: float, cut_at: Optional[float] = None) -> decide.Action:
         """The core's next action. While a tool call is being written nothing is asked; while one is open nothing but the
-        user ends the reply (it was over at the call's first piece before 1.9.1.6)."""
+        user ends the reply (it was over at the call's first piece before 1.9.1.6). ``cut_at``: when an answer was cut that
+        another model may go on with (``decide.others_go_on``)."""
         if calls.goes_on(now):
             return decide.Action("wait", why="legs")
-        act = self._settings_over(decide.next_action(self.cs, self._core_cands(), self.ledger, self.stats, now), now)
+        act = None if cut_at is None else decide.others_go_on(self.cs, self.cands, self.ledger, self.stats, now, cut_at)
+        if act is None:
+            act = decide.next_action(self.cs, self._core_cands(), self.ledger, self.stats, now)
+        act = self._settings_over(act, now)
         self._internal_log()
         return decide.Action("wait", why="legs") if act.do == "raise" and calls.open else act
 
@@ -1363,17 +1401,20 @@ class Walk:
 
     def race(self, request: Dict[str, Any], progress: Any, attempt: int, *, seen_entry: Optional[str] = None,
              hand_over: Optional[Callable[[], Optional[BaseException]]] = None,
-             before_send: Optional[Callable[[], None]] = None) -> Iterator[Any]:
+             before_send: Optional[Callable[[], None]] = None,
+             others_request: Optional[Dict[str, Any]] = None) -> Iterator[Any]:
         """Open the legs the core asks for and return ``(stream, key, started, entry)`` of the winner: the first leg
         that shows text or a whole tool call (or, for an empty or reasoning-only reply, the leg that ended). A generator: it
         yields keep-alives and the provisional winner's live thoughts. Raises ``WalkRaise`` when the core ends the
-        reply; ``hand_over`` may return an exception to raise instead of waiting (H7)."""
+        reply; ``hand_over`` may return an exception to raise instead of waiting (H7). ``others_request``: how another model
+        is asked to go on with the text of ``seen_entry`` (``decide.others_go_on``); ``None``: only that one may."""
         T = _t()
         call = self.call
         cs = self.cs
         cs.seen = seen_entry is not None
         cs.seen_entry = seen_entry
         cs.new_race()
+        cut_at = self.clock() if others_request is not None else None
         if seen_entry is not None and seen_entry in self.entries:
             self.current = self.entries[seen_entry]
         else:
@@ -1431,11 +1472,12 @@ class Walk:
                 if hopeless is not None:
                     close_all("lost")
                     raise hopeless
-                act = self._next(calls, now)
+                act = self._next(calls, now, cut_at)
                 if act.do == "send":
                     if before_send is not None:
                         before_send()           # a background job's budget (H10); raises to stop
-                    ready = self._ready(act, request, attempt, now)
+                    asks = request if others_request is None or act.entry == seen_entry else others_request
+                    ready = self._ready(act, asks, attempt, now)
                     if ready is None:
                         continue
                     e, kwargs, key, fp, client = ready
@@ -1603,13 +1645,17 @@ class Walk:
         except Exception:  # noqa: BLE001
             return {}
         return {"role": "aux" if self.cs.aux else (self.won_role or decide.LEAD), "entry": self.won.entry,
-                "conv": self.cs.conv[:8],
+                "conv": self.cs.conv[:8], "passed": self.cs.passed or "",
                 "bucket": self.ledger.bucket_of(self.won.entry), "leg_outcome": "won"}
 
     def _win(self, e: _Entry, leg: Any) -> None:
         call = self.call
         self.won = e
         self._last_entry = e.entry
+        try:
+            setattr(call, "_kame_conv", self.cs.conv)       # 1.9.1.8: the chat's mark in the record, for ``self_view``
+        except Exception:  # noqa: BLE001
+            pass
         try:
             # 1.9.1.3 (owner point 138): the losers are closed; only the winner is asked now. 1.9.1.6: a background job's
             # win says nothing, a reply may have started beside it (``transport._show``)

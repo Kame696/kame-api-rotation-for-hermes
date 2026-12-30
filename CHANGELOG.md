@@ -7,6 +7,40 @@ current 1.8.1.x public releases.
 
 ---
 
+## [1.9.1.9] - 2026-12-30 - The model you pick leads, and the Reserve waits for its turn
+
+Released together with Agent Zero 1.9.1.9.
+
+- **Reserve, corrected.** A model marked **R** is asked only when every other model of your list has a problem now. In 1.9.1.8 (withdrawn the day it came out) an overload from hours before still counted, so the marked model could answer everything.
+- **The others are asked first, in the same reply.** When the first model stays silent, the rest of the list is asked before the marked one. If all refuse, the marked model is asked at once. If most refuse, it waits the time those still open usually take, from 1.5 to 5 seconds. If all stay silent, 5 seconds, or the time the first one usually takes (10 seconds at most).
+- **What it buys, and what it costs** (simulated, 200 steps each, against 1.9.1.7 with the same small model unmarked): with Google overloaded a step waits 8.8 seconds on average instead of 10.8, because the longest waits are shorter; the middle one is 5.1 seconds instead of 3.5, because your better models get their chance first. On a calm day 3.7 seconds instead of 4.2. More requests a step: 3 to 4 instead of 1 to 3. With nothing marked, every decision is the same as in 1.9.1.7.
+- **The model you pick in a chat comes first, and your main model is right behind it.** Pick another one, an account you are logged in to included (Anthropic, Codex, Nous...), and the small menu names it as the main, with the main model of your settings as its first fallback; the reply follows the same order. A model that is on none of your lists has your main model and your list behind it; until now its keys were asked one after the other, alone. With another model in the chat no preset is marked as in use: each one offers "Use", and "Use" moves the open chat too.
+- **An answer that stops after its first words no longer waits for the same model.** It had to be finished by the model that began it, even when that one was overloaded and the others were free: up to 4 minutes in real use. After 5 seconds another model of your list now goes on from where it stopped.
+- **A "per minute" limit that lasts hours is read as the end of that key's day**: another model is asked at once.
+- **Voice: slow models no longer hold the places of the quick one.** A sentence could be lost for half a minute behind three silent requests.
+- **`/kame` says "active" again.** It said "not installed" since 1.9.0.7, while everything worked. `/kame get` shows the choice made in a setting.
+- Everything 1.9.1.8 brought is here too.
+
+## [1.9.1.8] - 2026-12-29, withdrawn the same day - KAME follows the model of each chat
+
+Released together with Agent Zero 1.9.1.8. Use 1.9.1.9.
+
+- **The menu, its buttons and the agent follow the chat on screen.** With another model picked in a chat, they went on naming the model of the settings. The advice about quota, the voice and the background jobs follow it too.
+- **An account (ChatGPT/Codex, Copilot, Anthropic...) leaves its trace.** Its answers and its limits are in the events and in the last replies, and when your list answers in its place KAME says for which account and why.
+- **Reserve.** A small **R** beside each model of your list. A marked model answers only when the models without the mark fail or take more than 5 seconds. Nothing is marked at first: the quickest model that is free
+  still goes first. A saved preset keeps its marks.
+- **Your agent can ask KAME anything, and changes nothing.** Its tool `kame_state` now answers by subject: what is free now, which model wrote each step and why, how much was used today before a long task, how KAME chooses, what
+  is set, what changed lately, and what KAME does not know. It reads the record, so it still knows after a restart.
+- **Limits of the whole account are read as such**: OpenRouter's budget and capacity policy, NagaAI's paid requests at the same moment, Anthropic's schema compilation.
+- **Only one model and many keys?** When that model goes silent, KAME asks it on another free key within 21 seconds and keeps the first answer. Seen on real keys with 1.9.1.7's rules: up to 76 seconds on one silent request with 13 keys free.
+- **One chat no longer changes the model of another.** After a fallback, the selector went back in the chat that finished last, even when the reply was of another chat.
+- **The number on the model button follows your list.** After a preset with fewer models was picked, the button beside the message box kept the old count.
+- **Speaking to Hermes no longer fails on one silent request** (`stt.provider` / `tts.provider: kame-gemini`). A recording went to one key and waited 28 seconds for it, with 13 keys free. Another key or model is now asked
+  beside a silent one, and the first answer counts. Measured on real keys: a recording is understood in 2 to 6 seconds, a sentence is spoken in 2 to 3. The two models it starts with are now the quickest measured.
+- **Portuguese, English, or both in one sentence**: each word is written in the language it was spoken in.
+- **The events say what you did to a list**: "preset Work in use", no longer the name of the step in the code.
+- **A list you just saved is used at once.** For up to a second the old one could come back.
+
 ## [1.9.1.7] - 2026-12-24 - It keeps asking when every model is busy and spent
 
 Released together with Agent Zero 1.9.1.7.

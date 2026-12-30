@@ -33,15 +33,22 @@ from typing import Any, Dict, Optional
 import httpx
 
 from . import voice
+from .core import beside
 
 logger = logging.getLogger(__name__)
 
 PROVIDER_NAME = "kame-gemini"
 DISPLAY_NAME = "API Rotation Gemini listening"
-FALLBACK_MODEL = "gemini-3.6-flash"
+#: 1.9.1.8: was gemini-3.6-flash. Measured on 2026-12-29 (Portuguese, English and both mixed): the Lite 2.6 s three times
+#: of three, 3.6 refused, 16 s and silent for 41 s.
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 #: One transcription has one budget (the short wait counts against it).
 UTTERANCE_BUDGET_S = 30.0
+#: 1.9.1.8: a recording silent for this long (and a tenth of its own length) is asked of another model or key beside it.
+BESIDE_S, BESIDE_PER_S = 4.0, 0.1
+#: 1.9.1.9: requests of one recording out at the same time. Three silent ones held every place for 15 s and nothing was asked.
+MOST_OUT = 5
 #: The per-request timeouts (read/write/pool, connect), in seconds.
 REQUEST_TIMEOUT_S = 25.0
 CONNECT_TIMEOUT_S = 10.0
@@ -52,7 +59,8 @@ MAX_BYTES = 15 * 1024 * 1024
 #: At most this much of the host's vocabulary hint goes into the prompt.
 PROMPT_HINT_MAX = 500
 
-BASE_PROMPT = "Transcribe this audio verbatim. Reply with the transcript only, no comments."
+BASE_PROMPT = ("Transcribe this audio verbatim. Reply with the transcript only, no comments. Write each word in the "
+               "language it was spoken in, even when languages are mixed; never translate.")
 
 _MIME = {
     ".webm": "audio/webm", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
@@ -201,10 +209,13 @@ def _candidates(model: str, base: str) -> list:
     if _never_switch():
         return found
     try:
+        from . import lanes
+        from .chats import heads
         from .core import fallback_chain
 
         primary, chain = fallback_chain.read()
-        for entry in ([primary] if primary else []) + list(chain):
+        # 1.9.1.8: the model picked in the chat before the settings' main; the ones marked "Reserve" last
+        for entry in sorted(heads(primary) + list(chain), key=lanes.reserved):
             provider, _, rest = str(entry).partition(":")
             if provider != "gemini" or not rest:
                 continue
@@ -220,81 +231,115 @@ def _candidates(model: str, base: str) -> list:
     return found
 
 
-class _Run:
-    """What the candidates of one recording share: the clock, the audio, the one short wait, the transport errors."""
+class _Model:
+    """One candidate model of one recording: how many of its requests are out, were sent, were refused busy."""
 
-    def __init__(self, deadline: float, prompt: str, mime: str, data: str, keys: list, base: str) -> None:
-        self.deadline, self.prompt, self.mime, self.data = deadline, prompt, mime, data
-        self.keys, self.base = keys, base
-        self.waited = False
-        self.unreachable = 0
-        self.seconds = 0.0
+    def __init__(self, name: str, identity: str) -> None:
+        self.name, self.identity = name, identity
+        self.thinking = _thinking_config(name)
+        self.out = self.sent = self.busy = 0
+        self.asked: list = []                       # the keys now out
+        self.spent: Optional[_ModelSpent] = None
+        self.last = ""
 
 
-def _listen_on(run: "_Run", transport: Any, engine: Any, model: str, identity: str) -> str:
-    """The transcript from one model, on as many of its keys as the shared budget allows.
+class _Recording:
+    """One recording: what is asked next, and one request. ``beside.first_answer`` keeps the clock.
 
-    Raises :class:`_ModelSpent` when this model cannot answer (the caller tries the next one) and
-    ``ListenError`` / the provider's own refusal when nothing else should be tried."""
-    keys = run.keys
-    url = f"{run.base}/models/{model}:generateContent"
-    thinking = _thinking_config(model)
-    attempt, last = 0, ""
-    retry_key: Optional[str] = None
-    started = time.perf_counter()
-    while attempt < len(keys):
-        left = run.deadline - _monotonic()
-        if left <= 0:
-            raise ListenError("no Gemini key answered in time")
-        if retry_key is not None:
-            key, status, retry_key = retry_key, "SUCCESS", None
-        else:
-            key, status = engine.select(identity, keys)
+    1.9.1.8 (the owner's lost recording, 2026-12-29): the chosen model keeps its place while it only refuses a key; a
+    model that is overloaded or silent lets the next of the list go first, so one storm does not cost the recording."""
+
+    def __init__(self, transport: Any, candidates: list, keys: list, base: str, prompt: str, mime: str, data: str) -> None:
+        self.transport, self.engine = transport, transport.engine
+        self.models = [_Model(name, identity) for name, identity in candidates]
+        self.keys, self.base, self.prompt, self.mime, self.data = keys, base, prompt, mime, data
+        self.waited, self.unreachable = False, 0
+        self.hard: Optional[Exception] = None       # the first refusal that is about the request, not the key
+
+    def next_try(self, out: int) -> Optional[tuple]:
+        # 1.9.1.9: beside silent requests the chosen model goes again, unless one of its own is out or it refused more
+        # often than there are silent ones (his recording of 2026-12-30, lost behind three silent models)
+        def turn(model: _Model) -> int:
+            return -1 if model is self.models[0] and not model.out and model.busy <= out > 0 else model.out + model.busy
+
+        for model in sorted((m for m in self.models if m.spent is None), key=turn):
+            key = self._key(model, out)
+            if key:
+                model.out, model.sent = model.out + 1, model.sent + 1
+                model.asked.append(key)
+                return model, key
+        return None
+
+    def _key(self, model: _Model, out: int) -> str:
+        keys = [k for k in self.keys if k not in model.asked]
+        if not keys or model.sent >= len(self.keys):
+            if not model.out:
+                model.spent = _ModelSpent("refused", None, model.last)
+            return ""
+        key, status = self.engine.select(model.identity, keys)
+        if status == "EXHAUSTED":
+            back = self.engine.next_recovery_seconds(model.identity, keys)
+            if back is not None and back < SHORT_WAIT_S and not self.waited and not out:
+                self.waited = True
+                _sleep(max(0.0, back) + 0.05)
+                return self._key(model, out)
+            if not model.out:
+                model.spent = _ModelSpent("resting", back)
+            return ""
         if status == "EMPTY" or not key:
             raise ListenError("no Gemini key")
-        if status == "EXHAUSTED":
-            back = engine.next_recovery_seconds(identity, keys)
-            if back is not None and back < SHORT_WAIT_S and not run.waited:
-                run.waited = True
-                _sleep(max(0.0, back) + 0.05)
-                continue
-            raise _ModelSpent("resting", back)
-        attempt += 1
-        voice._count_request(transport, identity)
+        return key
+
+    def _post(self, model: _Model, key: str) -> str:
+        thinking = model.thinking
+        response = voice._http(self.base).post(
+            f"{self.base}/models/{model.name}:generateContent",
+            json=_payload(self.prompt, self.mime, self.data, thinking),
+            timeout=httpx.Timeout(REQUEST_TIMEOUT_S, connect=CONNECT_TIMEOUT_S),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key})
+        if response.status_code == 200:
+            return _text_of(response)
+        response.read()
+        if thinking and _names_thinking(response):
+            # the model does not take this thinking setting: the same key, once more, without it
+            model.thinking = None
+            return self._post(model, key)
+        raise ListenHTTPError(response)
+
+    def ask(self, one: tuple) -> tuple:
+        model, key = one
+        attempt, sent_at = model.sent, _monotonic()
+        voice._count_request(self.transport, model.identity)
         try:
-            left = max(0.001, run.deadline - _monotonic())
-            response = voice._http(run.base).post(
-                url, json=_payload(run.prompt, run.mime, run.data, thinking),
-                timeout=httpx.Timeout(min(REQUEST_TIMEOUT_S, left), connect=min(CONNECT_TIMEOUT_S, left)),
-                headers={"Content-Type": "application/json", "x-goog-api-key": key})
-            if response.status_code != 200:
-                response.read()
-                if thinking and _names_thinking(response):
-                    # the model does not take this thinking setting: the same key, once more, without it
-                    thinking = None
-                    attempt -= 1
-                    retry_key = key
-                    continue
-                raise ListenHTTPError(response)
-            text = _text_of(response)
+            text = self._post(model, key)
         except (ListenHTTPError, httpx.HTTPError) as error:
-            try:
-                verdict = transport._on_failure(identity, key, error, "listening", attempt, streamed=False)[0]
-            except Exception:
-                logger.debug("kame: listening refusal could not be read", exc_info=True)
-                verdict = "raise"
-            if isinstance(error, httpx.TransportError):
-                run.unreachable += 1
-                if run.unreachable >= 2:
-                    raise ListenError(f"Gemini could not be reached ({type(error).__name__})") from None
-            if verdict == "rotate":
-                last = str(error)
-                continue
-            raise
-        engine.mark(identity, key, True)
-        run.seconds = time.perf_counter() - started
-        return text
-    raise _ModelSpent("refused", None, last)
+            verdict = self._refused(model, key, error, attempt)
+            voice._row(model.identity, key, attempt, verdict, sent_at, None, task="stt",
+                       status=getattr(error, "status_code", None))
+            raise beside.Refused(str(error)) from None
+        finally:
+            model.out -= 1
+            model.asked.remove(key)
+        self.engine.mark(model.identity, key, True)
+        voice._row(model.identity, key, attempt, "answered", sent_at, None, task="stt")
+        return model, text
+
+    def _refused(self, model: _Model, key: str, error: Exception, attempt: int) -> str:
+        try:
+            verdict = self.transport._on_failure(model.identity, key, error, "listening", attempt, streamed=False)[0]
+        except Exception:
+            logger.debug("kame: listening refusal could not be read", exc_info=True)
+            verdict = "raise"
+        model.last = str(error)
+        model.busy += isinstance(error, httpx.TimeoutException) or getattr(error, "status_code", 0) >= 500
+        if isinstance(error, httpx.TransportError) and not isinstance(error, httpx.ReadTimeout):
+            self.unreachable += 1
+            if self.unreachable >= 2:
+                raise ListenError(f"Gemini could not be reached ({type(error).__name__})") from None
+        if verdict != "rotate":
+            self.hard = self.hard or error
+            model.spent = _ModelSpent("refused", None, model.last)
+        return verdict
 
 
 def _other_models(others: int) -> str:
@@ -306,9 +351,8 @@ def _transcribe(file_path: str, model: str, language: Optional[str], hint: Any) 
     provider's own refusal) when it cannot.
 
     1.9.0.3 (C6): when every key of the chosen model rests, the Gemini models of the user's list are tried in
-    its order, inside the one budget of the recording (see :func:`_candidates`)."""
-    from .core.carousel import format_duration
-
+    its order, inside the one budget of the recording (see :func:`_candidates`). 1.9.1.8: and when it is overloaded or
+    silent, beside it (:class:`_Recording`)."""
     suffix = os.path.splitext(str(file_path))[1].lower()
     mime = _MIME.get(suffix)
     if mime is None:
@@ -322,39 +366,48 @@ def _transcribe(file_path: str, model: str, language: Optional[str], hint: Any) 
     transport = voice._facade().TRANSPORT
     if not voice._facade().enabled():
         raise ListenError("API Rotation is off")   # 1.9.0.3 (C4): read in the Desktop voice error
-    engine = transport.engine
     base = _base_url()
     keys = voice._keys()
     if not keys:
         raise ListenError("no Gemini key")
-    run = _Run(_monotonic() + UTTERANCE_BUDGET_S, _prompt(language, hint), mime, data, keys, base)
     candidates = _candidates(model, base)       # the first is the chosen model, in the chat's bucket (1.9.0.2 H3)
-    spent: list = []
-    for index, (name, identity) in enumerate(candidates):
-        try:
-            text = _listen_on(run, transport, engine, name, identity)
-        except _ModelSpent as why:
-            spent.append(why)
-            logger.info("kame: listening skipped %s (%s)", name,
-                        "its keys rest" if why.kind == "resting" else "every key refused it")
-            continue
-        if index:
-            logger.info("kame: listened %.1f s of audio in %.1f s on %s instead of %s (its keys rest)",
-                        _seconds_of(size, suffix), run.seconds, name, model)
-        else:
-            logger.info("kame: listened %.1f s of audio in %.1f s on %s", _seconds_of(size, suffix),
-                        run.seconds, name)
-        return text
-    others = len(candidates) - 1
+    run = _Recording(transport, candidates, keys, base, _prompt(language, hint), mime, data)
+    started, length = time.perf_counter(), _seconds_of(size, suffix)
+    try:
+        won, text = beside.first_answer(run.next_try, run.ask, UTTERANCE_BUDGET_S, BESIDE_S + length * BESIDE_PER_S,
+                                        most=MOST_OUT, clock=_monotonic)
+    except beside.Late:
+        raise ListenError("no Gemini key answered in time") from None
+    except beside.NothingLeft:
+        raise _nothing_heard(run, model) from None
+    logger.info("kame: listened %.1f s of audio in %.1f s on %s%s", length, time.perf_counter() - started, won.name,
+                "" if won is run.models[0] else f" instead of {model} ({_why_not(run.models[0])})")
+    return text
+
+
+def _why_not(model: _Model) -> str:
+    if model.spent is not None:
+        return "its keys rest" if model.spent.kind == "resting" else "it refused"
+    return "overloaded" if model.busy else "silent"
+
+
+def _nothing_heard(run: _Recording, model: str) -> Exception:
+    """Why no model gave a transcript, in the words of the voice error Hermes shows."""
+    from .core.carousel import format_duration
+
+    if run.hard is not None:
+        return run.hard
+    spent = [m.spent for m in run.models if m.spent is not None]
+    others = len(run.models) - 1
     resting = [why for why in spent if why.kind == "resting"]
     if resting:
         backs = [why.back for why in resting if why.back is not None]
         when = format_duration(min(backs)) if backs else "a moment"
         subject = f"every key of {model}" if not others else f"every key of {model} and of {_other_models(others)} of your list"
-        raise ListenError(f"{subject} is resting; the first is back in {when}")
+        return ListenError(f"{subject} is resting; the first is back in {when}")
     last = next((why.last for why in reversed(spent) if why.last), "")
     subject = f"every key of {model}" if not others else f"every key of {model} and of {_other_models(others)} of your list"
-    raise ListenError(f"{subject} refused this recording" + (f": {last}" if last else ""))
+    return ListenError(f"{subject} refused this recording" +(f": {last}" if last else ""))
 
 
 def _seconds_of(size: int, suffix: str) -> float:

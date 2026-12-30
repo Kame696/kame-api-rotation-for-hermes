@@ -9,6 +9,25 @@ The short page is the [README](README.md); every change in full is in the [chang
 <a id="verified"></a>
 ## ✅ Verified — tests and live checks
 
+**1.9.1.9** (2026-12-29 and 30), in the real Hermes Desktop 1.1.2 on Windows 11, with free Google keys, while Google was refusing many requests:
+
+| Check | Result |
+|---|---|
+| Reserve: a task of 7 steps, the small model marked **R** | the better models answered 6 steps, the marked one 1, asked only after 5.0 s of silence; middle wait 3.2 s, worst 5.9 s |
+| Another model picked in a chat: an account at its real limit (Anthropic), an account without credit (Nous), a model on none of the lists, a model of the list | the menu named each as the main with the main of the settings first behind it, and the reply followed that order; "Use" of a preset worked in an open chat and in a new one |
+| Reserve, simulated, 720 steps in four situations | never asked before every other model was asked or had just refused |
+| Nothing marked, simulated, 80 runs | every decision the same as 1.9.1.7 |
+| The model picked in a chat (seen on 1.9.1.8) | the agent, asked nine questions, named the right model, keys and reasons each time, equal to the record |
+| One model alone, many keys (seen on 1.9.1.8) | another key is asked after 12 to 18 s; before, one silent request held the reply for 18 to 76 s |
+| Speaking to Hermes: Portuguese, English, both in one sentence, fifteen recordings (2026-12-30) | 15 of 15 understood, in 0.9 to 7.4 s; an answer spoken in 2.5 to 3 s |
+| An answer that stops after its first words | on real keys the wait it corrects was seen (204 s, the longest 243 s); the correction itself is proved by tests, because a provider cannot be made to stop halfway |
+| Tests | the 76 test files that touch the last change: 853 passing; one with a limit of milliseconds failed while the PC was busy and passed alone, three times. The whole suite, 5,496, passed on 1.9.1.8 |
+
+Not tested: a calm day; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys; an account that still has quota left as the picked model; a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
+
 **1.9.1.7** (2026-12-24), in the real Hermes Desktop on Windows 11, with free Google keys and six Gemini models:
 
 | Check | Result |
@@ -18,11 +37,6 @@ The short page is the [README](README.md); every change in full is in the [chang
 | 1.9.1.6 against 1.9.1.5, in turns, 12 chats each, in an hour when Google was slow | wait for the model, a step: 39.0 s → **13.6 s**; whole chat: 226 s → **53 s**. Part of the size is Google's own minute |
 | Hermes 1.1.0, one install | loads complete, finds every key, rotates Gemini |
 | Weight, with KAME and without it | memory 458 and 451 MB; at rest 1.7% and 1.2% of one core |
-
-Not tested: a provider other than Google with a real key; macOS and Linux by hand. Every number is in [VALIDATION.md](VALIDATION.md).
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
 
 **1.9.0.4** (2026-11-19), see the [changelog](CHANGELOG.md):
 
@@ -174,7 +188,16 @@ evidence above still describes what runs.
 </details>
 
 <a id="new"></a>
-## 📣 What's new in 1.9.1.7
+## 📣 What's new in 1.9.1.9
+
+**1.9.1.9 — The model you pick leads, and the Reserve waits for its turn:** pick another model in a chat, an account you are logged in to included, and it leads there, in the menu and in the reply, with your main model as its
+first fallback. An answer that stops halfway is finished by another model of your list after 5 seconds; it could wait minutes for the one that began it. With a model marked **R** (Reserve), KAME asks it only when every other model of your list has a problem now: it refused, or stays silent. The others are asked first, in the same
+reply. In 1.9.1.8, withdrawn the day it came out, an overload from hours before still counted. Everything 1.9.1.8 brought is here: it follows.
+
+**1.9.1.8 — KAME follows the model of each chat:** pick another model in a chat and the menu, its buttons, the voice and the background jobs follow it. An account
+(ChatGPT/Codex, Copilot, Anthropic) shows in the events, and KAME says when your list answered in its place. Mark a model with **R** (Reserve) and it answers only
+when the others fail or stay silent for 5 seconds. Your agent can ask KAME anything, and changes nothing. With one model and many keys, a silent request no longer
+holds the reply. Speaking to Hermes no longer fails on one silent request.
 
 **1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
 could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
@@ -201,6 +224,8 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | What changed |
 |---|---|---|
+| **1.9.1.9** | The model you pick leads, and the Reserve waits for its turn | The model picked in a chat is the main there and your main model its first fallback, accounts included; an answer that stops halfway is finished by another model; a model marked R is asked only when every other model has a problem now; everything of 1.9.1.8, which was withdrawn the day it came out |
+| **1.9.1.8** | KAME follows the model of each chat | The menu, voice and background jobs follow the chat's model; accounts leave their trace; Reserve; the agent can ask anything; another key beside a silent one, for a single model and for the voice |
 | **1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; a frozen tool call gives way after 6 s; fewer wasted copies in a burst; almost no writing at rest |
 | **1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; an answer cut by an overload goes on at once |

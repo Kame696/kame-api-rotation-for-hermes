@@ -78,6 +78,13 @@ def _guess_aux_task(model: str) -> str:
 #: profile just saw refused is refused for the others too.
 TRANSPORT = KameTransport(jitter=lambda: random.uniform(0.1, 1.5))
 
+
+def note_rotating(rotating: bool) -> None:
+    """What ``/kame`` and the snapshot say of this process. Nobody had set it since 1.9.0.7, so a working rotation read
+    "not installed" (1.9.1.9, seen in the owner's Hermes)."""
+    TRANSPORT.installed, TRANSPORT.reason = rotating, "active" if rotating else "not rotating"
+
+
 #: How long a client trusts the key list it read before asking the pool again.
 #: A request-scoped client lives for one turn or a few; this only bounds how
 #: stale its list can get inside a long one.

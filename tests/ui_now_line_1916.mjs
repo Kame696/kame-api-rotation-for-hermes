@@ -21,6 +21,11 @@ assert.equal(line({ model: 'model-a:free' }), 'Answering with model-a:free — 2
 // a job of Hermes' own (a compression before the reply) is not an answer (test_1_9_1_6_title_job_line.py)
 assert.equal(line({ background: true, model: 'gemini-3.5-flash-lite:global' }), 'Background job on gemini-3.5-flash-lite — 2.0 s')
 
+// 1.9.1.9 (seen in the owner's Hermes, 2026-12-30 08:07): a stand-in's line kept the suffix the activities had lost
+const stoodIn = reply => panelHelpers.nowSentences({ installed: true, pools: [], replies: [{ at: NOW - 9, total_s: 7.4, ...reply }], updated_at: NOW }, NOW * 1000).line1
+assert.equal(stoodIn({ for: 'gemini-4-neon:global', model: 'gemini-3.5-flash-lite:global' }), 'gemini-3.5-flash-lite answered for gemini-4-neon — 7.4 s.')
+assert.equal(stoodIn({ for: 'claude-sonnet-5', model: 'llama3:8b' }), 'llama3:8b answered for claude-sonnet-5 — 7.4 s.')
+
 // the "Right now" card further down says the same names
 const card = activity => panelHelpers.RightNow({ snap: { activity: { attempt: 1, healthy: 3, keys: 4, ...activity } } }).props.children
 assert.equal(card({ kind: 'calling', model: 'gemini-helium:global' }), 'Calling gemini-helium, with 3 of 4 keys ready.')

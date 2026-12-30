@@ -41,7 +41,7 @@ from collections import OrderedDict, deque
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from . import chat_line, host_text, recorder, runtime, self_view, settings, timings, wires
+from . import chat_line, chats, host_text, learned, recorder, runtime, self_view, settings, timings, wires
 from .core import aux_budget, evidence, kinds, model_missing, multikey, provider_quirks, stitch, switch_budget, vocabulary
 from .core.storm import StormFilter, Verdict as StormVerdict
 from .core.events import EVENTS
@@ -995,6 +995,19 @@ def _permit_origin(position: str, *tables: Dict[Any, Tuple[float, str]]) -> Opti
     return None
 
 
+def _turn_origin(call: Any, position: str) -> str:
+    """1.9.1.9: where the chat's turn began, by what Hermes said of it: on the account that refused it (Hermes then goes to
+    its list, and the settings' main is the first fallback, owner point 421), or on this very model, picked by hand while the
+    permit of an older message was still alive. ``""``: Hermes said nothing of it, or the call is a background job."""
+    if getattr(call, "channel", "main") != "main":
+        return ""
+    from .core.fallback_chain import _same
+
+    chat = _session_id()
+    began = chats.CHATS.began_on(chat)
+    return chats.CHATS.handed_from(chat)[0] or (position if began and _same(position, began) else "")
+
+
 def _is_main_model(identity: str) -> bool:
     """Is ``identity`` the profile's main model (``model.default``)? (1.8.3.1, review R1/R2)"""
     try:
@@ -1335,9 +1348,9 @@ class _ReplayStitcher:
 
 
 #: Identities whose provider refused a request ending in an assistant turn.
-#: Learned from the refusal itself and kept for the life of the process, so the
+#: Learned from the refusal itself and kept across restarts (1.9.1.8), so the
 #:400 is paid once rather than on every cut answer.
-_NO_PREFILL: set = set()
+_NO_PREFILL: set = learned.Learned("no_prefill.json")
 
 def _prefill_refused(identity: str) -> bool:
     """Whether this provider needs the continuation to end in a user turn.
@@ -2588,6 +2601,7 @@ class KameTransport:
         started = time.monotonic()
         call_id = f"{os.getpid()}-{time.time_ns()}"
         if getattr(call, "channel", "main") == "main":
+            chats.CHATS.carried(identity)            # 1.9.1.8: KAME writes this one's rows, not Hermes' hooks
             try:
                 _voice.note_user_text((call.kwargs or {}).get("messages"))      # H12: the language, never the text
             except Exception:  # pragma: no cover
@@ -2754,10 +2768,12 @@ class KameTransport:
             progress = _Progress()
             attempt_started = time.monotonic()
             request = call.kwargs
-            stitcher = None
+            stitcher = others = None
             if seen:
                 resumed = call.kwargs if replay_tool_request else _resume_kwargs(
                     call.kwargs, seen, _prefill_refused(identity))
+                if not replay_tool_request:         # 1.9.1.9: another model goes on from a user turn, a shape each one takes
+                    others = _resume_kwargs(call.kwargs, seen, True)
                 if resumed is not None:
                     request = resumed
                     stitcher = _ReplayStitcher(seen) if replay_tool_request else stitch.Stitcher(seen)
@@ -2781,7 +2797,7 @@ class KameTransport:
                 else:
                     raw, key, _call_started, won = yield from walk.race(
                         request, progress, attempt, seen_entry=seen_entry, hand_over=hand_over,
-                        before_send=before_send)
+                        before_send=before_send, others_request=others)
                     if won.ident != identity:
                         identity = label = won.ident
                         call.kwargs = dict(call.kwargs, model=won.model)
@@ -3149,11 +3165,13 @@ class KameTransport:
 
     def _chat_buckets(self, ldg: Any) -> set:
         """1.9.0.7 (H10): the quota buckets of the chat's list (the main model and every fallback entry), as the
-        decision core's ledger names them (a model that counts on another's day is in that model's bucket)."""
+        decision core's ledger names them (a model that counts on another's day is in that model's bucket). 1.9.1.8: and
+        the models picked in the chats in use, which the background jobs did not keep off."""
         from .core import fallback_chain
 
         primary, chain = fallback_chain.read()
-        return {ldg.bucket_of(str(e).lower()) for e in ([primary] if primary else []) + list(chain or ()) if e}
+        heads = {primary, *chats.CHATS.recent()}
+        return {ldg.bucket_of(str(e).lower()) for e in (*heads, *(chain or ())) if e}
 
     def _aux_filter(self, call: "Call", aux: Any) -> Any:
         """1.9.0.7 (H10): the candidates of a background job, before the core ranks them. ``None``: every entry.
@@ -3479,7 +3497,7 @@ class KameTransport:
             # 1.8.3.1 (review R1): a call that IS on the main model is a fresh reply - Hermes never walks
             # TO the main model, so no permit can name a reply that "arrived" there.
             if not _is_main_model(position):
-                origin = _permit_origin(position, self._walk_permits) or position
+                origin = _turn_origin(call, position) or _permit_origin(position, self._walk_permits) or position
         except Exception:
             logger.debug("kame: could not tell where this reply started", exc_info=True)
         try:
@@ -4070,6 +4088,19 @@ class KameTransport:
         except Exception:  # pragma: no cover - a readout must never cost a reply
             logger.debug("kame: could not note a background reply", exc_info=True)
 
+    @staticmethod
+    def _with_facts(row: Dict[str, Any], call: "Call", facts: Dict[str, Any]) -> Dict[str, Any]:
+        """1.8.3.1 (D3): what the popover's "Last replies" tells besides the model and the time."""
+        if int(facts.get("attempts") or 0) > 1:
+            row["attempts"] = int(facts["attempts"])        # answered on the Nth request of this call
+        if int(facts.get("resumes") or 0) > 0:
+            row["cut"] = True                                # the answer was cut off and finished on another key
+        if float(facts.get("waited_s") or 0.0) >= _REPLY_WAITED_NOTE_S:
+            row["waited_s"] = round(float(facts["waited_s"]), 1)
+        if getattr(call, "_kame_backup_won", False):
+            row["backup"] = True                             # a backup key of the same model answered first
+        return row
+
     def _after_answer(self, call: "Call", identity: str, progress: "_Progress") -> None:
         """An answer: the provider is not busy any more, and the reply is named."""
         identity = getattr(call, "_kame_answered_by", None) or identity
@@ -4093,11 +4124,17 @@ class KameTransport:
             # 1.8.3.1 (D1): a reply is a stand-in when it was answered by a model other than the one it
             # STARTED on - the main model or a pick of the user's, whichever.
             origin = self._origin_of(call, identity)
+            # 1.9.1.8: a reply Hermes brought here from an account that refused it began on that account
+            chat = self_view._chat()
+            account, refused = chats.CHATS.handed_from(chat)
+            origin = account or origin
             stand_in = bool(origin) and not fallback_chain._same(identity, origin)
             row = {"at": time.time(), "model": model_label(identity),
                    "for": model_label(origin) if stand_in else "",
-                   "first_s": first_s, "total_s": total}
-            if stand_in:
+                   "first_s": first_s, "total_s": total, "chat": chat}
+            if account:
+                row["why"] = refused
+            elif stand_in:
                 # 1.8.3.1 (D1): which model the selector should show again, as the user wrote it - the
                 # model the session was on, never "the main model" - and whether Hermes itself moved off
                 # it (a hand-over to another provider). A sibling that answered inside KAME left Hermes
@@ -4116,17 +4153,8 @@ class KameTransport:
                 why = str(getattr(call, "_kame_standin_why", "") or "")
                 if why:
                     row["why"] = why
-            # 1.8.3.1 (D3): what the popover's "Last replies" tells besides the model and the time
             facts = getattr(call, "_kame_facts", None) or {}
-            if int(facts.get("attempts") or 0) > 1:
-                row["attempts"] = int(facts["attempts"])        # answered on the Nth request of this call
-            if int(facts.get("resumes") or 0) > 0:
-                row["cut"] = True                                # the answer was cut off and finished on another key
-            if float(facts.get("waited_s") or 0.0) >= _REPLY_WAITED_NOTE_S:
-                row["waited_s"] = round(float(facts["waited_s"]), 1)
-            if getattr(call, "_kame_backup_won", False):
-                row["backup"] = True                             # a backup key of the same model answered first
-            self.replies.append(row)
+            self.replies.append(self._with_facts(row, call, facts))
             # 1.8.4.0 (E5): the lifetime line. "Saved" = a chat reply answered after at least one failed
             # attempt in this call (another key, a stand-in model, or a cut finished elsewhere) - the
             # same definition as audit probes/time_lost.py. A race the next model won by being faster

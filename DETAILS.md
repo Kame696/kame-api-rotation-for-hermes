@@ -161,7 +161,7 @@ Every refusal is sized from what the provider actually sent. Decisions are made 
 | **Bare 401** | 20s, offered last, out of rotation after 3 in a row |
 | **"This key is invalid / revoked"** | out of rotation at once — replace it and it comes back by itself |
 | **403 for one model only** | that key skips that model and keeps working on the others |
-| **An answer cut mid-stream** | continued on another key and joined back into one reply |
+| **An answer cut mid-stream** | continued on another key, or on another model of your list when its own does not go on within 5 seconds, and joined back into one reply |
 | **Anything it cannot size** | left to Hermes' own classifier, unchanged |
 
 <a id="settings"></a>
@@ -179,6 +179,7 @@ Nothing needs changing. Every setting is on the **API Rotation** page, tab **Set
 | `daily_quota_cooldown_seconds` | `3600` | Rest once a daily quota is confirmed by a silent pool |
 | `model_switch` | `auto` | *Fallback*. With a fallback list in Hermes, one pool with your best model first: your next model is asked at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned). The first to answer is shown; the next reply starts on your best model again while it answers well. `never` waits for your keys. On screen it is the on/off switch of your list; an older `timed` still loads and works as `auto` |
 | `failover_after_seconds` | `60` | No longer used and on no screen. Kept for an older configuration with `model_switch: timed`, where `0` still turns fallback off |
+| Reserve (the **R** beside a model of your list) | none | A marked model answers only when the models without the mark all have a problem at that moment: they refused, or stay silent past 5 seconds. A saved preset keeps its marks |
 | `reply_notice` | `always` | After each reply, a Desktop notice naming the model and its time; `switches` only when a fallback model answered; `never` |
 | `never_fall_back_to_another_model` | off | On: ignore your Hermes fallback list and always wait for your keys |
 | `share_pool_health` | on | Several Hermes profiles with the same keys share one health file |
@@ -216,7 +217,7 @@ On the author's own Gemini free-tier keys (four models of one provider, several 
 | Your **two best models overloaded** (503) | the next model answers: first sign of work **2.7 s** median, none over 20 s (10 live replies) |
 | A 503 storm, **Hermes alone** | no answer in 200 s; **with KAME, 14–20 s** |
 | A model **stops mid-thought** | asked again on another key once it is quiet past its own limit (8–20 s), then on your next model or provider |
-| An answer **goes silent half-way** | continued after 45 s, where it could sit for minutes before |
+| An answer **goes silent half-way** | continued after 45 s; when its own model does not go on within 5 seconds more, another model of your list does |
 | A key **out of quota** | the next key or model at once; the spent key still works on your other models |
 
 <sub>Live numbers from the author's install; the rows without a number are rules, each tested in the plugin's suite. See <a href="VALIDATION.md">validation and limits</a>.</sub>
@@ -247,8 +248,8 @@ that none can exist.</sub>
 Your agent is a user of KAME too:
 
 - **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key.
-- **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
-- **You can just ask:** "how are my keys?"
+- **It can look closer.** A read-only tool, `kame_state`, answers by subject: what is free now, which model wrote each step, why that one answered, what is left before a long task, how KAME decides, your lists and settings, today's numbers, what you changed lately, and what KAME does not know. It changes nothing.
+- **You can just ask:** "how are my keys?", "do I have room for a long task?", "why did that model answer?"
 
 An agent that is setting this up for someone finds the short version in [`llms.txt`](https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/llms.txt).
 
@@ -258,7 +259,8 @@ An agent that is setting this up for someone finds the short version in [`llms.t
 - **KAME never prints, logs or sends a key.** Screens and files carry fingerprints and counts only.
 - **No telemetry, no third-party package.** The only call of its own: `/kame-keys add` checks each new Gemini key with one request to Google.
 - **It asks Hermes for no special permission** — no tool override, no model override, nothing to grant.
-- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it the tools' names only, kept in memory. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it tool names, never their arguments. When the agent asks, the answer (model and list names, settings, counts, refusals and times, which can include other chats and jobs of the same profile) goes to your provider as part of the chat. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **Voice** (only when you choose `kame-gemini` for `stt.provider` or `tts.provider` in Hermes): the recording, or the text to speak, goes to Google; when one key is silent, to a second key too.
 - Its local logs (`refusals.jsonl`, `calls.jsonl`) hold provider refusals and timings with keys redacted, and each can be switched off.
 
 <a id="faq"></a>
@@ -299,7 +301,7 @@ Only a confirmed daily quota or an empty balance rests a key that long. A daily 
 
 ### Does KAME send extra requests to make replies faster?
 
-While a reply keeps you waiting, and on free keys sometimes with the reply itself. A reply silent for about twice its model's usual first word is also asked on your next model (another key of the same model when no other can answer), and on a third if it is still silent. On keys whose provider stated a free daily limit the extra request may leave earlier, to the model or key expected to answer sooner, and only while the day has requests to spare; when your model is sometimes very late (one reply in ten), one or two leave together with the reply. A reply that thinks and then goes quiet is asked at most twice more (another key, or the same key when it is your only one, then your next model). An answer that goes silent half-way costs one continuation. The first that works wins and the others are cut. A subscription login (Anthropic, ChatGPT) is never asked twice. Every reply has a ceiling of extra requests; turn them off with `hedging_disabled`.
+While a reply keeps you waiting, and on free keys sometimes with the reply itself. A reply silent for about twice its model's usual first word is also asked on your next model (another key of the same model when no other can answer), and on a third if it is still silent. On keys whose provider stated a free daily limit the extra request may leave earlier, to the model or key expected to answer sooner, and only while the day has requests to spare; when your model is sometimes very late (one reply in ten), one or two leave together with the reply. A reply that thinks and then goes quiet is asked at most twice more (another key, or the same key when it is your only one, then your next model). An answer that goes silent half-way costs one continuation, and one more on another model of your list when that stays silent too. The first that works wins and the others are cut. A subscription login (Anthropic, ChatGPT) is never asked twice. Every reply has a ceiling of extra requests; turn them off with `hedging_disabled`.
 
 ### Do I need to restart Hermes?
 
