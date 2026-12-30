@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 import threading
 from pathlib import Path
@@ -57,6 +58,38 @@ def test_kames_own_file_saved_while_it_was_read(tmp_path, monkeypatch):
     while_reading(LANES, "_normal", lambda: LANES.save({"reserve": ["gemini:new"]}), monkeypatch, LANES.load)
     assert LANES.load()["reserve"] == ["gemini:new"]
     LANES.forget()
+
+
+def in_the_same_instant(path, save):
+    """``save()`` with the file's old date kept: two saves within one tick of the clock, of the same size (GitHub's Windows,
+    2026-12-30: the old list stayed until the next change)."""
+    before = path.stat()
+    save()
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size)
+
+
+def test_kames_own_file_saved_twice_in_the_same_instant(tmp_path, monkeypatch):
+    path = tmp_path / "lanes.json"
+    monkeypatch.setattr(LANES, "_path", lambda: path)
+    LANES.forget()
+    LANES.set_reserve("gemini:old", True)
+    LANES.forget()
+    while_reading(LANES, "_normal", lambda: in_the_same_instant(path, lambda: LANES.save({"reserve": ["gemini:new"]})),
+                  monkeypatch, LANES.load)
+    assert LANES.load()["reserve"] == ["gemini:new"]
+    LANES.forget()
+
+
+def test_the_hermes_list_saved_twice_in_the_same_instant(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text(OLD, encoding="utf-8")
+    CHAIN.forget()
+    save = lambda: (path.write_text(OLD.replace("old", "new"), encoding="utf-8"), CHAIN.forget())  # noqa: E731
+    while_reading(CHAIN, "_load_yaml", lambda: in_the_same_instant(path, save), monkeypatch, lambda: CHAIN.read(tmp_path))
+    assert CHAIN.read(tmp_path) == ("gemini:new", ())
+    CHAIN.forget()
 
 
 @pytest.mark.parametrize("status,kind,text,means", [

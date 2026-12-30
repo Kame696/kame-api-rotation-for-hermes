@@ -173,8 +173,10 @@ def load() -> Dict[str, Any]:
                 if _cache["data"] is not None and _cache["path"] == str(path):
                     return _cache["data"]
     with _lock:
-        # 1.9.1.8: a save came while this was read: the old copy is looked at again at once, not believed for a second
-        _cache.update(stamp=stamp, data=data, checked=now if asked == _cache["saves"] else now - _STAMP_EVERY_S, path=str(path))
+        # 1.9.1.8: a save came while this was read: the old copy is looked at again at once, not believed for a second.
+        # 1.9.1.9: and read again whatever its date says: two saves in one instant, of the same size, look like one
+        still = asked == _cache["saves"]
+        _cache.update(stamp=stamp if still else None, data=data, checked=now if still else now - _STAMP_EVERY_S, path=str(path))
     return data
 
 

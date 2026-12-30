@@ -201,6 +201,7 @@ def _config(home: Optional[Path]) -> Tuple[str, Any, Dict[str, Any]]:
     with _lock:
         if asked != _forgets[0]:       # 1.9.1.8: a save came while this was read: the old text is not kept for a second
             fresh["checked"] = now - _STAMP_EVERY_S
+            fresh["retry"] = True      # 1.9.1.9: nor believed for its date: two saves in one instant look like one
         _parsed[key] = fresh
     return fresh["kind"], fresh["config"], fresh["memo"]
 
